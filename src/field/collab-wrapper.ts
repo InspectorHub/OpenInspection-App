@@ -7,6 +7,7 @@ import type { EditorRegistry } from './editor-registry';
  * unregisters it before the real one runs. A refused connection throws out of `connect` and registers nothing.
  */
 export function wrapCollab(inner: CollabConnector, registry: Pick<EditorRegistry, 'setHandle' | 'clearHandle'>): CollabConnector {
+  const readDiscardedBackup = inner.readDiscardedBackup;
   return {
     connect: (inspectionId, opts) => {
       const real = inner.connect(inspectionId, opts);
@@ -19,6 +20,8 @@ export function wrapCollab(inner: CollabConnector, registry: Pick<EditorRegistry
           return real.persistenceSynced;
         },
         synced: () => real.synced(),
+        // #478: the editor reads the latest discard off the handle; forward it live like the document.
+        discarded: () => real.discarded?.(),
         destroy: () => {
           if (destroyed) return;
           destroyed = true;
@@ -30,5 +33,8 @@ export function wrapCollab(inner: CollabConnector, registry: Pick<EditorRegistry
       return handle;
     },
     purge: (inspectionId) => inner.purge(inspectionId),
+    ...(readDiscardedBackup === undefined
+      ? {}
+      : { readDiscardedBackup: (inspectionId: string) => readDiscardedBackup(inspectionId) }),
   };
 }

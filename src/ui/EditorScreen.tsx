@@ -288,7 +288,11 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
           <Notice tone="watch">{READ_ONLY_NOTICE}</Notice>
         </div>
       )}
-      <RestoreBackupNotice stack={stack} inspectionId={inspectionId} />
+      <RestoreBackupNotice
+        stack={stack}
+        inspectionId={inspectionId}
+        editorDiscarded={() => editorRegistry.getHandle(inspectionId)?.discarded?.()}
+      />
       <FieldDataSourceProvider dataSource={phase.source} slots={slots}>
         <FieldEditor data={phase.data} readOnly={readOnly} />
       </FieldDataSourceProvider>

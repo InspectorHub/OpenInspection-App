@@ -222,22 +222,29 @@ describe('the key swap', () => {
 });
 
 describe('the collab wrapper', () => {
+  type DiscardedNotice = NonNullable<ReturnType<NonNullable<ResultsDocHandle['discarded']>>>;
+
   function inner() {
     const docs: Y.Doc[] = [];
     let current = new Y.Doc();
     const destroyed: number[] = [];
-    const handle: ResultsDocHandle & { replace(next: Y.Doc): void } = {
+    let discarded: DiscardedNotice | undefined;
+    const handle: ResultsDocHandle & { replace(next: Y.Doc): void; setDiscarded(n: DiscardedNotice | undefined): void } = {
       get doc() {
         return current;
       },
       persistenceSynced: Promise.resolve(),
       synced: () => true,
+      discarded: () => discarded,
       destroy: () => {
         destroyed.push(1);
       },
       replace: (next) => {
         docs.push(current);
         current = next;
+      },
+      setDiscarded: (n) => {
+        discarded = n;
       },
     };
     const connector: CollabConnector = { connect: () => handle, purge: () => Promise.resolve() };
@@ -320,6 +327,26 @@ describe('the collab wrapper', () => {
     const connector: CollabConnector = { connect: inner().connector.connect, purge: (id) => (calls.push(id), Promise.resolve()) };
     await withMediaCleanup(connector, { store }).purge(INSPECTION);
     expect(calls).toEqual([INSPECTION]);
+  });
+
+  it('forwards the latest discard and the backup slot reader', async () => {
+    const { connector, handle } = inner();
+    const withSlot: CollabConnector = {
+      ...connector,
+      readDiscardedBackup: (id: string) =>
+        Promise.resolve(id === INSPECTION ? { update: new Uint8Array([1, 2]), atMs: 1000 } : null),
+    };
+    const opened = withMediaCleanup(withSlot, { store }).connect(INSPECTION, {});
+    expect(opened.discarded?.()).toBeUndefined();
+    const notice: DiscardedNotice = { kind: 'restore', atMs: 1000, itemCount: 2, backedUp: true };
+    handle.setDiscarded(notice);
+    expect(opened.discarded?.()).toEqual(notice);
+    expect(await withMediaCleanup(withSlot, { store }).readDiscardedBackup?.(INSPECTION)).toEqual({
+      update: new Uint8Array([1, 2]),
+      atMs: 1000,
+    });
+    expect(await withMediaCleanup(withSlot, { store }).readDiscardedBackup?.('other')).toBeNull();
+    expect(withMediaCleanup(connector, { store }).readDiscardedBackup).toBeUndefined();
   });
 });
 
