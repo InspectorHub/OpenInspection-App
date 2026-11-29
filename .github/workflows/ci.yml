@@ -37,6 +37,7 @@ jobs:
           DOC_CLAIMS_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: npm run lint:docs-claims
       - run: npm run typecheck
+      - run: npm run lint
       - name: Unit tests, and the fake engine's answers against the engine contract
         # The fake engine (e2e/fake-engine) must answer as the real engine's contract says, or the golden flows go green against an engine
         # that no longer exists. With REQUIRE_ENGINE_CONTRACT a missing or unreadable contract fails the step instead of skipping the check.

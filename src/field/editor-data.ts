@@ -154,6 +154,7 @@ export function createEditorLoader(deps: EditorDataDeps): LoadEditorData {
     const row = await withQueuedWrites(deps, inspectionId, cachedRow);
     const rawSnapshot = pickRawSnapshot(cachedRow, data);
     const { templateSnapshot: _ownSnapshot, ...inspectionRow } = row;
+    void _ownSnapshot;
 
     const unitsData = optional('/api/inspections/:id/units');
     const progressData = optional('/api/inspections/:id/unit-progress');
