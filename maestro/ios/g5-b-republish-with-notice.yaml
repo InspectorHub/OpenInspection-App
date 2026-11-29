@@ -41,7 +41,17 @@ appId: io.inspectorhub.app
 - extendedWaitUntil:
     visible: "Report published"
     timeout: 60000
+# Typing the summary can leave iOS zoomed in (auto-zoom on the 13px textarea)
+# with the receipt sheet anchored below the visible screen, so the
+# queued-notices line is in the sheet but off-screen. Scroll it into view
+# before asserting; scroll again for the footer, which sits below the line.
+- scrollUntilVisible:
+    element: "The report-updated notices were queued.*"
+    direction: UP
 - assertVisible: "The report-updated notices were queued.*"
+- scrollUntilVisible:
+    element: "Close"
+    direction: UP
 - tapOn: "Close"
 - scrollUntilVisible:
     element: "Published as version 4. It cannot change until you choose Edit and republish."
