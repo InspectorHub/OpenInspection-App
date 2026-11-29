@@ -8,6 +8,7 @@ import type { EditorRegistry } from './editor-registry';
  */
 export function wrapCollab(inner: CollabConnector, registry: Pick<EditorRegistry, 'setHandle' | 'clearHandle'>): CollabConnector {
   const readDiscardedBackup = inner.readDiscardedBackup;
+  const clearDiscardedBackup = inner.clearDiscardedBackup;
   return {
     connect: (inspectionId, opts) => {
       const real = inner.connect(inspectionId, opts);
@@ -36,5 +37,9 @@ export function wrapCollab(inner: CollabConnector, registry: Pick<EditorRegistry
     ...(readDiscardedBackup === undefined
       ? {}
       : { readDiscardedBackup: (inspectionId: string) => readDiscardedBackup(inspectionId) }),
+    // #478 (field-ui 0.12.1): the notice clears the slot through this once the person has decided.
+    ...(clearDiscardedBackup === undefined
+      ? {}
+      : { clearDiscardedBackup: (inspectionId: string) => clearDiscardedBackup(inspectionId) }),
   };
 }

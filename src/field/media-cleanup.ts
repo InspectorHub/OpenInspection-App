@@ -106,6 +106,7 @@ export function watchRemovedPhotos(initial: Y.Doc, deps: CleanupDeps): RemovedPh
 /** Wraps a connector so every document it opens is watched for removed photos until its handle is destroyed. */
 export function withMediaCleanup(inner: CollabConnector, deps: Omit<CleanupDeps, 'inspectionId'>): CollabConnector {
   const readDiscardedBackup = inner.readDiscardedBackup;
+  const clearDiscardedBackup = inner.clearDiscardedBackup;
   return {
     connect: (inspectionId, opts) => {
       const real = inner.connect(inspectionId, opts);
@@ -136,5 +137,9 @@ export function withMediaCleanup(inner: CollabConnector, deps: Omit<CleanupDeps,
     ...(readDiscardedBackup === undefined
       ? {}
       : { readDiscardedBackup: (inspectionId: string) => readDiscardedBackup(inspectionId) }),
+    // #478 (field-ui 0.12.1): the notice clears the slot through this once the person has decided.
+    ...(clearDiscardedBackup === undefined
+      ? {}
+      : { clearDiscardedBackup: (inspectionId: string) => clearDiscardedBackup(inspectionId) }),
   };
 }

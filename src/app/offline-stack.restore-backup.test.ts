@@ -164,6 +164,61 @@ describe('a version restore through the live connection', () => {
     expect(handle.doc.getMap<unknown>('m').get('stale')).toBe(1);
     expect(await backupRows(w.replay.db, 'results-insp-1')).toBe(0);
     expect(stack.restoreNotices.get()).toEqual([]);
+    // The stack's own restore clears the live discard as well, so the editor's notice does not come back on
+    // the next editor open.
+    expect(handle.discarded?.()).toBeUndefined();
+    handle.destroy();
+    await stack.stop();
+  });
+});
+
+describe('an editor-notice resolution clears the stack banner', () => {
+  it('clearing the slot through the connector drops the banner, the slot and the live discard', async () => {
+    const w: StackWorld = await createStackWorld();
+    w.pkg.overrides.set('/api/inspections/insp-1/collab/ticket', () =>
+      jsonReply(200, { success: true, data: { ticket: 't'.repeat(32), expiresIn: 60 } }),
+    );
+    const handlers: SocketHandlers[] = [];
+    let opened = false;
+    let handle: ReturnType<OfflineStack['connector']['connect']> | null = null;
+    const stack = w.make({
+      openSocket: (_url, h) => {
+        handlers.push(h);
+        return {
+          isOpen: () => opened,
+          send: () => {},
+          close: () => {
+            opened = false;
+          },
+        };
+      },
+      editor: {
+        liveDoc: () => handle?.doc ?? null,
+        isOpenInEditor: () => handle !== null,
+      },
+    });
+    await run(stack);
+    handle = stack.connector.connect('insp-1', {});
+    await handle.persistenceSynced;
+    await vi.waitFor(() => expect(handlers).toHaveLength(1));
+    opened = true;
+    handlers[0]?.open();
+    handle.doc.getMap<unknown>('m').set('stale', 1);
+    await barrier(w.replay.db);
+
+    // The server's restore frame: a bare control frame.
+    handlers[0]?.message(Uint8Array.from([2]));
+    await vi.waitFor(() => expect(stack.restoreNotices.get()).toHaveLength(1));
+    expect(stack.restoreNotices.get()[0]?.inspectionId).toBe('insp-1');
+    expect(await backupRows(w.replay.db, 'results-insp-1')).toBe(1);
+    // A live connection still names the discard: the editor's notice is showing it too.
+    expect(handle.discarded?.()).toBeDefined();
+
+    // The editor's notice resolved the loss; the stack's banner goes with it.
+    await stack.connector.clearDiscardedBackup?.('insp-1');
+    expect(stack.restoreNotices.get()).toEqual([]);
+    expect(await backupRows(w.replay.db, 'results-insp-1')).toBe(0);
+    expect(handle.discarded?.()).toBeUndefined();
     handle.destroy();
     await stack.stop();
   });

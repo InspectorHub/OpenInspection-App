@@ -166,6 +166,10 @@ export interface CollabConnectorDeps {
    * raises no notice. A failing listener must not change what the connection does.
    */
   onRestoreBackup?: (notice: RestoreBackupNotice) => void;
+  /**
+   * Receives the inspection `clearDiscardedBackup` ran for (field-ui 0.12.1): the editor's discarded-copy notice called it once the person decided, so the stack's banner for the same loss goes with it. Called after the slot delete succeeds, even when the slot was already empty: the stack's removal is idempotent. A failing listener must not change what the connection does.
+   */
+  onRestoreBackupCleared?: (inspectionId: string) => void;
   onStatus?: (inspectionId: string, status: CollabStatus) => void;
   /**
    * Receives a failure to record what the server said about its copy (see `sync-proof.ts`). It never means data was
@@ -275,6 +279,12 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
     }
   };
   const live = new Map<string, Set<Entry>>();
+  /**
+   * One clearer per live connection: `clearDiscardedBackup` forgets the discard the connection still names, so
+   * the editor's notice does not come back on the next open. Registered on `open`, removed on `close`; a
+   * connection that was destroyed but is still finishing its writes holds no clearer.
+   */
+  const discardClearers = new Map<string, () => void>();
 
   function open(inspectionId: string, opts: { onChange?: () => void; onSynced?: () => void; onDiscarded?: (notice: DiscardedCopyNotice) => void }): ResultsDocHandle {
     if (!isValidInspectionId(inspectionId)) throw new RangeError('Invalid inspection id');
@@ -295,6 +305,9 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
     let synced = false;
     /** The last local copy a version restore discarded, for the editor's recovery notice; absent until the first discard. */
     let discarded: DiscardedCopyNotice | undefined;
+    discardClearers.set(inspectionId, () => {
+      discarded = undefined;
+    });
     let halt: Halt | null = null;
     let busy = false;
     /** Something asked for a fresh attempt while one was running; the running one starts it when it ends. */
@@ -758,6 +771,7 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
       if (closing) return closing;
       destroyed = true;
       generation += 1;
+      discardClearers.delete(inspectionId);
       clearRetry();
       stopOnNetwork();
       doc.off('update', forward);
@@ -841,6 +855,20 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
     readDiscardedBackup: async (inspectionId: string) => {
       const backup = await readRestoreBackup(deps.db, resultsDocName(inspectionId));
       return backup === null ? null : { update: backup.data, atMs: backup.createdAt };
+    },
+    // #478 (field-ui 0.12.1): the editor's discarded-copy notice calls this once the person has decided —
+    // restored the copy, or kept the current version — so one resolution clears both notices: the slot goes,
+    // the live connection forgets the discard, and the stack's banner goes with it. A failure to delete the
+    // row rejects, so the caller knows the copy is still there to deal with.
+    clearDiscardedBackup: async (inspectionId: string) => {
+      if (!isValidInspectionId(inspectionId)) throw new RangeError('Invalid inspection id');
+      await deleteRestoreBackup(deps.db, resultsDocName(inspectionId));
+      discardClearers.get(inspectionId)?.();
+      try {
+        deps.onRestoreBackupCleared?.(inspectionId);
+      } catch {
+        // A failing listener must not change what the connection does.
+      }
     },
     purge: async (inspectionId) => {
       if (!isValidInspectionId(inspectionId)) throw new RangeError('Invalid inspection id');

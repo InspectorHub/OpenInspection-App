@@ -434,6 +434,8 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
     },
     onProofError: report('proof_error'),
     onRestoreBackup: (notice) => noteRestoreBackup(notice),
+    // The editor's notice resolved the same loss through the connector: the banner goes with it.
+    onRestoreBackupCleared: (inspectionId) => unnoteRestoreBackup(inspectionId),
     onStatus: (inspectionId, collabStatus) => {
       if (collabStatus === 'storage_failed') status.patch({ editsNotSaved: true });
       else if (collabStatus === 'synced') status.patch({ collabIssue: false });
@@ -789,6 +791,11 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
         },
         persistenceSynced: handle.persistenceSynced,
         synced: () => handle.synced(),
+        // #478 — the editor's recovery notice reads the latest discard live through this (field-ui's
+        // useResultsDoc snapshots `discarded()` on every change publish). Without the forward the notice
+        // never shows in the editor, even though the banner does: the tracked handle is the only handle
+        // the editor ever sees.
+        discarded: () => handle.discarded?.(),
         destroy: () => {
           handles.delete(tracked);
           handle.destroy();
@@ -1117,6 +1124,14 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
       return { ok: false, reason: 'failed' };
     }
     unnoteRestoreBackup(inspectionId);
+    // The editor's notice may still name this copy on a live connection: its connection forgets the discard, so
+    // the notice does not come back on the next editor open. Best-effort: the copy is already restored and the
+    // banner already gone, so a failure here loses nothing.
+    try {
+      await connector.clearDiscardedBackup?.(inspectionId);
+    } catch {
+      // The slot is already deleted; the live discard, if any, stays until the next open.
+    }
     // The pending photo entries are back in the document: the uploads the reconciler kept waiting can attach now.
     media.recheckMissing();
     return { ok: true };
@@ -1130,6 +1145,12 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
       return false;
     }
     unnoteRestoreBackup(inspectionId);
+    // As in restoreBackup: a live connection forgets the discard, so the editor's notice does not come back.
+    try {
+      await connector.clearDiscardedBackup?.(inspectionId);
+    } catch {
+      // The slot is already deleted; the live discard, if any, stays until the next open.
+    }
     return true;
   }
 

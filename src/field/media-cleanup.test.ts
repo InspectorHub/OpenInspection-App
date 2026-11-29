@@ -348,6 +348,20 @@ describe('the collab wrapper', () => {
     expect(await withMediaCleanup(withSlot, { store }).readDiscardedBackup?.('other')).toBeNull();
     expect(withMediaCleanup(connector, { store }).readDiscardedBackup).toBeUndefined();
   });
+
+  it('forwards the backup slot clearer, and omits it when the inner connector has none', async () => {
+    const cleared: string[] = [];
+    const withClearer: CollabConnector = {
+      ...inner().connector,
+      clearDiscardedBackup: (id: string) => {
+        cleared.push(id);
+        return Promise.resolve();
+      },
+    };
+    await withMediaCleanup(withClearer, { store }).clearDiscardedBackup?.(INSPECTION);
+    expect(cleared).toEqual([INSPECTION]);
+    expect(withMediaCleanup(inner().connector, { store }).clearDiscardedBackup).toBeUndefined();
+  });
 });
 
 /** Lets the deferred removals and their database calls run. */

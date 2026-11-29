@@ -43,6 +43,7 @@ function setup() {
   const registry = createEditorRegistry();
   const handles: InnerHandle[] = [];
   const purged: string[] = [];
+  const cleared: string[] = [];
   let failNext = false;
   const inner = {
     connect: () => {
@@ -60,8 +61,12 @@ function setup() {
     },
     readDiscardedBackup: (id: string) =>
       Promise.resolve(id === 'insp-1' ? { update: new Uint8Array([1, 2]), atMs: 1000 } : null),
+    clearDiscardedBackup: (id: string) => {
+      cleared.push(id);
+      return Promise.resolve();
+    },
   };
-  return { registry, handles, purged, wrapped: wrapCollab(inner, registry), failNext: () => (failNext = true) };
+  return { registry, handles, purged, cleared, wrapped: wrapCollab(inner, registry), failNext: () => (failNext = true) };
 }
 
 describe('collab wrapper', () => {
@@ -138,6 +143,17 @@ describe('collab wrapper', () => {
       createEditorRegistry(),
     );
     expect(bare.readDiscardedBackup).toBeUndefined();
+  });
+
+  it('forwards the backup slot clearer, and omits it when the inner connector has none', async () => {
+    const { cleared, wrapped } = setup();
+    await wrapped.clearDiscardedBackup?.('insp-1');
+    expect(cleared).toEqual(['insp-1']);
+    const bare = wrapCollab(
+      { connect: () => innerHandle(), purge: () => Promise.resolve() },
+      createEditorRegistry(),
+    );
+    expect(bare.clearDiscardedBackup).toBeUndefined();
   });
 
   it('destroy is idempotent: the real handle is destroyed once', () => {
