@@ -62,7 +62,14 @@ export const appSlotsWithStatus: FieldHostSlots = { humanCheck: 'not-required', 
 // pending entries by pendingId instead of by their empty key -- the app's resolveDefectInDoc only ever appends resolved keys, so it does not apply
 // there. The changes that reach the app are the settings sheet's removal from FieldResources (the app's settings-sheet resource and its tests are
 // gone) and three optional additions the app does not send: EditorData's courtesy-translation fields and the publish command's translateTo.
-const PINNED = '0.11.0';
+// 0.12.0 (2026-11-29): re-read by a diff of the sources of field-ui-v0.11.0 and field-ui-v0.12.0 (16 files, all in the #478 discarded-copy notice).
+// appendPendingPhoto, appendPhoto, pushPendingPhoto, upsertElement, orderPhotoBatch, attachPhotoBatch, FieldUrls and DEFAULT_INSPECTION_PREFS are
+// untouched (none appears in the diff). The changes that reach the app are three optional additions in data-source.ts, which this PR wires: the
+// handle's discarded() (the editor's recovery notice reads it), connect's onDiscarded, and the connector's readDiscardedBackup (the notice's
+// Review path reads the one backup slot through it). VersionCompare gained optional title/footerNote overrides (defaults unchanged) and
+// VersionHistoryPanel's recover path moved into a shared useCompareRecovery hook (same behaviour); the new DiscardedCopyNotice modal only mounts
+// when a discard exists, so the plain-editor baselines are unaffected.
+const PINNED = '0.12.0';
 const REREAD = `@inspectorhub/field-ui is no longer ${PINNED}. Before bumping the pin, re-read: this file, src/field/batch-attach.test.ts (it has its own pin and models the photo-batch ordering of field-ui), src/field/uploader-refusal.test.ts, src/media/pending-doc-append.ts against the package's appendPendingPhoto, and src/field/photo-urls.ts against FieldUrls. Then update PINNED here and in batch-attach.test.ts after re-reading.`;
 
 describe('the installed @inspectorhub/field-ui', () => {
