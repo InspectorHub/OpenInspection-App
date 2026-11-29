@@ -1,4 +1,4 @@
-import type { CollabConnector as FieldCollabConnector, ResultsDocHandle } from '@inspectorhub/field-ui';
+import { isMetaKey, type CollabConnector as FieldCollabConnector, type ResultsDocHandle } from '@inspectorhub/field-ui';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
@@ -12,7 +12,7 @@ import { systemClock } from '../platform/clock';
 import type { Db } from '../platform/db';
 import type { Network } from '../platform/network';
 import { clearSyncProof, recordServerDeleteSet, recordServerStateVector } from './sync-proof';
-import { backupStateOf, deleteRestoreBackup, saveRestoreBackup } from './restore-backup';
+import { backupStateOf, deleteRestoreBackup, readRestoreBackup, saveRestoreBackup } from './restore-backup';
 import { realTimers, type TimerPort } from './timers';
 import { SqlitePersistence, deleteDocRows, rethrowLater } from './y-sqlite';
 
@@ -126,6 +126,24 @@ export interface RestoreBackupNotice {
   backedUpAt: number;
 }
 
+/**
+ * The notice field-ui 0.12 shows for a discarded local copy. The type is not exported by the package, so it is
+ * derived from the handle shape: `discarded()` returns the notice, or undefined when nothing was discarded.
+ */
+type DiscardedCopyNotice = NonNullable<ReturnType<NonNullable<ResultsDocHandle['discarded']>>>;
+
+/**
+ * How many findings a document holds — the same count the web names in its discard notice (field-ui's
+ * `countFindings` in results-doc-lineage.ts): entries of the `results` map that are finding maps, not meta keys.
+ */
+function countFindings(doc: Y.Doc): number {
+  let n = 0;
+  doc.getMap('results').forEach((value, key) => {
+    if (value instanceof Y.Map && !isMetaKey(key)) n += 1;
+  });
+  return n;
+}
+
 export interface CollabConnectorDeps {
   db: Db;
   http: Http;
@@ -148,6 +166,10 @@ export interface CollabConnectorDeps {
    * raises no notice. A failing listener must not change what the connection does.
    */
   onRestoreBackup?: (notice: RestoreBackupNotice) => void;
+  /**
+   * Receives the inspection `clearDiscardedBackup` ran for (field-ui 0.12.1): the editor's discarded-copy notice called it once the person decided, so the stack's banner for the same loss goes with it. Called after the slot delete succeeds, even when the slot was already empty: the stack's removal is idempotent. A failing listener must not change what the connection does.
+   */
+  onRestoreBackupCleared?: (inspectionId: string) => void;
   onStatus?: (inspectionId: string, status: CollabStatus) => void;
   /**
    * Receives a failure to record what the server said about its copy (see `sync-proof.ts`). It never means data was
@@ -257,8 +279,14 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
     }
   };
   const live = new Map<string, Set<Entry>>();
+  /**
+   * One clearer per live connection: `clearDiscardedBackup` forgets the discard the connection still names, so
+   * the editor's notice does not come back on the next open. Registered on `open`, removed on `close`; a
+   * connection that was destroyed but is still finishing its writes holds no clearer.
+   */
+  const discardClearers = new Map<string, () => void>();
 
-  function open(inspectionId: string, opts: { onChange?: () => void; onSynced?: () => void }): ResultsDocHandle {
+  function open(inspectionId: string, opts: { onChange?: () => void; onSynced?: () => void; onDiscarded?: (notice: DiscardedCopyNotice) => void }): ResultsDocHandle {
     if (!isValidInspectionId(inspectionId)) throw new RangeError('Invalid inspection id');
     // Two live instances would each compact the same rows and each open a socket. One per inspection; a
     // connection that was destroyed but is still finishing its writes does not count.
@@ -275,6 +303,11 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
     let destroyed = false;
     let restoring = false;
     let synced = false;
+    /** The last local copy a version restore discarded, for the editor's recovery notice; absent until the first discard. */
+    let discarded: DiscardedCopyNotice | undefined;
+    discardClearers.set(inspectionId, () => {
+      discarded = undefined;
+    });
     let halt: Halt | null = null;
     let busy = false;
     /** Something asked for a fresh attempt while one was running; the running one starts it when it ends. */
@@ -535,6 +568,8 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
         const old = persistence;
         const oldDoc = doc;
         const state = backupStateOf(oldDoc);
+        // Counted before anything is torn down: the discard notice names how many findings the copy held.
+        const itemCount = countFindings(oldDoc);
         let savedVector: Uint8Array | null = null;
         let backedUpAt = 0;
         if (state !== null) {
@@ -548,6 +583,11 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
           }
           // Only a copy that was actually saved raises a notice.
           if (savedVector !== null && !destroyed) {
+            // #478 (field-ui 0.12): name the discarded copy on the handle BEFORE the stack notice goes out, so
+            // the editor's recovery notice — and the app dialog's decision to stay quiet for it — both see it.
+            const notice: DiscardedCopyNotice = { kind: 'restore', atMs: backedUpAt, itemCount, backedUp: true };
+            discarded = notice;
+            notify(() => opts.onDiscarded?.(notice));
             try {
               deps.onRestoreBackup?.({ inspectionId, backedUpAt });
             } catch {
@@ -731,6 +771,7 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
       if (closing) return closing;
       destroyed = true;
       generation += 1;
+      discardClearers.delete(inspectionId);
       clearRetry();
       stopOnNetwork();
       doc.off('update', forward);
@@ -800,6 +841,7 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
       },
       persistenceSynced,
       synced: () => synced,
+      discarded: () => discarded,
       destroy: () => {
         void close();
       },
@@ -808,6 +850,26 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
 
   return {
     connect: (inspectionId, opts) => open(inspectionId, opts),
+    // #478 (field-ui 0.12): the editor's discarded-copy notice reads the one backup slot through this, so its
+    // Review path diffs the saved copy against the live report. The slot is the stack's restore backup.
+    readDiscardedBackup: async (inspectionId: string) => {
+      const backup = await readRestoreBackup(deps.db, resultsDocName(inspectionId));
+      return backup === null ? null : { update: backup.data, atMs: backup.createdAt };
+    },
+    // #478 (field-ui 0.12.1): the editor's discarded-copy notice calls this once the person has decided —
+    // restored the copy, or kept the current version — so one resolution clears both notices: the slot goes,
+    // the live connection forgets the discard, and the stack's banner goes with it. A failure to delete the
+    // row rejects, so the caller knows the copy is still there to deal with.
+    clearDiscardedBackup: async (inspectionId: string) => {
+      if (!isValidInspectionId(inspectionId)) throw new RangeError('Invalid inspection id');
+      await deleteRestoreBackup(deps.db, resultsDocName(inspectionId));
+      discardClearers.get(inspectionId)?.();
+      try {
+        deps.onRestoreBackupCleared?.(inspectionId);
+      } catch {
+        // A failing listener must not change what the connection does.
+      }
+    },
     purge: async (inspectionId) => {
       if (!isValidInspectionId(inspectionId)) throw new RangeError('Invalid inspection id');
       // Close first and wait: a write still in flight must land before the rows are deleted, not after.

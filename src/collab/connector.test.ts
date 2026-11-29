@@ -110,6 +110,10 @@ interface World {
   statuses: Signals<CollabStatus>;
   errors: unknown[];
   restoreNotices: RestoreBackupNotice[];
+  /** Notices the connector reported through `onDiscarded` (field-ui 0.12). */
+  discarded: unknown[];
+  /** Inspections `clearDiscardedBackup` ran for (field-ui 0.12.1). */
+  cleared: string[];
   changes: Signals<null>;
   online: boolean;
   locked: boolean;
@@ -137,6 +141,8 @@ async function createWorld(overrides: Partial<CollabConnectorDeps> = {}, dbWrap?
     statuses: new Signals<CollabStatus>(),
     errors: [],
     restoreNotices: [],
+    discarded: [],
+    cleared: [],
     changes: new Signals<null>(),
     online: true,
     locked: false,
@@ -185,6 +191,7 @@ async function createWorld(overrides: Partial<CollabConnectorDeps> = {}, dbWrap?
     random: () => 1,
     onError: (error) => world.errors.push(error),
     onRestoreBackup: (notice) => world.restoreNotices.push(notice),
+    onRestoreBackupCleared: (inspectionId) => world.cleared.push(inspectionId),
     onStatus: (_id, status) => world.statuses.push(status),
     ...overrides,
   });
@@ -212,7 +219,10 @@ async function readBackup(db: Db, docName: string): Promise<Uint8Array | null> {
 }
 
 function connect(world: World, id = 'insp-1'): ReturnType<World['connector']['connect']> {
-  return world.connector.connect(id, { onChange: () => world.changes.push(null) });
+  return world.connector.connect(id, {
+    onChange: () => world.changes.push(null),
+    onDiscarded: (notice) => world.discarded.push(notice),
+  });
 }
 
 function url(socket: FakeSocket): URL {
@@ -709,6 +719,85 @@ describe('messages from the socket', () => {
     handle.destroy();
   });
 
+  it('names the discarded copy on the handle and offers its backup slot (field-ui 0.12 #478)', async () => {
+    const handle = connect(world);
+    await handle.persistenceSynced;
+    await world.socketSignal.waitFor(1);
+    const socket = world.sockets[0] as FakeSocket;
+    socket.serverOpens();
+    // Two findings, plus a meta key that must not count as one.
+    const results = handle.doc.getMap('results');
+    const roof = new Y.Map();
+    roof.set('rating', 'poor');
+    results.set('_default:s_general:roof', roof);
+    const floor = new Y.Map();
+    floor.set('rating', 'fair');
+    results.set('_default:s_general:floor', floor);
+    results.set('_inspector_signature', new Y.Map());
+    await barrier(world.db);
+    const changesBefore = world.changes.items.length;
+
+    socket.serverSends(Uint8Array.from([MSG_RESTORE]));
+    await world.changes.waitFor(changesBefore + 1);
+
+    const discarded = handle.discarded?.();
+    expect(discarded).toMatchObject({ kind: 'restore', itemCount: 2, backedUp: true });
+    expect(discarded?.atMs).toBe(world.restoreNotices[0]?.backedUpAt);
+    expect(world.discarded).toHaveLength(1);
+    expect(world.discarded[0]).toMatchObject({ kind: 'restore', itemCount: 2, backedUp: true });
+
+    // The editor's Review path reads the same slot: the full discarded state, under its time.
+    const slot = await world.connector.readDiscardedBackup?.('insp-1');
+    expect(slot).not.toBeNull();
+    expect(slot?.atMs).toBe(world.restoreNotices[0]?.backedUpAt);
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, slot?.update as Uint8Array);
+    const copyResults = copy.getMap('results');
+    expect(copyResults.get('_default:s_general:roof')).toBeInstanceOf(Y.Map);
+    expect(copyResults.get('_default:s_general:floor')).toBeInstanceOf(Y.Map);
+    expect(await world.connector.readDiscardedBackup?.('insp-2')).toBeNull();
+    handle.destroy();
+  });
+
+  it('clearDiscardedBackup deletes the slot, forgets the discard and reports it (field-ui 0.12.1 #478)', async () => {
+    const handle = connect(world);
+    await handle.persistenceSynced;
+    await world.socketSignal.waitFor(1);
+    const socket = world.sockets[0] as FakeSocket;
+    socket.serverOpens();
+    const results = handle.doc.getMap('results');
+    const roof = new Y.Map();
+    roof.set('rating', 'poor');
+    results.set('_default:s_general:roof', roof);
+    await barrier(world.db);
+    const changesBefore = world.changes.items.length;
+
+    socket.serverSends(Uint8Array.from([MSG_RESTORE]));
+    await world.changes.waitFor(changesBefore + 1);
+    expect(handle.discarded?.()).toBeDefined();
+    expect(await backupRows(world.db, 'results-insp-1')).toBe(1);
+
+    // One resolution clears every surface: the slot, the handle's discard, and (through the callback) the banner.
+    await world.connector.clearDiscardedBackup?.('insp-1');
+    expect(await backupRows(world.db, 'results-insp-1')).toBe(0);
+    expect(await world.connector.readDiscardedBackup?.('insp-1')).toBeNull();
+    expect(handle.discarded?.()).toBeUndefined();
+    expect(world.cleared).toEqual(['insp-1']);
+    // A repeat clear is a no-op on the slot and the handle; the report fires again and the stack's removal is idempotent.
+    await world.connector.clearDiscardedBackup?.('insp-1');
+    await world.connector.clearDiscardedBackup?.('insp-2');
+    expect(await backupRows(world.db, 'results-insp-1')).toBe(0);
+    expect(handle.discarded?.()).toBeUndefined();
+    expect(world.cleared).toEqual(['insp-1', 'insp-1', 'insp-2']);
+    handle.destroy();
+  });
+
+  it('clearDiscardedBackup refuses an invalid id', async () => {
+    await expect(world.connector.clearDiscardedBackup?.("x' OR '1'='1")).rejects.toBeInstanceOf(RangeError);
+    await expect(world.connector.clearDiscardedBackup?.('%')).rejects.toBeInstanceOf(RangeError);
+    expect(world.cleared).toEqual([]);
+  });
+
   it('saves no backup and raises no notice when the restored document was empty', async () => {
     const handle = connect(world);
     await handle.persistenceSynced;
@@ -721,6 +810,9 @@ describe('messages from the socket', () => {
     await world.changes.waitFor(changesBefore + 1);
     expect(await backupRows(world.db, 'results-insp-1')).toBe(0);
     expect(world.restoreNotices).toEqual([]);
+    expect(world.discarded).toEqual([]);
+    expect(handle.discarded?.()).toBeUndefined();
+    expect(await world.connector.readDiscardedBackup?.('insp-1')).toBeNull();
     expect(world.errors).toEqual([]);
     handle.destroy();
   });
@@ -746,6 +838,8 @@ describe('messages from the socket', () => {
     await world.changes.waitFor(changesBefore + 1);
     expect(await backupRows(world.db, 'results-insp-1')).toBe(0);
     expect(world.restoreNotices).toEqual([]);
+    expect(world.discarded).toEqual([]);
+    expect(handle.discarded?.()).toBeUndefined();
     expect(world.errors).toHaveLength(1);
     // The restore itself is not wedged by the failed backup: the document was replaced and resyncs.
     expect(handle.doc.getMap<unknown>('m').get('stale')).toBeUndefined();

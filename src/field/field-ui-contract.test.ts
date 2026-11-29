@@ -62,7 +62,13 @@ export const appSlotsWithStatus: FieldHostSlots = { humanCheck: 'not-required', 
 // pending entries by pendingId instead of by their empty key -- the app's resolveDefectInDoc only ever appends resolved keys, so it does not apply
 // there. The changes that reach the app are the settings sheet's removal from FieldResources (the app's settings-sheet resource and its tests are
 // gone) and three optional additions the app does not send: EditorData's courtesy-translation fields and the publish command's translateTo.
-const PINNED = '0.11.0';
+// 0.12.1 (2026-11-29): re-read by a diff of the sources of field-ui-v0.12.0 and field-ui-v0.12.1 (7 files: this fix's notice clear plus #536's
+// pre-sync queue). appendPendingPhoto, appendPhoto, pushPendingPhoto, upsertElement, orderPhotoBatch, attachPhotoBatch, FieldUrls and
+// DEFAULT_INSPECTION_PREFS are untouched (none appears in the diff). The changes that reach the app are one optional addition in data-source.ts,
+// the connector's clearDiscardedBackup (wired in the next commit: the notice calls it once the person has decided, so one resolution clears
+// both notices), and #536's pre-sync queue in useFindings (edits typed before the first sync lands now queue instead of being lost — a
+// behaviour fix with no visual change, so the plain-editor baselines are unaffected).
+const PINNED = '0.12.1';
 const REREAD = `@inspectorhub/field-ui is no longer ${PINNED}. Before bumping the pin, re-read: this file, src/field/batch-attach.test.ts (it has its own pin and models the photo-batch ordering of field-ui), src/field/uploader-refusal.test.ts, src/media/pending-doc-append.ts against the package's appendPendingPhoto, and src/field/photo-urls.ts against FieldUrls. Then update PINNED here and in batch-attach.test.ts after re-reading.`;
 
 describe('the installed @inspectorhub/field-ui', () => {

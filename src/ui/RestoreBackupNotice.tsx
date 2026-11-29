@@ -39,9 +39,15 @@ function failureMessage(reason: 'missing' | 'not-stored' | 'blocked' | 'failed')
 export interface RestoreBackupNoticeProps {
   stack: OfflineStack;
   inspectionId: string;
+  /**
+   * The discard the editor's own discarded-copy notice (field-ui 0.12) is showing for this inspection, if any.
+   * When it names the same loss — same time, and findings to show — that modal is the interrupt, and this dialog
+   * does not auto-open on top of it; the banner below still shows, and Review still opens this dialog by hand.
+   */
+  editorDiscarded?: () => { atMs: number; itemCount: number } | undefined;
 }
 
-export function RestoreBackupNotice({ stack, inspectionId }: RestoreBackupNoticeProps) {
+export function RestoreBackupNotice({ stack, inspectionId, editorDiscarded }: RestoreBackupNoticeProps) {
   const notices = useSyncExternalStore(stack.restoreNotices.subscribe, stack.restoreNotices.get);
   const notice: RestoreBackupNotice | null = notices.find((n) => n.inspectionId === inspectionId) ?? null;
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -60,9 +66,14 @@ export function RestoreBackupNotice({ stack, inspectionId }: RestoreBackupNotice
     const key = `${notice.inspectionId}:${String(notice.backedUpAt)}`;
     if (shownFor.current !== key) {
       shownFor.current = key;
-      setDialogOpen(true);
+      // The editor's notice already names this loss (and has findings to show): do not stack a second blocking
+      // dialog on it. A discard with no findings shows no editor notice, so this dialog still opens for it.
+      const editorNotice = editorDiscarded?.();
+      const editorShowsIt =
+        editorNotice !== undefined && editorNotice.atMs === notice.backedUpAt && editorNotice.itemCount > 0;
+      if (!editorShowsIt) setDialogOpen(true);
     }
-  }, [notice]);
+  }, [notice, editorDiscarded]);
 
   if (notice === null) return null;
   const time = formatTime(notice.backedUpAt);

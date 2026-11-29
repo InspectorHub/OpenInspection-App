@@ -120,4 +120,48 @@ describe('RestoreBackupNotice', () => {
     expect(container).toBeEmptyDOMElement();
     await stack.stop();
   });
+
+  it('stays quiet when the editor notice already names the same loss (field-ui 0.12 #478)', async () => {
+    const { stack } = await setup();
+    render(
+      <RestoreBackupNotice
+        stack={stack}
+        inspectionId="insp-1"
+        editorDiscarded={() => ({ atMs: 1000, itemCount: 2 })}
+      />,
+    );
+
+    // The editor's modal is the interrupt; this dialog must not stack on it. The banner still shows.
+    await waitFor(() => expect(screen.getByText(/is saved on this device/)).toBeInTheDocument());
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+    // Review still opens this dialog by hand.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument());
+    await stack.stop();
+  });
+
+  it('still opens when the editor notice names another loss, or has no findings to show', async () => {
+    const { stack } = await setup();
+    const { unmount } = render(
+      <RestoreBackupNotice
+        stack={stack}
+        inspectionId="insp-1"
+        editorDiscarded={() => ({ atMs: 999, itemCount: 2 })}
+      />,
+    );
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument());
+    unmount();
+
+    render(
+      <RestoreBackupNotice
+        stack={stack}
+        inspectionId="insp-1"
+        editorDiscarded={() => ({ atMs: 1000, itemCount: 0 })}
+      />,
+    );
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument());
+    await stack.stop();
+  });
 });

@@ -4,9 +4,12 @@ import type { ResultsDocHandle } from '@inspectorhub/field-ui';
 import { wrapCollab } from './collab-wrapper';
 import { createEditorRegistry } from './editor-registry';
 
+type DiscardedNotice = NonNullable<ReturnType<NonNullable<ResultsDocHandle['discarded']>>>;
+
 interface InnerHandle extends ResultsDocHandle {
   swap(next: Y.Doc): void;
   destroyed(): number;
+  setDiscarded(notice: DiscardedNotice | undefined): void;
 }
 
 const persisted = Promise.resolve();
@@ -15,12 +18,14 @@ let syncedNow = true;
 function innerHandle(): InnerHandle {
   let doc = new Y.Doc();
   let destroyed = 0;
+  let discarded: DiscardedNotice | undefined;
   return {
     get doc() {
       return doc;
     },
     persistenceSynced: persisted,
     synced: () => syncedNow,
+    discarded: () => discarded,
     destroy: () => {
       destroyed += 1;
     },
@@ -28,6 +33,9 @@ function innerHandle(): InnerHandle {
       doc = next;
     },
     destroyed: () => destroyed,
+    setDiscarded: (notice) => {
+      discarded = notice;
+    },
   };
 }
 
@@ -35,6 +43,7 @@ function setup() {
   const registry = createEditorRegistry();
   const handles: InnerHandle[] = [];
   const purged: string[] = [];
+  const cleared: string[] = [];
   let failNext = false;
   const inner = {
     connect: () => {
@@ -50,8 +59,14 @@ function setup() {
       purged.push(id);
       return Promise.resolve();
     },
+    readDiscardedBackup: (id: string) =>
+      Promise.resolve(id === 'insp-1' ? { update: new Uint8Array([1, 2]), atMs: 1000 } : null),
+    clearDiscardedBackup: (id: string) => {
+      cleared.push(id);
+      return Promise.resolve();
+    },
   };
-  return { registry, handles, purged, wrapped: wrapCollab(inner, registry), failNext: () => (failNext = true) };
+  return { registry, handles, purged, cleared, wrapped: wrapCollab(inner, registry), failNext: () => (failNext = true) };
 }
 
 describe('collab wrapper', () => {
@@ -107,6 +122,38 @@ describe('collab wrapper', () => {
     expect(handle.synced()).toBe(false);
     syncedNow = true;
     expect(handle.synced()).toBe(true);
+  });
+
+  it('forwards the latest discard, live, including on the registry handle', () => {
+    const { registry, handles, wrapped } = setup();
+    const handle = wrapped.connect('insp-1', {});
+    expect(handle.discarded?.()).toBeUndefined();
+    const notice: DiscardedNotice = { kind: 'restore', atMs: 1000, itemCount: 2, backedUp: true };
+    handles[0]?.setDiscarded(notice);
+    expect(handle.discarded?.()).toEqual(notice);
+    expect(registry.getHandle('insp-1')?.discarded?.()).toEqual(notice);
+  });
+
+  it('forwards the backup slot reader, and omits it when the inner connector has none', async () => {
+    const { wrapped } = setup();
+    expect(await wrapped.readDiscardedBackup?.('insp-1')).toEqual({ update: new Uint8Array([1, 2]), atMs: 1000 });
+    expect(await wrapped.readDiscardedBackup?.('insp-2')).toBeNull();
+    const bare = wrapCollab(
+      { connect: () => innerHandle(), purge: () => Promise.resolve() },
+      createEditorRegistry(),
+    );
+    expect(bare.readDiscardedBackup).toBeUndefined();
+  });
+
+  it('forwards the backup slot clearer, and omits it when the inner connector has none', async () => {
+    const { cleared, wrapped } = setup();
+    await wrapped.clearDiscardedBackup?.('insp-1');
+    expect(cleared).toEqual(['insp-1']);
+    const bare = wrapCollab(
+      { connect: () => innerHandle(), purge: () => Promise.resolve() },
+      createEditorRegistry(),
+    );
+    expect(bare.clearDiscardedBackup).toBeUndefined();
   });
 
   it('destroy is idempotent: the real handle is destroyed once', () => {
