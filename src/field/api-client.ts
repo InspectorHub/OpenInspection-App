@@ -191,7 +191,7 @@ export function createApiClient(deps: ApiClientDeps): Api {
           maxBytes: call.binary === true ? (call.maxBytes ?? RESPONSE_MAX_BYTES) : RESPONSE_MAX_BYTES,
           ...(call.binary === true ? { binary: true } : {}),
         });
-      } catch (error) {
+      } catch {
         // A read changes nothing, so losing its answer is just being offline. A write that went out may have been applied.
         return { kind: 'problem', problem: call.method === 'GET' ? 'offline' : 'unknown' };
       }

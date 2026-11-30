@@ -143,6 +143,8 @@ async function run(answers: unknown[], options: { env?: Record<string, string>; 
   return { out, calls, status, outDir: join(state, 'out') };
 }
 const hierarchyCalls = (calls: string[]): string[] => calls.filter((c) => c.startsWith('maestro ') && c.includes(' hierarchy'));
+/** The screen dump taken after a failure only: the driver warm-up is a hierarchy call too, but it never asks to reinstall the driver. */
+const failureDumpCalls = (calls: string[]): string[] => hierarchyCalls(calls).filter((c) => c.includes('--no-reinstall-driver'));
 /** The flow runs only: the screen dump taken after a failure is a maestro call too, and is counted on its own. */
 const maestroCalls = (calls: string[]): string[] => calls.filter((c) => c.startsWith('maestro ') && !c.includes(' hierarchy'));
 const indexOf = (calls: string[], needle: string): number => calls.findIndex((c) => c.includes(needle));
@@ -292,19 +294,19 @@ describe.skipIf(!bashAvailable)('ios-simulator-published.sh', () => {
   it('when a flow fails it keeps the screen as Maestro sees it, asked once, after the failure and without reinstalling the driver', async () => {
     const r = await run(HAPPY, { env: { MAESTRO_FAIL_ON: 'g5-a' } });
     expect(r.status).not.toBe(0);
-    const asked = hierarchyCalls(r.calls);
+    const asked = failureDumpCalls(r.calls);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('--platform ios');
     expect(asked[0]).toContain('--device UDID-1');
     expect(asked[0]).toContain('--no-reinstall-driver');
-    expect(r.calls.findIndex((c) => c.includes(' hierarchy'))).toBeGreaterThan(r.calls.findIndex((c) => c.includes('g5-a-published-report.yaml')));
+    expect(r.calls.findIndex((c) => c.includes('--no-reinstall-driver'))).toBeGreaterThan(r.calls.findIndex((c) => c.includes('g5-a-published-report.yaml')));
     expect(readFileSync(join(r.outDir, 'hierarchy-at-failure.json'), 'utf8')).toContain('"hierarchy":"stand-in"');
   });
 
   it('a driver that cannot answer for the screen leaves the failure exactly as it was', async () => {
     const plain = await run(HAPPY, { env: { MAESTRO_FAIL_ON: 'g5-a' } });
     const r = await run(HAPPY, { env: { MAESTRO_FAIL_ON: 'g5-a', MAESTRO_HIERARCHY_FAIL: '1' } });
-    expect(hierarchyCalls(r.calls)).toHaveLength(1); // control: it was asked, and could not answer
+    expect(failureDumpCalls(r.calls)).toHaveLength(1); // control: it was asked, and could not answer
     expect(r.status).toBe(plain.status);
     expect(r.status).not.toBe(0);
     expect(readFileSync(join(r.outDir, 'hierarchy-at-failure.json'), 'utf8')).toBe('');
@@ -314,7 +316,11 @@ describe.skipIf(!bashAvailable)('ios-simulator-published.sh', () => {
   it('a run that passes asks for no screen dump', async () => {
     const r = await run(HAPPY);
     expect(r.status).toBe(0);
-    expect(hierarchyCalls(r.calls)).toHaveLength(0);
+    expect(failureDumpCalls(r.calls)).toHaveLength(0);
+    // The driver warm-up is a hierarchy call too, but it runs before the flows, not as a dump.
+    const warmup = hierarchyCalls(r.calls).filter((c) => !c.includes('--no-reinstall-driver'));
+    expect(warmup).toHaveLength(1);
+    expect(r.calls.findIndex((c) => c.includes(' hierarchy'))).toBeLessThan(r.calls.findIndex((c) => c.includes('g5-a-published-report.yaml')));
     expect(existsSync(join(r.outDir, 'hierarchy-at-failure.json'))).toBe(false);
   });
 

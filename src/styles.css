@@ -62,10 +62,14 @@
  * out). The field-ui package sets 13-14px on some of its fields, so the app raises every text field to 16px on iOS rather than
  * forbidding zoom, which would also take pinch-zoom away from people who need it. Unlayered on purpose: it outranks the
  * package's utilities. -webkit-touch-callout exists only in iOS WebKit.
+ * `.ih-input` is listed too: the field-ui theme sets that class to 13px in an unlayered rule, and a bare `textarea` selector
+ * loses to a class on specificity — that hole is what let the publish summary field keep zooming (#541). Same specificity here,
+ * but this file is imported after the theme, so the guard wins by source order.
  */
 @supports (-webkit-touch-callout: none) {
   textarea,
   select,
+  .ih-input,
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='hidden']) {
     font-size: max(16px, 1em);
   }

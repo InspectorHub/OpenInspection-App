@@ -45,6 +45,7 @@ jobs:
       - run: npm run test:docs-claims
       - run: npm run lint:docs-claims
       - run: npm run typecheck
+      - run: npm run lint
       - run: npx vitest run
       - run: npm run build
       - name: Release bundle has no development-only UI

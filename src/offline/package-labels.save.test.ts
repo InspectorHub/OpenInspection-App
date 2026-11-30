@@ -32,6 +32,7 @@ describe('saving a part: the shared library drops per-inspection labels, so the 
   /** A part as the library wrote it before 0.2.1: the same entries without their label. */
   const withoutLabels = (part: Uint8Array): Uint8Array => withEntries(part, entriesOf(part).map((entry) => {
     const { label: _label, ...rest } = entry as Record<string, unknown>;
+    void _label;
     return rest;
   }));
 
