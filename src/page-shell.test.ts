@@ -29,6 +29,9 @@ describe('page shell', () => {
     const block = /@supports \(-webkit-touch-callout: none\)\s*\{([^}]*\{[^}]*\})\s*\}/.exec(css);
     expect(block).not.toBeNull();
     expect(block?.[1]).toMatch(/textarea/);
+    // The field-ui theme sets .ih-input to 13px in an unlayered rule, which a bare
+    // element selector loses to on specificity; the guard must name the class too (#541).
+    expect(block?.[1]).toMatch(/\.ih-input/);
     expect(block?.[1]).toMatch(/font-size:\s*max\(16px,/);
   });
 });

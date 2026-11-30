@@ -171,6 +171,14 @@ warm_webview
 # same engine would start from the end of the last one, so say what is expected instead of assuming it.
 node "$HERE/lib/report-state.mjs" "$CONTROL_URL" locked 3 '[]' 5
 
+# Maestro driver warm-up. The first Maestro invocation installs and starts the XCUITest driver cold, which is the step that
+# drops the transport on a cold simulator. Pay it up front with a read-only command so the real flows start against a driver
+# that is already connected. Best-effort: the flows retry once on transport loss for g5-a, so a warm-up miss only costs the
+# retry, never the job.
+if ! "$TIMEOUT_BIN" -k 10 300 maestro --platform ios --device "$UDID" hierarchy > "$OUT/maestro-warmup.json" 2> "$OUT/maestro-warmup.err"; then
+  echo "::warning::Maestro driver warm-up did not complete; the flows will start the driver cold"
+fi
+
 # --- part A ---
 run_maestro_flow "g5-a" "$FLOWS/g5-a-published-report.yaml" "$OUT/maestro-g5-a.xml" "$OUT/maestro-debug-a" '[]' "SERVER_URL=$ENGINE_ORIGIN"
 echo "ok: G5 part A passed on screen"
