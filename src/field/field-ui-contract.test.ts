@@ -68,7 +68,15 @@ export const appSlotsWithStatus: FieldHostSlots = { humanCheck: 'not-required', 
 // the connector's clearDiscardedBackup (wired in the next commit: the notice calls it once the person has decided, so one resolution clears
 // both notices), and #536's pre-sync queue in useFindings (edits typed before the first sync lands now queue instead of being lost — a
 // behaviour fix with no visual change, so the plain-editor baselines are unaffected).
-const PINNED = '0.12.1';
+// 0.13.0 (2026-12-06): re-read by a diff of the sources of field-ui-v0.12.1 and field-ui-v0.13.0 (the rating-model scheme, 117 files).
+// appendPendingPhoto, appendPhoto, pushPendingPhoto, upsertElement, orderPhotoBatch and attachPhotoBatch are byte-identical (the files were
+// split — results-binding.ts into results-binding-photos.ts, results-doc.ts into results-doc-photos.ts / results-doc-core.ts — and upsertElement
+// only gained `export`); FieldUrls, DEFAULT_INSPECTION_PREFS and photoRefusal are untouched (none appears in the diff), and data-source.ts is
+// untouched. The changes that reach the app are two optional additions: `drivesSummary?: boolean` on a defect category (data-source-types.ts)
+// and `summaryCheck?: SummaryCheckResult` on PublishReadiness (shared/types.ts) — the latter is what the app's readiness() now carries through.
+// The defect-photo dedup comment moved files with unchanged wording; the app's resolveDefectInDoc only ever appends resolved keys, so it does
+// not apply there.
+const PINNED = '0.13.0';
 const REREAD = `@inspectorhub/field-ui is no longer ${PINNED}. Before bumping the pin, re-read: this file, src/field/batch-attach.test.ts (it has its own pin and models the photo-batch ordering of field-ui), src/field/uploader-refusal.test.ts, src/media/pending-doc-append.ts against the package's appendPendingPhoto, and src/field/photo-urls.ts against FieldUrls. Then update PINNED here and in batch-attach.test.ts after re-reading.`;
 
 describe('the installed @inspectorhub/field-ui', () => {
