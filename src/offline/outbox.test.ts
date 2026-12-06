@@ -82,7 +82,8 @@ describe('enqueue', () => {
   });
 
   it('Q11: a payload over the byte cap is refused at enqueue and nothing is stored (positive control: the cap itself is stored)', async () => {
-    const wide: CommandDef = { ...INSPECTION_CREATE, parse: (input) => input as Record<string, unknown> };
+    // No per-command cap here, so the default 16KB cap applies: inspection.create's own 256KB cap would swallow this payload.
+    const wide: CommandDef = { ...INSPECTION_CREATE, maxPayloadBytes: undefined, parse: (input) => input as Record<string, unknown> };
     const registry: CommandRegistry = [wide];
     const base = payloadBytes({ id: 'big-1', blob: '' });
     const over = enqueue({ ...deps, registry }, 'inspection.create', { id: 'big-1', blob: 'x'.repeat(MAX_PAYLOAD_BYTES - base + 1) }, { account: ALICE });

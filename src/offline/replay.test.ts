@@ -60,6 +60,20 @@ describe('a queued write is sent as the registry says', () => {
     expect(await w.rows()).toEqual([]);
   });
 
+  it('an offline create replays the carried template snapshot verbatim', async () => {
+    const w = await createReplayWorld();
+    const snapshot = { schemaVersion: 2, sections: [{ id: 's1', title: 'General', items: [{ id: 'roof', label: 'Roof' }] }] };
+    await w.queue('inspection.create', { ...CREATE, templateSnapshot: snapshot, templateSnapshotVersion: 3 });
+    const result = await w.replayer.replay();
+    expect(result).toMatchObject({ sent: 1, failed: 0, waiting: 0, halted: null, leaseBusy: false });
+    expect(w.server.requests).toHaveLength(1);
+    const request = w.server.requests[0];
+    expect(request?.method).toBe('POST');
+    expect(request?.url).toBe('https://oi.example.test/api/inspections');
+    expect(JSON.parse(request?.body ?? 'null')).toEqual({ ...CREATE, templateSnapshot: snapshot, templateSnapshotVersion: 3 });
+    expect(await w.rows()).toEqual([]);
+  });
+
   it('reports progress after every row', async () => {
     const w = await createReplayWorld();
     seed(w, 'a', 'b');

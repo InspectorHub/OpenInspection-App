@@ -54,6 +54,11 @@ export interface CommandDef {
   neverBlock: boolean;
   /** The payload layout this entry understands. A queued row written under another version is not replayed. */
   registryVersion: number;
+  /**
+   * Maximum queued payload size in bytes for this command; defaults to MAX_PAYLOAD_BYTES. Only a command whose
+   * payload legitimately carries a large document sets one: a create carries a cached template snapshot.
+   */
+  maxPayloadBytes?: number;
   /** True for the command that brings the inspection into existence on the server. */
   createsInspection?: boolean;
   /** Fills in what the device generates (a local id) before validation. */
@@ -145,10 +150,17 @@ function shape(fields: Readonly<Record<string, Field>>, required: readonly strin
 const PROPERTY_TYPES = ['single_family', 'multi_unit', 'commercial'];
 const FOUNDATIONS = ['basement', 'slab', 'crawlspace', 'other'];
 
+const snapshotRecord: Field = (value) => (isRecord(value) && value.schemaVersion === 2 ? value : invalid());
+
 /**
  * Only the fields a person fills in on site. Money, discounts, payment and agreement switches, inline
  * contacts and anything the server decides are not in this list and are therefore dropped, so a queued
  * create can never carry a tenant, a price or a policy override.
+ *
+ * `templateSnapshot` / `templateSnapshotVersion` carry the cached template the offline create was made from
+ * (rating-model scheme v11.6): the server stores the carried snapshot and resolves the rating standard from it,
+ * and a snapshot the server would refuse is refused here at enqueue instead of failing at replay. The snapshot
+ * is carried verbatim; the server validates it against TemplateSchemaV2.
  */
 const createFields: Readonly<Record<string, Field>> = {
   id: localId,
@@ -157,6 +169,8 @@ const createFields: Readonly<Record<string, Field>> = {
   clientEmail: nullable(email),
   clientPhone: nullable(str(0, 30)),
   templateId: str(1, 128),
+  templateSnapshot: snapshotRecord,
+  templateSnapshotVersion: int(1, Number.MAX_SAFE_INTEGER),
   inspectorId: str(1, 128),
   date: dateTime,
   propertyType: nullable(oneOf(PROPERTY_TYPES)),
@@ -211,6 +225,12 @@ export const INSPECTION_CREATE: CommandDef = {
   idempotency: 'safe_to_repeat',
   neverBlock: true,
   registryVersion: 1,
+  /**
+   * A cached template snapshot is 11–88KB in the shipped seed templates, so the 16KB form-field cap would refuse
+   * nearly every real snapshot. 256KB bounds what a bug or a hostile caller can park while fitting real templates
+   * with headroom; the other commands keep the 16KB cap.
+   */
+  maxPayloadBytes: 262_144,
   createsInspection: true,
   prepare: (input, newId) => (input.id === undefined ? { ...input, id: newId() } : input),
   parse: parseCreate,
@@ -287,7 +307,8 @@ export function validateCommand(registry: CommandRegistry, op: string, input: un
   const prepared = def.prepare ? def.prepare(input, newId) : input;
   const payload = def.parse(prepared);
   const inspectionId = requireInspectionId(def, payload);
-  if (payloadBytes(payload) > MAX_PAYLOAD_BYTES) throw new RegistryError('payload_too_large');
+  const cap = def.maxPayloadBytes ?? MAX_PAYLOAD_BYTES;
+  if (payloadBytes(payload) > cap) throw new RegistryError('payload_too_large');
   return { def, payload, inspectionId };
 }
 
