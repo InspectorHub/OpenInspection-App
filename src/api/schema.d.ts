@@ -981,7 +981,7 @@ export interface paths {
         };
         /**
          * Check whether an inspection is ready to publish (required defect fields filled)
-         * @description Returns ready=true when every included defect has its REQUIRED fields filled (configurable per tenant/inspection — Track H IA-7); non-required gaps surface as warningDefects.
+         * @description Returns ready=true when every included defect has its REQUIRED fields filled (configurable per tenant/inspection — Track H IA-7); non-required gaps surface as warningDefects. The response also carries the summary check (defect-rated items with no included driving defect comment, pending and ignored).
          */
         get: operations["getInspectionPublishReadiness"];
         put?: never;
@@ -1509,6 +1509,797 @@ export interface components {
              * @example 550e8400-e29b-41d4-a716-446655440002
              */
             templateId: string;
+            /** @description Full template snapshot cached by the client at offline creation time. Used verbatim as the inspection templateSnapshot; the live template is not read. */
+            templateSnapshot?: {
+                /**
+                 * @description Template format version. Only version 2 is accepted; the older flat format is rejected.
+                 * @enum {number}
+                 */
+                schemaVersion: 2;
+                /** @description Ordered sections of the checklist, each with its own items. */
+                sections: {
+                    /** @description Stable id of the section within the template; items and report anchors are addressed through it. */
+                    id: string;
+                    /** @description Section heading shown in the editor navigation and as the section title in the report; a heading, not a paragraph. 1-120 characters. */
+                    title: string;
+                    /** @description Optional icon key stored with the section. */
+                    icon?: string;
+                    /** @description Optional short code or numeral identifying the section, kept with the section when the template is saved. */
+                    identifier?: string;
+                    /** @description Ordered checklist items of the section; an item with a parentId nests under another item of the same section, and array order is the display order. */
+                    items: ({
+                        /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
+                        id: string;
+                        /** @description Name of the item, shown as its heading in the template editor, the inspection editor and the report. 1-100 characters. */
+                        label: string;
+                        /** @description Optional longer text saying what the item covers. */
+                        description?: string;
+                        /** @description Optional icon key stored with the item. */
+                        icon?: string;
+                        /** @description Optional display number shown before the item label, such as 01. */
+                        number?: string;
+                        /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
+                        required?: boolean;
+                        /** @description Shows a Safety badge on the item to mark it as a safety concern. */
+                        isSafety?: boolean;
+                        /** @description Prose remedy this item usually calls for, offered as the starting recommendation. Describes scope, not a cost. */
+                        defaultRecommendation?: string;
+                        /** @description Optional sub-fields captured beside the item rating, such as tonnage on an HVAC unit; each has its own input type. */
+                        attributes?: {
+                            /** @description Stable id of the attribute within its item; the value an inspector enters is stored under this id in the item attribute values. */
+                            id: string;
+                            /** @description Label shown beside the attribute input in the editor. */
+                            name: string;
+                            /**
+                             * @description Kind of input the attribute uses, which also determines the type of the stored value. One of: boolean, text, number, select, multi_select, date.
+                             * @enum {string}
+                             */
+                            type: "boolean" | "text" | "number" | "select" | "multi_select" | "date";
+                            /** @description Options offered by a select or multi-select attribute. A bare string is both stored value and label; the object form keeps a stored value distinct from its on-screen label. */
+                            choices?: (string | {
+                                /** @description The token stored in the results and matched against a statutory form mapping */
+                                value: string;
+                                /** @description What the inspector reads on screen; never stored */
+                                label: string;
+                            })[];
+                            /** @description Unit of measure shown in brackets after the label of a number attribute. */
+                            unit?: string;
+                            /** @description Marks the attribute as one the inspector is expected to fill in. */
+                            required?: boolean;
+                            /** @description Marks the attribute as a safety concern. */
+                            isSafety?: boolean;
+                            /** @description Marks that a poor reading of this attribute counts as a defect. */
+                            isDefect?: boolean;
+                            /** @description Prose advice on what to do when the attribute reads badly: the remedy to recommend, never a price. */
+                            recommendation?: string | null;
+                        }[];
+                        /** @description Where the item was imported from; null or absent for items authored in the editor. */
+                        source?: {
+                            /** @description Name of the product or platform the template content was imported from. */
+                            platform: string;
+                            /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                            externalId: string;
+                        } | null;
+                        /** @description Id of the item this one nests under, within the same section; null or absent = top level */
+                        parentId?: string | null;
+                        /**
+                         * @description Rated item: a rating from ratingOptions plus the three canned-comment tabs. This is the main inspection item type. One of: rich.
+                         * @enum {string}
+                         */
+                        type: "rich";
+                        /** @description Rating labels offered at the top of the item card, in display order; at least one is required. At least 1 items. */
+                        ratingOptions: string[];
+                        /** @description Explicit per-item rating override; absent means the item follows the template standard. */
+                        ratingCustom?: {
+                            /** @description Words in this item ratingOptions that count as defect. */
+                            defectOptions?: string[];
+                            /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                            pendingDefectReview?: string[];
+                            /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                            orderDeviationConfirmed?: boolean;
+                        };
+                        /** @description The Information, Limitations and Defects canned-comment tabs for the item. */
+                        tabs: {
+                            /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                            information: {
+                                /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                id: string;
+                                /** @description Short heading shown above the comment text in the editor. */
+                                title: string;
+                                /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                comment: string;
+                                /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                default: boolean;
+                                /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                abbrev?: string;
+                            }[];
+                            /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                            limitations: {
+                                /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                id: string;
+                                /** @description Short heading shown above the comment text in the editor. */
+                                title: string;
+                                /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                comment: string;
+                                /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                default: boolean;
+                                /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                abbrev?: string;
+                            }[];
+                            /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                            defects: {
+                                /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                id: string;
+                                /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                title: string;
+                                /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                category: string;
+                                /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                location: string;
+                                /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                comment: string;
+                                /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                photos: string[];
+                                /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                default: boolean;
+                                /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                abbrev?: string;
+                            }[];
+                        };
+                    } | {
+                        /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
+                        id: string;
+                        /** @description Name of the item, shown as its heading in the template editor, the inspection editor and the report. 1-100 characters. */
+                        label: string;
+                        /** @description Optional longer text saying what the item covers. */
+                        description?: string;
+                        /** @description Optional icon key stored with the item. */
+                        icon?: string;
+                        /** @description Optional display number shown before the item label, such as 01. */
+                        number?: string;
+                        /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
+                        required?: boolean;
+                        /** @description Shows a Safety badge on the item to mark it as a safety concern. */
+                        isSafety?: boolean;
+                        /** @description Prose remedy this item usually calls for, offered as the starting recommendation. Describes scope, not a cost. */
+                        defaultRecommendation?: string;
+                        /** @description Optional sub-fields captured beside the item rating, such as tonnage on an HVAC unit; each has its own input type. */
+                        attributes?: {
+                            /** @description Stable id of the attribute within its item; the value an inspector enters is stored under this id in the item attribute values. */
+                            id: string;
+                            /** @description Label shown beside the attribute input in the editor. */
+                            name: string;
+                            /**
+                             * @description Kind of input the attribute uses, which also determines the type of the stored value. One of: boolean, text, number, select, multi_select, date.
+                             * @enum {string}
+                             */
+                            type: "boolean" | "text" | "number" | "select" | "multi_select" | "date";
+                            /** @description Options offered by a select or multi-select attribute. A bare string is both stored value and label; the object form keeps a stored value distinct from its on-screen label. */
+                            choices?: (string | {
+                                /** @description The token stored in the results and matched against a statutory form mapping */
+                                value: string;
+                                /** @description What the inspector reads on screen; never stored */
+                                label: string;
+                            })[];
+                            /** @description Unit of measure shown in brackets after the label of a number attribute. */
+                            unit?: string;
+                            /** @description Marks the attribute as one the inspector is expected to fill in. */
+                            required?: boolean;
+                            /** @description Marks the attribute as a safety concern. */
+                            isSafety?: boolean;
+                            /** @description Marks that a poor reading of this attribute counts as a defect. */
+                            isDefect?: boolean;
+                            /** @description Prose advice on what to do when the attribute reads badly: the remedy to recommend, never a price. */
+                            recommendation?: string | null;
+                        }[];
+                        /** @description Where the item was imported from; null or absent for items authored in the editor. */
+                        source?: {
+                            /** @description Name of the product or platform the template content was imported from. */
+                            platform: string;
+                            /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                            externalId: string;
+                        } | null;
+                        /** @description Id of the item this one nests under, within the same section; null or absent = top level */
+                        parentId?: string | null;
+                        /**
+                         * @description Single-line text item: the inspector types a short answer, stored as the item value.
+                         * @enum {string}
+                         */
+                        type: "text";
+                        /** @description Optional input settings for the text field, such as hint text and maximum length. */
+                        options?: {
+                            /** @description Lowest value the number input accepts. Used by number items; null means no lower bound. */
+                            min?: number | null;
+                            /** @description Highest value the number input accepts. Used by number items; null means no upper bound. */
+                            max?: number | null;
+                            /** @description Unit of measure shown beside the captured value in the report, for example yr or psi. */
+                            unit?: string;
+                            /** @description Increment the number input steps by. Used by number items; null leaves the browser default. */
+                            step?: number | null;
+                            /** @description Hint text shown inside the empty input; when absent the item label is shown instead. */
+                            placeholder?: string;
+                            /** @description Longest text the input accepts, in characters. Used by text and textarea items; null means no limit. */
+                            maxLength?: number | null;
+                            /** @description The options offered by a select or multi-select item; the chosen option text is what is stored in the results. */
+                            choices?: string[];
+                        };
+                    } | {
+                        /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
+                        id: string;
+                        /** @description Name of the item, shown as its heading in the template editor, the inspection editor and the report. 1-100 characters. */
+                        label: string;
+                        /** @description Optional longer text saying what the item covers. */
+                        description?: string;
+                        /** @description Optional icon key stored with the item. */
+                        icon?: string;
+                        /** @description Optional display number shown before the item label, such as 01. */
+                        number?: string;
+                        /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
+                        required?: boolean;
+                        /** @description Shows a Safety badge on the item to mark it as a safety concern. */
+                        isSafety?: boolean;
+                        /** @description Prose remedy this item usually calls for, offered as the starting recommendation. Describes scope, not a cost. */
+                        defaultRecommendation?: string;
+                        /** @description Optional sub-fields captured beside the item rating, such as tonnage on an HVAC unit; each has its own input type. */
+                        attributes?: {
+                            /** @description Stable id of the attribute within its item; the value an inspector enters is stored under this id in the item attribute values. */
+                            id: string;
+                            /** @description Label shown beside the attribute input in the editor. */
+                            name: string;
+                            /**
+                             * @description Kind of input the attribute uses, which also determines the type of the stored value. One of: boolean, text, number, select, multi_select, date.
+                             * @enum {string}
+                             */
+                            type: "boolean" | "text" | "number" | "select" | "multi_select" | "date";
+                            /** @description Options offered by a select or multi-select attribute. A bare string is both stored value and label; the object form keeps a stored value distinct from its on-screen label. */
+                            choices?: (string | {
+                                /** @description The token stored in the results and matched against a statutory form mapping */
+                                value: string;
+                                /** @description What the inspector reads on screen; never stored */
+                                label: string;
+                            })[];
+                            /** @description Unit of measure shown in brackets after the label of a number attribute. */
+                            unit?: string;
+                            /** @description Marks the attribute as one the inspector is expected to fill in. */
+                            required?: boolean;
+                            /** @description Marks the attribute as a safety concern. */
+                            isSafety?: boolean;
+                            /** @description Marks that a poor reading of this attribute counts as a defect. */
+                            isDefect?: boolean;
+                            /** @description Prose advice on what to do when the attribute reads badly: the remedy to recommend, never a price. */
+                            recommendation?: string | null;
+                        }[];
+                        /** @description Where the item was imported from; null or absent for items authored in the editor. */
+                        source?: {
+                            /** @description Name of the product or platform the template content was imported from. */
+                            platform: string;
+                            /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                            externalId: string;
+                        } | null;
+                        /** @description Id of the item this one nests under, within the same section; null or absent = top level */
+                        parentId?: string | null;
+                        /**
+                         * @description Yes or no item: a checkbox whose state is stored as the item value. One of: boolean.
+                         * @enum {string}
+                         */
+                        type: "boolean";
+                    } | {
+                        /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
+                        id: string;
+                        /** @description Name of the item, shown as its heading in the template editor, the inspection editor and the report. 1-100 characters. */
+                        label: string;
+                        /** @description Optional longer text saying what the item covers. */
+                        description?: string;
+                        /** @description Optional icon key stored with the item. */
+                        icon?: string;
+                        /** @description Optional display number shown before the item label, such as 01. */
+                        number?: string;
+                        /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
+                        required?: boolean;
+                        /** @description Shows a Safety badge on the item to mark it as a safety concern. */
+                        isSafety?: boolean;
+                        /** @description Prose remedy this item usually calls for, offered as the starting recommendation. Describes scope, not a cost. */
+                        defaultRecommendation?: string;
+                        /** @description Optional sub-fields captured beside the item rating, such as tonnage on an HVAC unit; each has its own input type. */
+                        attributes?: {
+                            /** @description Stable id of the attribute within its item; the value an inspector enters is stored under this id in the item attribute values. */
+                            id: string;
+                            /** @description Label shown beside the attribute input in the editor. */
+                            name: string;
+                            /**
+                             * @description Kind of input the attribute uses, which also determines the type of the stored value. One of: boolean, text, number, select, multi_select, date.
+                             * @enum {string}
+                             */
+                            type: "boolean" | "text" | "number" | "select" | "multi_select" | "date";
+                            /** @description Options offered by a select or multi-select attribute. A bare string is both stored value and label; the object form keeps a stored value distinct from its on-screen label. */
+                            choices?: (string | {
+                                /** @description The token stored in the results and matched against a statutory form mapping */
+                                value: string;
+                                /** @description What the inspector reads on screen; never stored */
+                                label: string;
+                            })[];
+                            /** @description Unit of measure shown in brackets after the label of a number attribute. */
+                            unit?: string;
+                            /** @description Marks the attribute as one the inspector is expected to fill in. */
+                            required?: boolean;
+                            /** @description Marks the attribute as a safety concern. */
+                            isSafety?: boolean;
+                            /** @description Marks that a poor reading of this attribute counts as a defect. */
+                            isDefect?: boolean;
+                            /** @description Prose advice on what to do when the attribute reads badly: the remedy to recommend, never a price. */
+                            recommendation?: string | null;
+                        }[];
+                        /** @description Where the item was imported from; null or absent for items authored in the editor. */
+                        source?: {
+                            /** @description Name of the product or platform the template content was imported from. */
+                            platform: string;
+                            /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                            externalId: string;
+                        } | null;
+                        /** @description Id of the item this one nests under, within the same section; null or absent = top level */
+                        parentId?: string | null;
+                        /**
+                         * @description Multi-line text item: the inspector types a longer answer, stored as the item value. One of: textarea.
+                         * @enum {string}
+                         */
+                        type: "textarea";
+                        /** @description Optional input settings for the text area, such as hint text and maximum length. */
+                        options?: {
+                            /** @description Lowest value the number input accepts. Used by number items; null means no lower bound. */
+                            min?: number | null;
+                            /** @description Highest value the number input accepts. Used by number items; null means no upper bound. */
+                            max?: number | null;
+                            /** @description Unit of measure shown beside the captured value in the report, for example yr or psi. */
+                            unit?: string;
+                            /** @description Increment the number input steps by. Used by number items; null leaves the browser default. */
+                            step?: number | null;
+                            /** @description Hint text shown inside the empty input; when absent the item label is shown instead. */
+                            placeholder?: string;
+                            /** @description Longest text the input accepts, in characters. Used by text and textarea items; null means no limit. */
+                            maxLength?: number | null;
+                            /** @description The options offered by a select or multi-select item; the chosen option text is what is stored in the results. */
+                            choices?: string[];
+                        };
+                    } | {
+                        /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
+                        id: string;
+                        /** @description Name of the item, shown as its heading in the template editor, the inspection editor and the report. 1-100 characters. */
+                        label: string;
+                        /** @description Optional longer text saying what the item covers. */
+                        description?: string;
+                        /** @description Optional icon key stored with the item. */
+                        icon?: string;
+                        /** @description Optional display number shown before the item label, such as 01. */
+                        number?: string;
+                        /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
+                        required?: boolean;
+                        /** @description Shows a Safety badge on the item to mark it as a safety concern. */
+                        isSafety?: boolean;
+                        /** @description Prose remedy this item usually calls for, offered as the starting recommendation. Describes scope, not a cost. */
+                        defaultRecommendation?: string;
+                        /** @description Optional sub-fields captured beside the item rating, such as tonnage on an HVAC unit; each has its own input type. */
+                        attributes?: {
+                            /** @description Stable id of the attribute within its item; the value an inspector enters is stored under this id in the item attribute values. */
+                            id: string;
+                            /** @description Label shown beside the attribute input in the editor. */
+                            name: string;
+                            /**
+                             * @description Kind of input the attribute uses, which also determines the type of the stored value. One of: boolean, text, number, select, multi_select, date.
+                             * @enum {string}
+                             */
+                            type: "boolean" | "text" | "number" | "select" | "multi_select" | "date";
+                            /** @description Options offered by a select or multi-select attribute. A bare string is both stored value and label; the object form keeps a stored value distinct from its on-screen label. */
+                            choices?: (string | {
+                                /** @description The token stored in the results and matched against a statutory form mapping */
+                                value: string;
+                                /** @description What the inspector reads on screen; never stored */
+                                label: string;
+                            })[];
+                            /** @description Unit of measure shown in brackets after the label of a number attribute. */
+                            unit?: string;
+                            /** @description Marks the attribute as one the inspector is expected to fill in. */
+                            required?: boolean;
+                            /** @description Marks the attribute as a safety concern. */
+                            isSafety?: boolean;
+                            /** @description Marks that a poor reading of this attribute counts as a defect. */
+                            isDefect?: boolean;
+                            /** @description Prose advice on what to do when the attribute reads badly: the remedy to recommend, never a price. */
+                            recommendation?: string | null;
+                        }[];
+                        /** @description Where the item was imported from; null or absent for items authored in the editor. */
+                        source?: {
+                            /** @description Name of the product or platform the template content was imported from. */
+                            platform: string;
+                            /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                            externalId: string;
+                        } | null;
+                        /** @description Id of the item this one nests under, within the same section; null or absent = top level */
+                        parentId?: string | null;
+                        /**
+                         * @description Numeric item: the inspector enters a number, stored as the item value and shown with its unit in the report.
+                         * @enum {string}
+                         */
+                        type: "number";
+                        /** @description Optional input settings for the number field: bounds, step, unit and hint text. */
+                        options?: {
+                            /** @description Lowest value the number input accepts. Used by number items; null means no lower bound. */
+                            min?: number | null;
+                            /** @description Highest value the number input accepts. Used by number items; null means no upper bound. */
+                            max?: number | null;
+                            /** @description Unit of measure shown beside the captured value in the report, for example yr or psi. */
+                            unit?: string;
+                            /** @description Increment the number input steps by. Used by number items; null leaves the browser default. */
+                            step?: number | null;
+                            /** @description Hint text shown inside the empty input; when absent the item label is shown instead. */
+                            placeholder?: string;
+                            /** @description Longest text the input accepts, in characters. Used by text and textarea items; null means no limit. */
+                            maxLength?: number | null;
+                            /** @description The options offered by a select or multi-select item; the chosen option text is what is stored in the results. */
+                            choices?: string[];
+                        };
+                    } | {
+                        /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
+                        id: string;
+                        /** @description Name of the item, shown as its heading in the template editor, the inspection editor and the report. 1-100 characters. */
+                        label: string;
+                        /** @description Optional longer text saying what the item covers. */
+                        description?: string;
+                        /** @description Optional icon key stored with the item. */
+                        icon?: string;
+                        /** @description Optional display number shown before the item label, such as 01. */
+                        number?: string;
+                        /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
+                        required?: boolean;
+                        /** @description Shows a Safety badge on the item to mark it as a safety concern. */
+                        isSafety?: boolean;
+                        /** @description Prose remedy this item usually calls for, offered as the starting recommendation. Describes scope, not a cost. */
+                        defaultRecommendation?: string;
+                        /** @description Optional sub-fields captured beside the item rating, such as tonnage on an HVAC unit; each has its own input type. */
+                        attributes?: {
+                            /** @description Stable id of the attribute within its item; the value an inspector enters is stored under this id in the item attribute values. */
+                            id: string;
+                            /** @description Label shown beside the attribute input in the editor. */
+                            name: string;
+                            /**
+                             * @description Kind of input the attribute uses, which also determines the type of the stored value. One of: boolean, text, number, select, multi_select, date.
+                             * @enum {string}
+                             */
+                            type: "boolean" | "text" | "number" | "select" | "multi_select" | "date";
+                            /** @description Options offered by a select or multi-select attribute. A bare string is both stored value and label; the object form keeps a stored value distinct from its on-screen label. */
+                            choices?: (string | {
+                                /** @description The token stored in the results and matched against a statutory form mapping */
+                                value: string;
+                                /** @description What the inspector reads on screen; never stored */
+                                label: string;
+                            })[];
+                            /** @description Unit of measure shown in brackets after the label of a number attribute. */
+                            unit?: string;
+                            /** @description Marks the attribute as one the inspector is expected to fill in. */
+                            required?: boolean;
+                            /** @description Marks the attribute as a safety concern. */
+                            isSafety?: boolean;
+                            /** @description Marks that a poor reading of this attribute counts as a defect. */
+                            isDefect?: boolean;
+                            /** @description Prose advice on what to do when the attribute reads badly: the remedy to recommend, never a price. */
+                            recommendation?: string | null;
+                        }[];
+                        /** @description Where the item was imported from; null or absent for items authored in the editor. */
+                        source?: {
+                            /** @description Name of the product or platform the template content was imported from. */
+                            platform: string;
+                            /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                            externalId: string;
+                        } | null;
+                        /** @description Id of the item this one nests under, within the same section; null or absent = top level */
+                        parentId?: string | null;
+                        /**
+                         * @description Single-choice item: the inspector picks one option from options.choices. One of: select.
+                         * @enum {string}
+                         */
+                        type: "select";
+                        /** @description Input settings for the select item; the options.choices list supplies the options. */
+                        options?: {
+                            /** @description Lowest value the number input accepts. Used by number items; null means no lower bound. */
+                            min?: number | null;
+                            /** @description Highest value the number input accepts. Used by number items; null means no upper bound. */
+                            max?: number | null;
+                            /** @description Unit of measure shown beside the captured value in the report, for example yr or psi. */
+                            unit?: string;
+                            /** @description Increment the number input steps by. Used by number items; null leaves the browser default. */
+                            step?: number | null;
+                            /** @description Hint text shown inside the empty input; when absent the item label is shown instead. */
+                            placeholder?: string;
+                            /** @description Longest text the input accepts, in characters. Used by text and textarea items; null means no limit. */
+                            maxLength?: number | null;
+                            /** @description The options offered by a select or multi-select item; the chosen option text is what is stored in the results. */
+                            choices?: string[];
+                        };
+                    } | {
+                        /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
+                        id: string;
+                        /** @description Name of the item, shown as its heading in the template editor, the inspection editor and the report. 1-100 characters. */
+                        label: string;
+                        /** @description Optional longer text saying what the item covers. */
+                        description?: string;
+                        /** @description Optional icon key stored with the item. */
+                        icon?: string;
+                        /** @description Optional display number shown before the item label, such as 01. */
+                        number?: string;
+                        /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
+                        required?: boolean;
+                        /** @description Shows a Safety badge on the item to mark it as a safety concern. */
+                        isSafety?: boolean;
+                        /** @description Prose remedy this item usually calls for, offered as the starting recommendation. Describes scope, not a cost. */
+                        defaultRecommendation?: string;
+                        /** @description Optional sub-fields captured beside the item rating, such as tonnage on an HVAC unit; each has its own input type. */
+                        attributes?: {
+                            /** @description Stable id of the attribute within its item; the value an inspector enters is stored under this id in the item attribute values. */
+                            id: string;
+                            /** @description Label shown beside the attribute input in the editor. */
+                            name: string;
+                            /**
+                             * @description Kind of input the attribute uses, which also determines the type of the stored value. One of: boolean, text, number, select, multi_select, date.
+                             * @enum {string}
+                             */
+                            type: "boolean" | "text" | "number" | "select" | "multi_select" | "date";
+                            /** @description Options offered by a select or multi-select attribute. A bare string is both stored value and label; the object form keeps a stored value distinct from its on-screen label. */
+                            choices?: (string | {
+                                /** @description The token stored in the results and matched against a statutory form mapping */
+                                value: string;
+                                /** @description What the inspector reads on screen; never stored */
+                                label: string;
+                            })[];
+                            /** @description Unit of measure shown in brackets after the label of a number attribute. */
+                            unit?: string;
+                            /** @description Marks the attribute as one the inspector is expected to fill in. */
+                            required?: boolean;
+                            /** @description Marks the attribute as a safety concern. */
+                            isSafety?: boolean;
+                            /** @description Marks that a poor reading of this attribute counts as a defect. */
+                            isDefect?: boolean;
+                            /** @description Prose advice on what to do when the attribute reads badly: the remedy to recommend, never a price. */
+                            recommendation?: string | null;
+                        }[];
+                        /** @description Where the item was imported from; null or absent for items authored in the editor. */
+                        source?: {
+                            /** @description Name of the product or platform the template content was imported from. */
+                            platform: string;
+                            /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                            externalId: string;
+                        } | null;
+                        /** @description Id of the item this one nests under, within the same section; null or absent = top level */
+                        parentId?: string | null;
+                        /**
+                         * @description Multiple-choice item: the inspector ticks any of the options in options.choices. One of: multi_select.
+                         * @enum {string}
+                         */
+                        type: "multi_select";
+                        /** @description Input settings for the multi-select item; the options.choices list supplies the options. */
+                        options?: {
+                            /** @description Lowest value the number input accepts. Used by number items; null means no lower bound. */
+                            min?: number | null;
+                            /** @description Highest value the number input accepts. Used by number items; null means no upper bound. */
+                            max?: number | null;
+                            /** @description Unit of measure shown beside the captured value in the report, for example yr or psi. */
+                            unit?: string;
+                            /** @description Increment the number input steps by. Used by number items; null leaves the browser default. */
+                            step?: number | null;
+                            /** @description Hint text shown inside the empty input; when absent the item label is shown instead. */
+                            placeholder?: string;
+                            /** @description Longest text the input accepts, in characters. Used by text and textarea items; null means no limit. */
+                            maxLength?: number | null;
+                            /** @description The options offered by a select or multi-select item; the chosen option text is what is stored in the results. */
+                            choices?: string[];
+                        };
+                    } | {
+                        /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
+                        id: string;
+                        /** @description Name of the item, shown as its heading in the template editor, the inspection editor and the report. 1-100 characters. */
+                        label: string;
+                        /** @description Optional longer text saying what the item covers. */
+                        description?: string;
+                        /** @description Optional icon key stored with the item. */
+                        icon?: string;
+                        /** @description Optional display number shown before the item label, such as 01. */
+                        number?: string;
+                        /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
+                        required?: boolean;
+                        /** @description Shows a Safety badge on the item to mark it as a safety concern. */
+                        isSafety?: boolean;
+                        /** @description Prose remedy this item usually calls for, offered as the starting recommendation. Describes scope, not a cost. */
+                        defaultRecommendation?: string;
+                        /** @description Optional sub-fields captured beside the item rating, such as tonnage on an HVAC unit; each has its own input type. */
+                        attributes?: {
+                            /** @description Stable id of the attribute within its item; the value an inspector enters is stored under this id in the item attribute values. */
+                            id: string;
+                            /** @description Label shown beside the attribute input in the editor. */
+                            name: string;
+                            /**
+                             * @description Kind of input the attribute uses, which also determines the type of the stored value. One of: boolean, text, number, select, multi_select, date.
+                             * @enum {string}
+                             */
+                            type: "boolean" | "text" | "number" | "select" | "multi_select" | "date";
+                            /** @description Options offered by a select or multi-select attribute. A bare string is both stored value and label; the object form keeps a stored value distinct from its on-screen label. */
+                            choices?: (string | {
+                                /** @description The token stored in the results and matched against a statutory form mapping */
+                                value: string;
+                                /** @description What the inspector reads on screen; never stored */
+                                label: string;
+                            })[];
+                            /** @description Unit of measure shown in brackets after the label of a number attribute. */
+                            unit?: string;
+                            /** @description Marks the attribute as one the inspector is expected to fill in. */
+                            required?: boolean;
+                            /** @description Marks the attribute as a safety concern. */
+                            isSafety?: boolean;
+                            /** @description Marks that a poor reading of this attribute counts as a defect. */
+                            isDefect?: boolean;
+                            /** @description Prose advice on what to do when the attribute reads badly: the remedy to recommend, never a price. */
+                            recommendation?: string | null;
+                        }[];
+                        /** @description Where the item was imported from; null or absent for items authored in the editor. */
+                        source?: {
+                            /** @description Name of the product or platform the template content was imported from. */
+                            platform: string;
+                            /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                            externalId: string;
+                        } | null;
+                        /** @description Id of the item this one nests under, within the same section; null or absent = top level */
+                        parentId?: string | null;
+                        /**
+                         * @description Date item: the inspector picks a calendar date, stored as the item value.
+                         * @enum {string}
+                         */
+                        type: "date";
+                    } | {
+                        /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
+                        id: string;
+                        /** @description Name of the item, shown as its heading in the template editor, the inspection editor and the report. 1-100 characters. */
+                        label: string;
+                        /** @description Optional longer text saying what the item covers. */
+                        description?: string;
+                        /** @description Optional icon key stored with the item. */
+                        icon?: string;
+                        /** @description Optional display number shown before the item label, such as 01. */
+                        number?: string;
+                        /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
+                        required?: boolean;
+                        /** @description Shows a Safety badge on the item to mark it as a safety concern. */
+                        isSafety?: boolean;
+                        /** @description Prose remedy this item usually calls for, offered as the starting recommendation. Describes scope, not a cost. */
+                        defaultRecommendation?: string;
+                        /** @description Optional sub-fields captured beside the item rating, such as tonnage on an HVAC unit; each has its own input type. */
+                        attributes?: {
+                            /** @description Stable id of the attribute within its item; the value an inspector enters is stored under this id in the item attribute values. */
+                            id: string;
+                            /** @description Label shown beside the attribute input in the editor. */
+                            name: string;
+                            /**
+                             * @description Kind of input the attribute uses, which also determines the type of the stored value. One of: boolean, text, number, select, multi_select, date.
+                             * @enum {string}
+                             */
+                            type: "boolean" | "text" | "number" | "select" | "multi_select" | "date";
+                            /** @description Options offered by a select or multi-select attribute. A bare string is both stored value and label; the object form keeps a stored value distinct from its on-screen label. */
+                            choices?: (string | {
+                                /** @description The token stored in the results and matched against a statutory form mapping */
+                                value: string;
+                                /** @description What the inspector reads on screen; never stored */
+                                label: string;
+                            })[];
+                            /** @description Unit of measure shown in brackets after the label of a number attribute. */
+                            unit?: string;
+                            /** @description Marks the attribute as one the inspector is expected to fill in. */
+                            required?: boolean;
+                            /** @description Marks the attribute as a safety concern. */
+                            isSafety?: boolean;
+                            /** @description Marks that a poor reading of this attribute counts as a defect. */
+                            isDefect?: boolean;
+                            /** @description Prose advice on what to do when the attribute reads badly: the remedy to recommend, never a price. */
+                            recommendation?: string | null;
+                        }[];
+                        /** @description Where the item was imported from; null or absent for items authored in the editor. */
+                        source?: {
+                            /** @description Name of the product or platform the template content was imported from. */
+                            platform: string;
+                            /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                            externalId: string;
+                        } | null;
+                        /** @description Id of the item this one nests under, within the same section; null or absent = top level */
+                        parentId?: string | null;
+                        /**
+                         * @description Photo-only item: no rating or text, the inspector only attaches photos. One of: photo_only.
+                         * @enum {string}
+                         */
+                        type: "photo_only";
+                        /** @description Optional settings carried with the item. The photo-only control reads none of them. */
+                        options?: {
+                            /** @description Lowest value the number input accepts. Used by number items; null means no lower bound. */
+                            min?: number | null;
+                            /** @description Highest value the number input accepts. Used by number items; null means no upper bound. */
+                            max?: number | null;
+                            /** @description Unit of measure shown beside the captured value in the report, for example yr or psi. */
+                            unit?: string;
+                            /** @description Increment the number input steps by. Used by number items; null leaves the browser default. */
+                            step?: number | null;
+                            /** @description Hint text shown inside the empty input; when absent the item label is shown instead. */
+                            placeholder?: string;
+                            /** @description Longest text the input accepts, in characters. Used by text and textarea items; null means no limit. */
+                            maxLength?: number | null;
+                            /** @description The options offered by a select or multi-select item; the chosen option text is what is stored in the results. */
+                            choices?: string[];
+                        };
+                    })[];
+                    /** @description Legal or explanatory disclaimer printed at the bottom of the section in the published report; null or empty prints nothing. Up to 4000 characters. */
+                    disclaimerText?: string | null;
+                    /** @description When true the published report starts this section on a new page in print and PDF output. */
+                    alwaysPageBreak?: boolean;
+                    /** @description Where the section was imported from; the editor marks imported sections with a coloured dot. */
+                    source?: {
+                        /** @description Name of the product or platform the template content was imported from. */
+                        platform: string;
+                        /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
+                        externalId: string;
+                    } | null;
+                    /** @description Property-type / commercial-subtype gating for this section */
+                    applicableTo?: {
+                        /** @description Property types this section applies to; empty = all */
+                        propertyTypes?: ("single-family" | "multi-unit" | "commercial")[];
+                        /** @description Commercial subtype ids this section applies to; empty = all commercial */
+                        commercialSubtypes?: string[];
+                    };
+                    /**
+                     * @description common (once) or unit (repeats per unit)
+                     * @enum {string}
+                     */
+                    defaultScope?: "common" | "unit";
+                }[];
+                /** @description Rating levels embedded in this template; inspections copy them when created, so later edits do not change existing inspections. */
+                ratingSystem?: {
+                    /** @description Display name of the rating system, for example Standard 5-Level. */
+                    name?: string;
+                    /** @description Id of the level treated as the default rating; should match the id of one of the levels. */
+                    defaultLevelId?: string;
+                    /** @description Where the rating system came from when it was imported; null when authored here. */
+                    source?: string | null;
+                    /** @description The ordered rating levels an inspector can apply to items. */
+                    levels: {
+                        /** @description Id of the rating level, which is the value stored as an item rating in the inspection results. */
+                        id: string;
+                        /** @description Full name of the rating level shown to the inspector and in the report, for example Satisfactory. */
+                        label: string;
+                        /** @description Short code for the level shown on compact rating buttons. */
+                        abbreviation?: string;
+                        /** @description Colour of the level as a hex value, used for its button and report chip. */
+                        color?: string;
+                        /**
+                         * @description Severity bucket the level falls in; the report summary and the rating contradiction check use it to tell good ratings from problems. One of: good, minor, marginal, significant.
+                         * @enum {string}
+                         */
+                        severity?: "good" | "minor" | "marginal" | "significant";
+                        /** @description Whether this level counts as a defect. */
+                        isDefect?: boolean;
+                        /** @description Pause auto-advance after selecting this level (focus notes) */
+                        pausesAdvance?: boolean;
+                        /** @description Marks the level the template treats as its default rating. */
+                        default?: boolean;
+                        /** @description Explanation of what the level means, for example Item is functioning as intended. */
+                        description?: string;
+                    }[];
+                    /** @description The owner explicitly confirmed the current level order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                    orderDeviationConfirmed?: boolean;
+                };
+                /** @description Set by any backfill while unreviewed guessed defect words or unhandled order deviations remain; clears only when both are resolved. The editor checks it on load. */
+                ratingBackfillPendingConfirm?: boolean;
+                /**
+                 * @description single-family | multi-unit | commercial
+                 * @enum {string}
+                 */
+                propertyType?: "single-family" | "multi-unit" | "commercial";
+                /** @description Commercial subtype id; only meaningful when propertyType = commercial */
+                commercialSubtype?: string;
+            };
+            /** @description Version of the cached template the snapshot came from; stored as templateSnapshotVersion. Defaults to the live template version. Integer, at least 1. */
+            templateSnapshotVersion?: number;
             /**
              * @description Inspector (users.id) to assign to the inspection.
              * @example 550e8400-e29b-41d4-a716-446655440001
@@ -2574,6 +3365,15 @@ export interface components {
                     value?: (string | null) | number | boolean | string[];
                     /** @description The rating labels offered at the top of the item card, or null when the template sets none. */
                     ratingOptions?: string[] | null;
+                    /** @description Explicit per-item rating override (rating-model scheme v11.6, §1); null or absent means the item follows the template standard. */
+                    ratingCustom?: {
+                        /** @description Words in this item ratingOptions that count as defect. */
+                        defectOptions?: string[];
+                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                        pendingDefectReview?: string[];
+                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                        orderDeviationConfirmed?: boolean;
+                    } | null;
                     /** @description The baseline finding of a re-inspection, or null on a normal report. */
                     original?: {
                         /** @description Rating the item carried in the inspection this one follows up on, or null. */
@@ -2649,7 +3449,28 @@ export interface components {
                 severity: string;
                 /** @description True when items with this rating count as defects. */
                 isDefect: boolean;
+                /** @description True when rating this level pauses advance so the inspector can add a note; absent when the level does not pause. */
+                pausesAdvance?: boolean;
             }[];
+            /** @description Per-item rating levels for custom items only, keyed by item id (rating-model scheme v11.6, §2). Follow items are absent — they use ratingLevels. */
+            itemRatingLevels?: {
+                [key: string]: {
+                    /** @description Rating level id. */
+                    id: string;
+                    /** @description Rating level label. */
+                    label: string;
+                    /** @description Short form of the rating label. */
+                    abbreviation: string;
+                    /** @description Display colour of the rating level. */
+                    color: string;
+                    /** @description Severity class of the rating level. */
+                    severity: string;
+                    /** @description True when items with this rating count as defects. */
+                    isDefect: boolean;
+                    /** @description True when rating this level pauses advance so the inspector can add a note; absent when the level does not pause. */
+                    pausesAdvance?: boolean;
+                }[];
+            };
             /** @description Versions of the report published so far and whether it was amended. Its shape is not written down yet. */
             amendmentTrail?: unknown;
             /** @description The re-inspection summary, or null on a normal report. Its shape is not written down yet. */
@@ -3776,6 +4597,10 @@ export interface operations {
                             jurisdiction: string | null;
                             /** @description Id of the marketplace library this template was installed from, or null for a template the company wrote */
                             marketplaceLibraryId?: string | null;
+                            ratingReview: {
+                                pending: boolean;
+                                guessedWords: number;
+                            };
                         }[];
                         meta: {
                             total: number;
@@ -3882,6 +4707,15 @@ export interface operations {
                                 type: "rich";
                                 /** @description Rating labels offered at the top of the item card, in display order; at least one is required. At least 1 items. */
                                 ratingOptions: string[];
+                                /** @description Explicit per-item rating override; absent means the item follows the template standard. */
+                                ratingCustom?: {
+                                    /** @description Words in this item ratingOptions that count as defect. */
+                                    defectOptions?: string[];
+                                    /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                    pendingDefectReview?: string[];
+                                    /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                    orderDeviationConfirmed?: boolean;
+                                };
                                 /** @description The Information, Limitations and Defects canned-comment tabs for the item. */
                                 tabs: {
                                     /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
@@ -4569,7 +5403,11 @@ export interface operations {
                                 /** @description Explanation of what the level means, for example Item is functioning as intended. */
                                 description?: string;
                             }[];
+                            /** @description The owner explicitly confirmed the current level order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                            orderDeviationConfirmed?: boolean;
                         };
+                        /** @description Set by any backfill while unreviewed guessed defect words or unhandled order deviations remain; clears only when both are resolved. The editor checks it on load. */
+                        ratingBackfillPendingConfirm?: boolean;
                         /**
                          * @description single-family | multi-unit | commercial
                          * @enum {string}
@@ -4774,6 +5612,15 @@ export interface operations {
                                 type: "rich";
                                 /** @description Rating labels offered at the top of the item card, in display order; at least one is required. At least 1 items. */
                                 ratingOptions: string[];
+                                /** @description Explicit per-item rating override; absent means the item follows the template standard. */
+                                ratingCustom?: {
+                                    /** @description Words in this item ratingOptions that count as defect. */
+                                    defectOptions?: string[];
+                                    /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                    pendingDefectReview?: string[];
+                                    /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                    orderDeviationConfirmed?: boolean;
+                                };
                                 /** @description The Information, Limitations and Defects canned-comment tabs for the item. */
                                 tabs: {
                                     /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
@@ -5461,7 +6308,11 @@ export interface operations {
                                 /** @description Explanation of what the level means, for example Item is functioning as intended. */
                                 description?: string;
                             }[];
+                            /** @description The owner explicitly confirmed the current level order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                            orderDeviationConfirmed?: boolean;
                         };
+                        /** @description Set by any backfill while unreviewed guessed defect words or unhandled order deviations remain; clears only when both are resolved. The editor checks it on load. */
+                        ratingBackfillPendingConfirm?: boolean;
                         /**
                          * @description single-family | multi-unit | commercial
                          * @enum {string}
@@ -7810,6 +8661,28 @@ export interface operations {
                             missing: ("location" | "trade")[];
                             unresolvedTokens: string[];
                         }[];
+                        summaryCheck?: {
+                            pending: {
+                                itemId: string;
+                                sectionId: string;
+                                label: string;
+                                /** @enum {string} */
+                                kind: "no-comment" | "category" | "monitor";
+                                categoryName?: string;
+                                excluded?: boolean;
+                            }[];
+                            ignored: {
+                                itemId: string;
+                                sectionId: string;
+                                label: string;
+                                /** @enum {string} */
+                                kind: "no-comment" | "category" | "monitor";
+                                categoryName?: string;
+                                excluded?: boolean;
+                            }[];
+                            pendingCount: number;
+                            ignoredCount: number;
+                        };
                     };
                 };
             };
@@ -8210,6 +9083,15 @@ export interface operations {
                                 type: "rich";
                                 /** @description Rating labels offered at the top of the item card, in display order; at least one is required. At least 1 items. */
                                 ratingOptions: string[];
+                                /** @description Explicit per-item rating override; absent means the item follows the template standard. */
+                                ratingCustom?: {
+                                    /** @description Words in this item ratingOptions that count as defect. */
+                                    defectOptions?: string[];
+                                    /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                    pendingDefectReview?: string[];
+                                    /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                    orderDeviationConfirmed?: boolean;
+                                };
                                 /** @description The Information, Limitations and Defects canned-comment tabs for the item. */
                                 tabs: {
                                     /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
@@ -8897,7 +9779,11 @@ export interface operations {
                                 /** @description Explanation of what the level means, for example Item is functioning as intended. */
                                 description?: string;
                             }[];
+                            /** @description The owner explicitly confirmed the current level order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                            orderDeviationConfirmed?: boolean;
                         };
+                        /** @description Set by any backfill while unreviewed guessed defect words or unhandled order deviations remain; clears only when both are resolved. The editor checks it on load. */
+                        ratingBackfillPendingConfirm?: boolean;
                         /**
                          * @description single-family | multi-unit | commercial
                          * @enum {string}
