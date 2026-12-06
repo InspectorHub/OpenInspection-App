@@ -13,6 +13,21 @@ describe('publish readiness', () => {
     expect(w.api.calls[0]).toMatchObject({ method: 'GET', path: '/api/inspections/i1/publish-readiness' });
   });
 
+  it('carries the summary check through, and drops a malformed one instead of answering it as clean', async () => {
+    const summaryCheck = {
+      pending: [{ itemId: 'roof', sectionId: 's_general', label: 'Roof', kind: 'missing', categoryName: '', excluded: false }],
+      ignored: [],
+      pendingCount: 1,
+      ignoredCount: 0,
+    };
+    const withCheck = await resourceWorld({ answers: [reply(200, { ...verdict, summaryCheck })] });
+    expect(await createPublishReadiness(withCheck.deps).check('i1')).toEqual({ ...verdict, summaryCheck });
+    const broken = await resourceWorld({ answers: [reply(200, { ...verdict, summaryCheck: { pending: 'x' } })] });
+    expect(await createPublishReadiness(broken.deps).check('i1')).toEqual(verdict);
+    const empty = await resourceWorld({ answers: [reply(200, { ...verdict, summaryCheck: {} })] });
+    expect(await createPublishReadiness(empty.deps).check('i1')).toEqual(verdict);
+  });
+
   it('cannot be made: null, so the editor goes on to the publish dialog (offline, blocked, refused, unreadable)', async () => {
     const off = await resourceWorld({ online: false });
     expect(await createPublishReadiness(off.deps).check('i1')).toBeNull();

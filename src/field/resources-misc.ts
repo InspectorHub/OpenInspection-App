@@ -14,7 +14,16 @@ function readiness(json: unknown): PublishReadiness | null {
   if (!isRec(json) || typeof json.ready !== 'boolean' || !Array.isArray(json.blockingDefects)) return null;
   const verdict: PublishReadiness = { ready: json.ready, blockingDefects: json.blockingDefects as PublishReadiness['blockingDefects'] };
   if (Array.isArray(json.warningDefects)) verdict.warningDefects = json.warningDefects as PublishReadiness['blockingDefects'];
+  if (isSummaryCheck(json.summaryCheck)) verdict.summaryCheck = json.summaryCheck;
   return verdict;
+}
+
+/**
+ * The summary check the readiness endpoint computed. Absent means "not computed", never "clean", so a
+ * malformed value is dropped rather than answered as an empty check.
+ */
+function isSummaryCheck(value: unknown): value is NonNullable<PublishReadiness['summaryCheck']> {
+  return isRec(value) && Array.isArray(value.pending) && Array.isArray(value.ignored) && typeof value.pendingCount === 'number' && typeof value.ignoredCount === 'number';
 }
 
 export function createPublishReadiness(deps: ResourceDeps): NonNullable<FieldResources['publishReadiness']> {

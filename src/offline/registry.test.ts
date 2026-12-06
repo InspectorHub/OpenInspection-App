@@ -145,6 +145,8 @@ describe('drift against the committed snapshot of the server contract', () => {
       clientEmail: 'a@b.co',
       clientPhone: '1',
       templateId: 't',
+      templateSnapshot: { schemaVersion: 2, sections: [] },
+      templateSnapshotVersion: 3,
       inspectorId: 'i',
       date: '2026-10-25T10:00:00Z',
       propertyType: 'commercial',
@@ -186,6 +188,42 @@ describe('drift against the committed snapshot of the server contract', () => {
 
 describe('inspection.create payload', () => {
   const valid = { id: 'local-1', propertyAddress: '12 Test Street', templateId: 'template-1' };
+
+  it('carries a cached template snapshot and its version verbatim, and still strips unknown keys', () => {
+    const snapshot = { schemaVersion: 2, sections: [{ id: 's1', title: 'General', items: [{ id: 'roof', label: 'Roof' }] }] };
+    const out = INSPECTION_CREATE.parse({ ...valid, templateSnapshot: snapshot, templateSnapshotVersion: 3, tenantId: 'other' });
+    expect(out).toEqual({ ...valid, templateSnapshot: snapshot, templateSnapshotVersion: 3 });
+    expect(out.templateSnapshot).toBe(snapshot);
+  });
+
+  it('refuses a snapshot that is not a version-2 template schema', () => {
+    for (const snapshot of [null, 'text', [], { sections: [] }, { schemaVersion: 1, sections: [] }, { schemaVersion: '2', sections: [] }]) {
+      expect(codeOf(() => INSPECTION_CREATE.parse({ ...valid, templateSnapshot: snapshot })), JSON.stringify(snapshot)).toBe('invalid_payload');
+    }
+  });
+
+  it('refuses a snapshot version below 1 or not an integer', () => {
+    for (const version of [0, -1, 1.5, '3', null]) {
+      expect(codeOf(() => INSPECTION_CREATE.parse({ ...valid, templateSnapshotVersion: version })), JSON.stringify(version)).toBe('invalid_payload');
+    }
+    expect(INSPECTION_CREATE.parse({ ...valid, templateSnapshotVersion: 1 }).templateSnapshotVersion).toBe(1);
+  });
+
+  it('a realistic-size snapshot passes the create cap the 16KB form-field cap would refuse; a snapshot past the create cap is refused', () => {
+    // A shipped template snapshot is 11–88KB; the create cap is 256KB.
+    const snapshot = { schemaVersion: 2, sections: [{ id: 's1', title: 'General', items: [{ id: 'roof', label: 'x'.repeat(40_000) }] }] };
+    const made = validateCommand(DEFAULT_REGISTRY, 'inspection.create', { ...valid, templateSnapshot: snapshot, templateSnapshotVersion: 3 }, counter());
+    expect(payloadBytes(made.payload)).toBeGreaterThan(MAX_PAYLOAD_BYTES);
+    expect(made.payload.templateSnapshot).toBe(snapshot);
+    const oversize = { schemaVersion: 2, sections: [{ id: 's1', title: 'General', items: [{ id: 'roof', label: 'x'.repeat(300_000) }] }] };
+    expect(codeOf(() => validateCommand(DEFAULT_REGISTRY, 'inspection.create', { ...valid, templateSnapshot: oversize }, counter()))).toBe('payload_too_large');
+  });
+
+  it('the other commands keep the 16KB cap (positive control for the create cap above)', () => {
+    const wide: CommandDef = { ...INSPECTION_UPDATE, parse: (input) => input as Record<string, unknown> };
+    const registry: CommandRegistry = [wide];
+    expect(codeOf(() => validateCommand(registry, 'inspection.update', { inspectionId: 'a', blob: 'x'.repeat(MAX_PAYLOAD_BYTES) }, counter()))).toBe('payload_too_large');
+  });
 
   it('strips unknown keys, including tenant, money and policy overrides', () => {
     const out = INSPECTION_CREATE.parse({ ...valid, tenantId: 'other', price: 1, discountAmount: 5, paymentRequired: true, client: { name: 'x' }, extra: 1 });
@@ -245,7 +283,8 @@ describe('inspection.create payload', () => {
   });
 
   it('refuses a payload over the byte cap', () => {
-    const wide: CommandDef = { ...INSPECTION_CREATE, parse: (input) => input as Record<string, unknown> };
+    // No per-command cap here, so the default 16KB cap applies: inspection.create's own 256KB cap would swallow this payload.
+    const wide: CommandDef = { ...INSPECTION_CREATE, maxPayloadBytes: undefined, parse: (input) => input as Record<string, unknown> };
     const registry: CommandRegistry = [wide];
     const oversize = { id: 'local-1', blob: String.fromCharCode(233).repeat(MAX_PAYLOAD_BYTES) };
     expect(codeOf(() => validateCommand(registry, 'inspection.create', oversize, counter()))).toBe('payload_too_large');
@@ -253,7 +292,8 @@ describe('inspection.create payload', () => {
   });
 
   it('the payload cap is exact: the cap itself is accepted, one byte more is refused', () => {
-    const wide: CommandDef = { ...INSPECTION_CREATE, parse: (input) => input as Record<string, unknown> };
+    // No per-command cap here, so the default 16KB cap applies: inspection.create's own 256KB cap would swallow this payload.
+    const wide: CommandDef = { ...INSPECTION_CREATE, maxPayloadBytes: undefined, parse: (input) => input as Record<string, unknown> };
     const registry: CommandRegistry = [wide];
     const base = payloadBytes({ id: 'local-1', blob: '' });
     const atCap = { id: 'local-1', blob: 'x'.repeat(MAX_PAYLOAD_BYTES - base) };
