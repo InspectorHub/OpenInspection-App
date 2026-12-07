@@ -1,4 +1,5 @@
 import { fetchCompat, writeDeviceState, type CompatInfo } from '../auth/server-config';
+import { recordServerConnected } from '../auth/server-history';
 import type { AppServices } from './compose';
 
 /**
@@ -10,6 +11,7 @@ export async function connectToServer(services: AppServices, origin: string): Pr
   const compat = await fetchCompat(services.http, origin, services.platform);
   await services.registrar.ensureClientId(origin);
   await writeDeviceState(services.db, 'server_url', origin);
+  await recordServerConnected(services.db, origin);
   services.tokens.useOrigin(origin);
   return compat;
 }

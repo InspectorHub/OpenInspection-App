@@ -41,6 +41,15 @@ export function parseServerUrl(input: string, options: ParseServerUrlOptions = {
   };
   const raw = input.trim();
   if (!raw || raw.length > 2048 || /\s/.test(raw) || raw.includes('?') || raw.includes('#')) return fail();
+  // A path after the host is its own error, not the generic address hint: the person did enter an https address, and
+  // the fix is to drop the path. Judged on the raw text, so a backslash trick (which the URL parser reads as a path)
+  // and a non-http scheme stay the generic error.
+  const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//.exec(raw)?.[1]?.toLowerCase();
+  if (scheme === 'http' || scheme === 'https') {
+    const authority = raw.slice(raw.indexOf('://') + 3);
+    const slash = authority.indexOf('/');
+    if (slash >= 0 && authority.slice(slash) !== '/') throw new AuthError('server_url_has_path');
+  }
   let url: URL;
   try {
     url = new URL(raw);

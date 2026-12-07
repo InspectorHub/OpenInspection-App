@@ -194,6 +194,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
           services={services}
           onConnected={(origin, notices) => setScreen({ kind: 'sign_in', origin, relogin: false, notices })}
           {...(screen.back === undefined ? {} : { onBack: () => setScreen(screen.back as Screen) })}
+          {...(screen.invalidStoredOrigin === undefined ? {} : { initialUrl: screen.invalidStoredOrigin, invalidStored: true })}
         />
       );
     case 'sign_in':

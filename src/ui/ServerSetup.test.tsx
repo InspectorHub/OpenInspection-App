@@ -4,6 +4,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorld, type World } from '../app/test-support/world';
+import { connectToServer } from '../app/connect';
 import { AUTH_ERROR_MESSAGES } from '../auth/errors';
 import { loadClientId } from '../auth/server-config';
 import { NATIVE_LOGIN_HELP } from './messages';
@@ -56,6 +57,15 @@ describe('ServerSetup address entry', () => {
     await typeAddress(user, 'ftp://oi.example.test');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByRole('alert')).toHaveTextContent(AUTH_ERROR_MESSAGES.invalid_server_url);
+    expect(world.fetched).toEqual([]);
+    expect(screen.queryByTestId('canonical-origin')).toBeNull();
+  });
+
+  it('an address with a path names the path, not the https hint', async () => {
+    const { world, user } = await setup();
+    await typeAddress(user, 'https://oi.example.test/inspectorhub');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(AUTH_ERROR_MESSAGES.server_url_has_path);
     expect(world.fetched).toEqual([]);
     expect(screen.queryByTestId('canonical-origin')).toBeNull();
   });
@@ -187,5 +197,36 @@ describe('ServerSetup connect', () => {
     await vi.waitFor(() => expect(onConnected).toHaveBeenCalled());
     expect(world.server.count('/api/client/compat')).toBe(1);
     expect(world.server.count('/oauth/register')).toBe(1);
+  });
+});
+
+describe('ServerSetup previously used servers', () => {
+  it('offers the last connected server as a one-tap choice that goes to the check step', async () => {
+    const world = await createWorld();
+    await connectToServer(world.services, world.server.origin);
+    const fetchedBefore = world.fetched.length;
+    render(<ServerSetup services={world.services} onConnected={vi.fn()} devHttpSwitch={false} initialUrl="" />);
+    const choice = await screen.findByRole('button', { name: world.server.origin });
+    await userEvent.setup().click(choice);
+    expect(screen.getByTestId('canonical-origin')).toHaveTextContent(world.server.origin);
+    // Choosing only opens the check step; nothing is connected until Connect is tapped.
+    expect(world.fetched.length).toBe(fetchedBefore);
+  });
+
+  it('control: a fresh device offers no previous servers', async () => {
+    const world = await createWorld();
+    render(<ServerSetup services={world.services} onConnected={vi.fn()} devHttpSwitch={false} initialUrl="" />);
+    await screen.findByLabelText('Server address');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(screen.queryByText(/previously used/i)).toBeNull();
+  });
+
+  it('a stored address that is no longer valid is shown with a notice, not a blank field', async () => {
+    const world = await createWorld();
+    render(<ServerSetup services={world.services} onConnected={vi.fn()} devHttpSwitch={false} initialUrl="https://oi.example.test/stale" invalidStored />);
+    expect(screen.getByLabelText('Server address')).toHaveValue('https://oi.example.test/stale');
+    expect(screen.getByText(/isn't valid any more/i)).toBeInTheDocument();
   });
 });

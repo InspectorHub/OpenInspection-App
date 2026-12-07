@@ -5,6 +5,7 @@
  */
 export const AUTH_ERROR_CODES = [
   'invalid_server_url',
+  'server_url_has_path',
   'server_unreachable',
   'server_timeout',
   'server_redirected',
@@ -28,6 +29,7 @@ export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number];
 
 export const AUTH_ERROR_MESSAGE_KEYS: Record<AuthErrorCode, string> = {
   invalid_server_url: 'auth.error.invalidServerUrl',
+  server_url_has_path: 'auth.error.serverUrlHasPath',
   server_unreachable: 'auth.error.serverUnreachable',
   server_timeout: 'auth.error.serverTimeout',
   server_redirected: 'auth.error.serverRedirected',
@@ -49,6 +51,7 @@ export const AUTH_ERROR_MESSAGE_KEYS: Record<AuthErrorCode, string> = {
 
 export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   invalid_server_url: 'Enter the server address as an https address, for example https://app.example.com.',
+  server_url_has_path: 'Enter just the server address, without a path — for example https://app.example.com, not https://app.example.com/inspectorhub.',
   server_unreachable: 'The server could not be reached.',
   server_timeout: 'The server took too long to answer.',
   server_redirected: 'The server tried to send the app to another address, so the request was stopped.',

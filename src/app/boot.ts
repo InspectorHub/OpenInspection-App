@@ -10,7 +10,7 @@ import type { AppServices } from './compose';
 export type Screen =
   | { kind: 'booting' }
   /** `back` is set when the person chose a different server from the sign-in screen: the screen Back returns to. */
-  | { kind: 'setup'; back?: Extract<Screen, { kind: 'sign_in' }> }
+  | { kind: 'setup'; back?: Extract<Screen, { kind: 'sign_in' }>; /** The stored address, when it no longer parses: setup shows it with a notice instead of a blank field. */ invalidStoredOrigin?: string }
   | { kind: 'sign_in'; origin: string; relogin: boolean; notices: CompatNotice[]; /** Set when the person came from the lock screen: the identity that screen was holding, so Back can return to it. */ backToLock?: StoredIdentity }
   | { kind: 'signed_in'; origin: string; identity: StoredIdentity }
   /** Signed in, but the local data is held behind the lock screen. Nothing on it is deleted. */
@@ -50,7 +50,8 @@ export async function decideScreen(services: AppServices, options: { allowInsecu
   try {
     origin = parseServerUrl(stored, { allowInsecureHttp: options.allowInsecureHttp });
   } catch {
-    return { kind: 'setup' };
+    // Not a blank field: the setup screen shows the stored address with a notice that it is no longer valid.
+    return { kind: 'setup', invalidStoredOrigin: stored };
   }
   services.tokens.useOrigin(origin);
   const state = await services.tokens.getState(origin);

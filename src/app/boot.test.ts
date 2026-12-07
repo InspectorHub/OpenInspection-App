@@ -61,10 +61,16 @@ describe('first screen', () => {
     expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'sign_in', origin: world.server.origin, relogin: true, notices: [] });
   });
 
-  it('a stored plain-http address to another host is not trusted in a release build', async () => {
+  it('a stored plain-http address to another host is not trusted in a release build, and setup names it', async () => {
     const world = await createWorld();
     await world.db.run("INSERT INTO device_state (key, value) VALUES ('server_url', 'http://10.0.2.2:8787')");
-    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'setup' });
+    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'setup', invalidStoredOrigin: 'http://10.0.2.2:8787' });
+  });
+
+  it('a stored address that is not a URL at all is named the same way', async () => {
+    const world = await createWorld();
+    await world.db.run("INSERT INTO device_state (key, value) VALUES ('server_url', 'not a url at all')");
+    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'setup', invalidStoredOrigin: 'not a url at all' });
   });
 
   it('control: the same stored address is accepted when development builds allow it', async () => {
