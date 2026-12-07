@@ -264,8 +264,9 @@ describe('build progress', () => {
     const plan = await collectPlan(world.db, IDENTITY, { includeQuarantined: false });
     const seen: BuildProgress[] = [];
     const built = buildPackage(plan, { db: world.db, files: world.files, exportedAt: '2026-10-26T12:00:00.000Z', onProgress: (progress) => void seen.push(progress) });
-    for await (const _chunk of built.chunks) {
-      // Drain: progress is reported as the generator is pulled.
+    for await (const chunk of built.chunks) {
+      // Drain: progress is reported as the generator is pulled, and every piece it yields is non-empty.
+      expect(chunk.length).toBeGreaterThan(0);
     }
     expect(seen[0]).toEqual({ inspectionsPacked: 1, inspectionsTotal: 2, photosPacked: 0, photosTotal: 3 });
     expect(seen.at(-1)).toEqual({ inspectionsPacked: 2, inspectionsTotal: 2, photosPacked: 3, photosTotal: 3 });
@@ -282,8 +283,8 @@ describe('build progress', () => {
     const plan = await collectPlan(world.db, IDENTITY, { includeQuarantined: false });
     const seen: BuildProgress[] = [];
     const built = buildPackage(plan, { db: world.db, files: world.files, exportedAt: '2026-10-26T12:00:00.000Z', onProgress: (progress) => void seen.push(progress) });
-    for await (const _chunk of built.chunks) {
-      // Drain.
+    for await (const chunk of built.chunks) {
+      expect(chunk.length).toBeGreaterThan(0);
     }
     expect(seen.at(-1)).toEqual({ inspectionsPacked: 1, inspectionsTotal: 1, photosPacked: 1, photosTotal: 2 });
     expect(built.summary().photosMissing).toBe(1);
