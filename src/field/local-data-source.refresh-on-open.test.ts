@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { NotifyOptions, NotifyVariant } from '@inspectorhub/field-ui';
 import { createManualTimers } from '../collab/test-support/manual-timers';
 import { INSPECTION } from '../media/test-support/fakes';
 import type { InspectionRefresh } from '../offline/work-package';
 import { createManualClock } from '../platform/clock';
 import { OPEN_REFRESH_MAX_WAIT_MS, OPEN_REFRESH_MIN_AGE_MS } from './local-data-source';
+import { MESSAGES } from './messages';
 import { envelope } from './test-support/seed-package';
 import { world } from './test-support/data-source-world';
 
@@ -39,9 +41,26 @@ async function rig(options: RigOptions = {}) {
       return { kind: 'refreshed' };
     },
   };
-  const make = () => world({ stack: { ...base.stack, refresher }, clock, timers, network: { isOnline: () => online.value, onOnlineChange: () => () => undefined, ready: options.ready } });
+  const closed = { value: false };
+  const checking: [string, boolean][] = [];
+  const make = () =>
+    world({
+      stack: { ...base.stack, refresher },
+      clock,
+      timers,
+      network: { isOnline: () => online.value, onOnlineChange: () => () => undefined, ready: options.ready },
+      isClosed: () => closed.value,
+      onCheckingForUpdates: (id, c) => void checking.push([id, c]),
+    });
   const w = await make();
-  return { w, make, calls, timers, online };
+  // The world's sink records only the words; this one also keeps the toast's action, so the tests can tap Reload.
+  const noted: { message: string; variant: NotifyVariant; action?: NotifyOptions['action'] }[] = [];
+  const sink = w.deps.notify;
+  w.deps.notify = (message, variant, opts) => {
+    sink(message, variant, opts);
+    noted.push({ message, variant, ...(opts?.action === undefined ? {} : { action: opts.action }) });
+  };
+  return { w, make, calls, timers, online, noted, closed, checking };
 }
 
 describe('opening the editor online refreshes a stale cached inspection first', () => {
@@ -110,6 +129,85 @@ describe('opening the editor online refreshes a stale cached inspection first', 
     finish({ kind: 'refreshed' });
     await Promise.resolve();
     expect(calls).toHaveLength(1);
+    expect(w.reloads).toBe(0);
+  });
+
+  it('the screen is told the refresh is running, and when the wait ends', async () => {
+    let finish: (value: InspectionRefresh) => void = () => undefined;
+    const slow = new Promise<InspectionRefresh>((resolve) => {
+      finish = resolve;
+    });
+    const { w, checking, timers } = await rig({ ageMs: OPEN_REFRESH_MIN_AGE_MS + 1, refresh: () => slow });
+    const loading = w.source.load(INSPECTION);
+    await vi.waitFor(() => expect(checking).toContainEqual([INSPECTION, true]));
+    timers.fireWithDelay(OPEN_REFRESH_MAX_WAIT_MS);
+    expect((await loading).unitInspectionMode).toBe('tagged');
+    expect(checking).toEqual([
+      [INSPECTION, true],
+      [INSPECTION, false],
+    ]);
+    finish({ kind: 'refreshed' });
+  });
+
+  it('control: a fresh copy asks nothing and the screen is never told a check is running', async () => {
+    const { w, checking } = await rig({ ageMs: 10_000 });
+    await w.source.load(INSPECTION);
+    expect(checking).toEqual([]);
+  });
+
+  it('a refresh that finishes late and changed the copy offers a reload, and tapping it reloads', async () => {
+    let finish: (value: InspectionRefresh) => void = () => undefined;
+    const slow = new Promise<InspectionRefresh>((resolve) => {
+      finish = resolve;
+    });
+    const { w, noted, timers } = await rig({ ageMs: OPEN_REFRESH_MIN_AGE_MS + 1, refresh: () => slow });
+    const loading = w.source.load(INSPECTION);
+    await vi.waitFor(() => expect(timers.delays()).toContain(OPEN_REFRESH_MAX_WAIT_MS));
+    timers.fireWithDelay(OPEN_REFRESH_MAX_WAIT_MS);
+    expect((await loading).unitInspectionMode).toBe('tagged');
+    expect(noted).toEqual([]);
+    finish({ kind: 'refreshed' });
+    await vi.waitFor(() => expect(noted).toHaveLength(1));
+    expect(noted[0]?.message).toBe(MESSAGES.openRefreshUpdated);
+    expect(noted[0]?.variant).toBe('info');
+    expect(noted[0]?.action?.label).toBe('Reload');
+    expect(w.reloads).toBe(0);
+    noted[0]?.action?.run();
+    expect(w.reloads).toBe(1);
+  });
+
+  it('a late refresh that changed nothing stays quiet', async () => {
+    for (const outcome of [{ kind: 'skipped' }, { kind: 'failed' }] as const) {
+      let finish: (value: InspectionRefresh) => void = () => undefined;
+      const slow = new Promise<InspectionRefresh>((resolve) => {
+        finish = resolve;
+      });
+      const { w, noted, timers } = await rig({ ageMs: OPEN_REFRESH_MIN_AGE_MS + 1, refresh: () => slow });
+      const loading = w.source.load(INSPECTION);
+      await vi.waitFor(() => expect(timers.delays()).toContain(OPEN_REFRESH_MAX_WAIT_MS));
+      timers.fireWithDelay(OPEN_REFRESH_MAX_WAIT_MS);
+      await loading;
+      finish(outcome);
+      await Promise.resolve();
+      expect(noted).toEqual([]);
+      expect(w.reloads).toBe(0);
+    }
+  });
+
+  it('a late refresh that lands after the editor was left stays quiet', async () => {
+    let finish: (value: InspectionRefresh) => void = () => undefined;
+    const slow = new Promise<InspectionRefresh>((resolve) => {
+      finish = resolve;
+    });
+    const { w, noted, closed, timers } = await rig({ ageMs: OPEN_REFRESH_MIN_AGE_MS + 1, refresh: () => slow });
+    const loading = w.source.load(INSPECTION);
+    await vi.waitFor(() => expect(timers.delays()).toContain(OPEN_REFRESH_MAX_WAIT_MS));
+    timers.fireWithDelay(OPEN_REFRESH_MAX_WAIT_MS);
+    await loading;
+    closed.value = true;
+    finish({ kind: 'refreshed' });
+    await Promise.resolve();
+    expect(noted).toEqual([]);
     expect(w.reloads).toBe(0);
   });
 

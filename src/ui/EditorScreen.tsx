@@ -129,6 +129,8 @@ let orphansSwept = false;
 
 function EditorSession({ services, stack, origin, inspectionId, onExit, onRestart, network, timers = realTimers, registry = editorRegistry }: EditorScreenProps & { onRestart(): void }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  /** True while the open-refresh is running: the loading line names the wait instead of the generic opening line. */
+  const [checking, setChecking] = useState(false);
   const toasts = useToasts(timers);
   const state = useClientState(services.clientState);
   const canEdit = clientPolicy(state, origin).canEdit;
@@ -240,6 +242,9 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
               },
             );
           },
+          onCheckingForUpdates: (id, checking) => {
+            if (live && id === inspectionId) setChecking(checking);
+          },
           onRestart: () => restart.current(),
         });
         observation?.attach(source);
@@ -265,7 +270,7 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
     return (
       <Screen>
         <div role="status" aria-busy="true">
-          <Body>Opening the inspection…</Body>
+          <Body>{checking ? 'Checking for updates…' : 'Opening the inspection…'}</Body>
         </div>
       </Screen>
     );

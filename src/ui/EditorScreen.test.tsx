@@ -397,3 +397,12 @@ describe('the editor screen for a report that was published', () => {
     expect(within(screen.getByTestId('banner-slot')).getByRole('button', { name: 'Edit and republish' })).toBeEnabled();
   });
 });
+
+describe('the editor screen loading state', () => {
+  it('names the open-refresh while it is running, instead of the generic opening line', async () => {
+    // The refresh's first read never answers, so the wait runs to its cap and the loading line stays up to be read.
+    stackWorld.pkg.overrides.set(`/api/inspections/${INSPECTION}`, () => new Promise<never>(() => undefined));
+    render(mount());
+    await waitFor(() => expect(screen.getByText('Checking for updates…')).toBeInTheDocument(), { timeout: 10_000 });
+  });
+});

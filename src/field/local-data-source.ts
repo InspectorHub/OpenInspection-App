@@ -111,6 +111,11 @@ export interface LocalDataSourceDeps {
   isClosed?(): boolean;
   /** Re-reads the editor data. */
   onReload(): void;
+  /**
+   * Called while the open-refresh is running, and again when the wait ends (whether it refreshed or not). The screen
+   * names the wait ("Checking for updates…") instead of the generic opening line. Omitted: the screen says nothing.
+   */
+  onCheckingForUpdates?(inspectionId: string, checking: boolean): void;
   /** Starts the editor over from a clean mount; leave out when the screen cannot. */
   onRestart?(): void;
   /** Defaults to the stack's blocked guard over its database. */
@@ -180,8 +185,19 @@ export function createLocalDataSource(deps: LocalDataSourceDeps): FieldDataSourc
   // to per-unit on the web). So the first load of each open refreshes that one inspection when its copy is old and the
   // device is online, waiting at most a few seconds: a refresh that has not come back by then finishes on its own and
   // the next open reads it. Every outcome other than "refreshed" opens the cached copy, quietly; the refresher itself
-  // refuses while the app is locked, the account is not signed in, or the inspection is blocked.
-  const afterOpen = createAfterWrite({ refresher: stack.refresher, settle: () => stack.idle(), timers: deps.timers, timeoutMs: OPEN_REFRESH_MAX_WAIT_MS });
+  // refuses while the app is locked, the account is not signed in, or the inspection is blocked. A refresh that
+  // finishes late and did change the copy says so, with a Reload the inspector taps when ready (never an automatic
+  // reload mid-edit); a late refresh that changed nothing, and one that lands after the editor was left, stay quiet.
+  const afterOpen = createAfterWrite({
+    refresher: stack.refresher,
+    settle: () => stack.idle(),
+    timers: deps.timers,
+    timeoutMs: OPEN_REFRESH_MAX_WAIT_MS,
+    onLate: (inspectionId, refreshed) => {
+      if (!refreshed || deps.isClosed?.() === true) return;
+      say(MESSAGES.openRefreshUpdated, 'info', { durationMs: 15_000, action: { label: 'Reload', run: () => deps.onReload() } });
+    },
+  });
   const askedOnOpen = new Set<string>();
   const refreshOnOpen = async (inspectionId: string): Promise<void> => {
     if (askedOnOpen.has(inspectionId)) return;
@@ -197,7 +213,20 @@ export function createLocalDataSource(deps: LocalDataSourceDeps): FieldDataSourc
       // Asked once per open: remembered only when a request is really made, so a skipped check can be made again.
       if (askedOnOpen.has(inspectionId)) return;
       askedOnOpen.add(inspectionId);
-      await afterOpen(inspectionId);
+      try {
+        deps.onCheckingForUpdates?.(inspectionId, true);
+      } catch (error) {
+        report(error);
+      }
+      try {
+        await afterOpen(inspectionId);
+      } finally {
+        try {
+          deps.onCheckingForUpdates?.(inspectionId, false);
+        } catch (error) {
+          report(error);
+        }
+      }
     } catch (error) {
       report(error);
     }
