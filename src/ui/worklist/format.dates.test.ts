@@ -37,9 +37,9 @@ describe('dates that cannot be shown', () => {
     expect(whenLabel(Number.NaN, 'today', 'en-US')).toBe('Date unavailable');
   });
 
-  it('control: a negative time that a date can hold (1969) is simply earlier and is formatted', () => {
-    expect(groupOf(-5, NOW)).toBe('earlier');
-    const label = whenLabel(-5, 'earlier', 'en-US');
+  it('control: a negative time that a date can hold (1969) is simply overdue and is formatted', () => {
+    expect(groupOf(-5, NOW)).toBe('overdue');
+    const label = whenLabel(-5, 'overdue', 'en-US');
     expect(label).not.toBeNull();
     expect(label).not.toBe('Date unavailable');
   });

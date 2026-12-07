@@ -128,7 +128,7 @@ describe('readWorkListSnapshot: groups, failed items, repair list', () => {
     await seedPkg(w.db, { id: 'e', scheduledAt: at(-2) });
     await seedPkg(w.db, { id: 'u' });
     const rows = (await snapshot()).rows;
-    expect(Object.fromEntries(rows.map((r) => [r.id, r.group]))).toEqual({ t: 'today', m: 'tomorrow', l: 'later', e: 'earlier', u: 'unscheduled' });
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.group]))).toEqual({ t: 'today', m: 'tomorrow', l: 'later', e: 'overdue', u: 'unscheduled' });
   });
 
   it('lists failed queued writes of inspections and stuck photos, with sizes and fixed codes', async () => {

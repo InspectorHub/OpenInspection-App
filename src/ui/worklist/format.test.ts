@@ -9,12 +9,12 @@ describe('groupOf', () => {
     expect(groupOf(at(1, 0), NOW)).toBe('tomorrow');
     expect(groupOf(at(2, 9), NOW)).toBe('later');
     expect(groupOf(at(30, 9), NOW)).toBe('later');
-    expect(groupOf(at(-1, 9), NOW)).toBe('earlier');
+    expect(groupOf(at(-1, 9), NOW)).toBe('overdue');
     expect(groupOf(null, NOW)).toBe('unscheduled');
   });
 
   it('lists the groups in the order a person works through them', () => {
-    expect(GROUP_ORDER).toEqual(['today', 'tomorrow', 'later', 'earlier', 'unscheduled']);
+    expect(GROUP_ORDER).toEqual(['today', 'tomorrow', 'later', 'overdue', 'unscheduled']);
   });
 });
 
