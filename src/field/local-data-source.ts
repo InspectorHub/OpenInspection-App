@@ -397,7 +397,11 @@ export function createLocalDataSource(deps: LocalDataSourceDeps): FieldDataSourc
       // No `costExport`: the app has no cost download, and without it the editor hides the export buttons.
       // Presence is off (the session names no user), so the editor never opens this; it must still be a string.
       presenceSocket: (inspectionId) => `${PRESENCE_OFF_ORIGIN}/${encodeURIComponent(inspectionId)}`,
-      editorPath: (inspectionId) => `/inspections/${encodeURIComponent(inspectionId)}/edit`,
+      // The app has no router and no addressable pages, so this must not look like an editor path: field-ui shows the
+      // receipt's "Go to inspection" button only when the path ends in `/edit`, and that button would leave the editor
+      // for a route that does not exist in the app. Without the suffix the receipt states the next step in words, and
+      // Close returns the inspector to the editor they are already in.
+      editorPath: (inspectionId) => `/inspections/${encodeURIComponent(inspectionId)}`,
       // The tag picker links here when the company has no tags yet; the editor hands it to `openUrl`, which opens it in the system browser.
       tagLibrary: () => new URL('/library/tags', deps.origin).href,
     },
