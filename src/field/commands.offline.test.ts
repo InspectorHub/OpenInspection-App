@@ -6,13 +6,12 @@ import type { Db } from '../platform/db';
 import { createSqlJsDb } from '../platform/db-sqljs';
 import { migrate } from '../platform/schema';
 import { createExecutor, type CommandDeps } from './commands';
-import { createAfterWrite } from './after-write';
 import { createEditorLoader } from './editor-data';
 import { hasQueuedWrites } from './queued-writes';
 import { MESSAGES, isNeedsConnection } from './messages';
 import { ALL_COMMANDS, LOCAL_TYPES } from './test-support/all-commands';
-import { reply, scriptedApi, type ScriptedApi } from './test-support/scripted-api';
-import { ALICE, envelope, seedPackage } from './test-support/seed-package';
+import { scriptedApi, type ScriptedApi } from './test-support/scripted-api';
+import { ALICE, seedPackage } from './test-support/seed-package';
 
 let db: Db;
 let api: ScriptedApi;

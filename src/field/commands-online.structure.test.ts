@@ -4,7 +4,7 @@ import type { ApiOutcome, ApiProblem } from './api-client';
 import { executeOnline, type OnlineCommand } from './commands-online';
 import { MESSAGES } from './messages';
 import { COMMANDS_BY_TYPE } from './test-support/all-commands';
-import { formFields, reply, scriptedApi } from './test-support/scripted-api';
+import { reply, scriptedApi } from './test-support/scripted-api';
 
 const problem = (p: ApiProblem): ApiOutcome => ({ kind: 'problem', problem: p });
 
