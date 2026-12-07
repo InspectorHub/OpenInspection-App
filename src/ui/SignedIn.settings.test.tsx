@@ -35,7 +35,7 @@ function mount(world: World, port: NotificationPermissionPort = permission('unsu
   const services = { ...world.services, notifications: port, notificationAsk: createNotificationAsk({ kv, permission: port }) };
   const onSignedOut = vi.fn();
   const timers = createManualTimers();
-  render(<SignedIn services={services} origin={world.server.origin} identity={identity} onSignedOut={onSignedOut} timers={timers} />);
+  render(<SignedIn services={services} origin={world.server.origin} identity={identity} onSignedOut={onSignedOut} timers={timers} onChangeServer={vi.fn()} />);
   return { kv, onSignedOut, timers, services };
 }
 
@@ -95,7 +95,7 @@ describe('where the Settings button is', () => {
     const list = await createListWorld();
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} timers={createManualTimers()} />
+        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} timers={createManualTimers()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     const user = userEvent.setup();
@@ -107,7 +107,7 @@ describe('where the Settings button is', () => {
     await user.click(screen.getByRole('button', { name: 'Back to work list' }));
     expect(await screen.findByRole('button', { name: 'Settings' })).toHaveFocus();
     cleanup();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} timers={createManualTimers()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} timers={createManualTimers()} onChangeServer={vi.fn()} />);
     const fallback = screen.getAllByRole('button', { name: 'Settings' });
     expect(fallback).toHaveLength(1);
     expect(fallback[0]?.closest('header')).toBeNull();

@@ -45,11 +45,12 @@ export function useWaitingMedia(db: Db, inspectionId: string | undefined, option
   const timers = options.timers ?? realTimers;
   useEffect(() => {
     if (inspectionId === undefined) return undefined;
+    const id = inspectionId;
     let active = true;
     let handle: unknown = null;
     async function tick(): Promise<void> {
       try {
-        const next = await countWaitingMedia(db, inspectionId);
+        const next = await countWaitingMedia(db, id);
         if (active) setMedia(next);
       } catch {
         // Keep the last number.

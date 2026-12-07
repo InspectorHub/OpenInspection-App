@@ -119,7 +119,8 @@ describe('execute: offline queueable writes', () => {
 
   it('a change with a key outside the registry still needs a connection, and an empty change is a no-op', async () => {
     expect(await run({ type: 'save-property-facts', payload: { nope: 1 } })).toEqual({ ok: false, error: MESSAGES.needsConnection });
-    expect(await run({ type: 'save-statutory-details', payload: { nope: 'x' } })).toEqual({ ok: false, error: MESSAGES.needsConnection });
+    // An unknown key: the type forbids it, so the cast stands in for a caller that built the payload by hand.
+    expect(await run({ type: 'save-statutory-details', payload: { nope: 'x' } as never })).toEqual({ ok: false, error: MESSAGES.needsConnection });
     expect(await run({ type: 'save-property-facts', payload: {} })).toEqual({ ok: true });
     expect(await run({ type: 'save-statutory-details', payload: {} })).toEqual({ ok: true });
     expect(api.calls).toHaveLength(0);

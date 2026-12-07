@@ -193,7 +193,7 @@ export function createLocalDataSource(deps: LocalDataSourceDeps): FieldDataSourc
     settle: () => stack.idle(),
     timers: deps.timers,
     timeoutMs: OPEN_REFRESH_MAX_WAIT_MS,
-    onLate: (inspectionId, refreshed) => {
+    onLate: (_inspectionId, refreshed) => {
       if (!refreshed || deps.isClosed?.() === true) return;
       say(MESSAGES.openRefreshUpdated, 'info', { durationMs: 15_000, action: { label: 'Reload', run: () => deps.onReload() } });
     },
