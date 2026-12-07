@@ -31,6 +31,8 @@ export interface SettingsProps {
   origin: string;
   /** The live offline stack of this session, or null where there is none. */
   stack: OfflineStack | null;
+  /** The signed-in person's role, as the server supplied it; it gates the company-wide settings. */
+  role: string;
   /** Back to the work list. */
   onBack(): void;
   /** Opens the export of everything on the device. */
@@ -69,7 +71,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * tied to the server's version policy: whatever else is refused, a person can always get their data out and their sign-in off.
  * The back key and the Back button both return to the list.
  */
-export function Settings({ services, origin, stack, onBack, onExport, onImport, onLeave, onArrive, onSignedOut, onCleared, onWiping, timers, locale, desktop }: SettingsProps) {
+export function Settings({ services, origin, stack, role, onBack, onExport, onImport, onLeave, onArrive, onSignedOut, onCleared, onWiping, timers, locale, desktop }: SettingsProps) {
   const language = locale ?? FORMAT_LOCALE;
   const state = useClientState(services.clientState);
   const policy = clientPolicy(state, origin);
@@ -95,7 +97,7 @@ export function Settings({ services, origin, stack, onBack, onExport, onImport, 
         Settings
       </h1>
       <SyncSection services={services} stack={stack} canSync={policy.canSync} />
-      {stack !== null && <InspectionSection prefs={stack.prefs} />}
+      {stack !== null && <InspectionSection prefs={stack.prefs} role={role} />}
       <DeviceSection services={services} origin={origin} waiting={waiting} locale={language} />
       <NotificationsSection services={services} />
       <GallerySection services={services} />

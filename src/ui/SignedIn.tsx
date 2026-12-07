@@ -205,6 +205,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onWiping, ti
           services={services}
           origin={origin}
           stack={stack}
+          role={identity.role}
           onBack={closeSettings}
           onExport={() => setExporting({})}
           onLeave={() => { setMoveMode('leave'); setView('move'); }}
