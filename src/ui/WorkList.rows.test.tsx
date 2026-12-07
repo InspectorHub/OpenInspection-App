@@ -93,6 +93,16 @@ describe('WorkList: grouping and row content', () => {
     expect(within(await rowOf('b')).queryByText('Downloaded')).toBeNull();
   });
 
+  it('a published report carries its version as a badge, and a draft carries none', async () => {
+    await seedPkg(w.db, { id: 'a', scheduledAt: at(0), refreshedAt: NOW });
+    await seedCached(w.db, 'a', 'A', NOW, 3);
+    await seedPkg(w.db, { id: 'b', scheduledAt: at(0), refreshedAt: NOW });
+    await seedCached(w.db, 'b', 'B');
+    renderList(w.stack);
+    expect(within(await rowOf('a')).getByText('Published v3')).toBeInTheDocument();
+    expect(within(await rowOf('b')).queryByText(/Published/)).toBeNull();
+  });
+
   it('Waiting to upload counts queued writes and photos; failed items are a separate badge; orphaned items a separate line', async () => {
     await seedPkg(w.db, { id: 'a', scheduledAt: at(0) });
     await seedQueued(w.db, { key: 'k1', seq: 1, inspectionId: 'a' });

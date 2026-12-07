@@ -41,6 +41,23 @@ describe('readWorkListSnapshot: rows come from the database', () => {
     expect((await row('b'))?.title).toBeNull();
   });
 
+  it('the published version comes from the cached inspection answer, and nothing when it is not published', async () => {
+    await seedPkg(w.db, { id: 'pub' });
+    await seedCached(w.db, 'pub', '1 Pub Street', NOW, 3);
+    await seedPkg(w.db, { id: 'draft' });
+    await seedCached(w.db, 'draft', '2 Draft Lane');
+    await seedPkg(w.db, { id: 'none' });
+    expect((await row('pub'))?.publishedVersion).toBe(3);
+    expect((await row('draft'))?.publishedVersion).toBeNull();
+    expect((await row('none'))?.publishedVersion).toBeNull();
+  });
+
+  it('a version that is not a positive whole number is not published', async () => {
+    await seedPkg(w.db, { id: 'zero' });
+    await seedCached(w.db, 'zero', '3 Zero Road', NOW, 0);
+    expect((await row('zero'))?.publishedVersion).toBeNull();
+  });
+
   it("pinned, created-on-device, quarantine and purging flags are the package row's", async () => {
     await seedPkg(w.db, { id: 'p', pinned: 1 });
     await seedPkg(w.db, { id: 'c', confirmed: 0 });

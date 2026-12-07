@@ -31,8 +31,8 @@ export async function seedPkg(db: Db, p: Pkg): Promise<void> {
 }
 
 /** A cached resource of the package: the inspection row (with its address) and nothing else. */
-export async function seedCached(db: Db, id: string, address: string | null, fetchedAt = NOW): Promise<void> {
-  const body = JSON.stringify({ success: true, data: { inspection: { id, ...(address === null ? {} : { propertyAddress: address }) } } });
+export async function seedCached(db: Db, id: string, address: string | null, fetchedAt = NOW, publishedVersion: number | null = null): Promise<void> {
+  const body = JSON.stringify({ success: true, data: { inspection: { id, ...(address === null ? {} : { propertyAddress: address }) }, ...(publishedVersion === null ? {} : { publishedVersionNumber: publishedVersion }) } });
   await db.run('INSERT INTO resource_cache (account_key, key, etag, body, fetched_at, package_id) VALUES (?, ?, NULL, ?, ?, ?)', [accountKey(ALICE), `/api/inspections/${id}`, body, fetchedAt, id]);
 }
 
