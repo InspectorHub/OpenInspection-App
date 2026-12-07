@@ -5,6 +5,8 @@ import { PENDING_LOGIN_TTL_MS } from '../auth/auth-session';
 import { isAuthError, type IdentityMismatch } from '../auth/errors';
 import type { SignInResult } from '../auth/pkce-login';
 import { realTimers, type TimerPort } from '../collab/timers';
+import type { Network } from '../platform/network';
+import { useOnline } from './worklist/useOnline';
 import { BuildExpiry } from './BuildExpiry';
 import { IdentityMismatchPanel } from './IdentityMismatchPanel';
 import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
@@ -24,9 +26,14 @@ export interface SignInProps {
   onWiping?(wiping: boolean): void;
   /** Present when this screen was reached from the lock screen: returns to it, with the lock evaluated again. */
   onBack?(): void;
+  /** Link state. Without it the page's own online and offline events are used. */
+  network?: Pick<Network, 'online' | 'onChange'>;
   /** The timers behind the sign-in countdown. Defaults to the real ones. */
   timers?: TimerPort;
 }
+
+/** Signing in needs a connection, and the local work is safe meanwhile: shown before the browser opens when there is no link, and in the relogin copy. */
+const OFFLINE_SIGN_IN = 'You need an internet connection to sign in — your work on this device is safe until then.';
 
 /** "10:00", "9:59", "0:00": whole seconds left, never below zero. */
 export function formatSignInCountdown(msRemaining: number): string {
@@ -34,7 +41,7 @@ export function formatSignInCountdown(msRemaining: number): string {
   return `${String(Math.floor(totalSeconds / 60))}:${String(totalSeconds % 60).padStart(2, '0')}`;
 }
 
-export function SignIn({ services, origin, relogin, notices, onSignedIn, onChangeServer, onWiping, onBack, timers = realTimers }: SignInProps) {
+export function SignIn({ services, origin, relogin, notices, onSignedIn, onChangeServer, onWiping, onBack, network, timers = realTimers }: SignInProps) {
   const { flow } = services;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +49,8 @@ export function SignIn({ services, origin, relogin, notices, onSignedIn, onChang
   const [mismatch, setMismatch] = useState<IdentityMismatch | null>(null);
   const [cleared, setCleared] = useState(false);
   const [browserClosed, setBrowserClosed] = useState(false);
+  /** Link state, or null until it is known: an unknown link never blocks a sign-in. */
+  const online = useOnline(network);
   /** When the waiting sign-in expires (the login session's own time limit); null while idle. */
   const [deadline, setDeadline] = useState<number | null>(null);
   /** The clock reading the countdown was last rendered from; re-read once a second while waiting. */
@@ -74,6 +83,11 @@ export function SignIn({ services, origin, relogin, notices, onSignedIn, onChang
     setError(null);
     setMismatch(null);
     setBrowserClosed(false);
+    // No link, no browser: opening the sign-in page offline fails in the browser and reports a generic failure.
+    if (online === false) {
+      setError(OFFLINE_SIGN_IN);
+      return;
+    }
     setDeadline(services.clock.now() + PENDING_LOGIN_TTL_MS);
     setBusy(true);
     try {
@@ -96,7 +110,7 @@ export function SignIn({ services, origin, relogin, notices, onSignedIn, onChang
       <BuildExpiry services={services} />
       <Body>
         {relogin
-          ? 'Your session on this server ended. The inspections and photos saved on this device are kept; signing in again picks up where you left off.'
+          ? `Your session on this server ended. The inspections and photos saved on this device are kept; signing in again picks up where you left off. ${OFFLINE_SIGN_IN}`
           : 'You will sign in on a page from your server, then come back here.'}
       </Body>
       <p data-testid="server-origin" className="break-all font-ih-mono text-sm text-ih-fg-3">

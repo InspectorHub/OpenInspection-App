@@ -261,11 +261,41 @@ describe('SignIn expiry countdown', () => {
   });
 });
 
+describe('SignIn offline', () => {
+  it('tapping Sign in with no link says so and never opens the browser', async () => {
+    const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      const { world, held } = await renderSignIn();
+      const signIn = vi.spyOn(world.services.flow, 'signIn');
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(/need an internet connection to sign in/i);
+      expect(alert).toHaveTextContent(/work on this device is safe/i);
+      expect(signIn).not.toHaveBeenCalled();
+      expect(held?.opened).toBe(0);
+    } finally {
+      link.mockRestore();
+    }
+  });
+
+  it('control: with a link the sign-in opens', async () => {
+    const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    try {
+      const { held } = await renderSignIn();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+      await vi.waitFor(() => expect(held?.opened).toBe(1));
+    } finally {
+      link.mockRestore();
+    }
+  });
+});
+
 describe('SignIn variants', () => {
   it('the relogin variant says the session ended and that local data is kept', async () => {
     await renderSignIn({ relogin: true });
     expect(screen.getByRole('heading', { name: 'Sign in again' })).toBeInTheDocument();
     expect(screen.getByText(/saved on this device are kept/i)).toBeInTheDocument();
+    expect(screen.getByText(/need an internet connection to sign in/i)).toBeInTheDocument();
   });
 
   it('control: the ordinary variant does not claim a session ended', async () => {

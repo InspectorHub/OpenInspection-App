@@ -211,6 +211,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
           }}
           onChangeServer={() => setScreen({ kind: 'setup', back: screen })}
           onWiping={setWiping}
+          {...(network === undefined ? {} : { network })}
           onBack={
             screen.backToLock
               ? () => {
