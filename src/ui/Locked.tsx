@@ -192,6 +192,17 @@ export function Locked({ services, origin, reason, onOutcome, onSignInRequired, 
   }
 
   const canVerify = reason !== 'revoked';
+  /**
+   * The export button. On a revoked device it goes first and primary: export is the action that
+   * matters there, because signing in again may only repeat the refusal. Everywhere else it stays
+   * second and secondary. It is shown only when the screen was given an export to hand the data to.
+   */
+  const exportButton =
+    onExport === undefined ? null : (
+      <Button variant={reason === 'revoked' ? 'primary' : 'secondary'} disabled={verifying} onClick={onExport}>
+        Export unsent data
+      </Button>
+    );
   return (
     <Screen>
       <Heading>{HEADINGS[reason]}</Heading>
@@ -202,11 +213,19 @@ export function Locked({ services, origin, reason, onOutcome, onSignInRequired, 
           {reason === 'revoked' ? `${items(waiting)} on this device ${waiting === 1 ? 'was' : 'were'} not uploaded` : `${items(waiting)} waiting to upload`}
         </p>
       )}
-      {reason === 'revoked' && <Body>Signed out by mistake? Sign in again with the same account to keep working with this data.</Body>}
+      {reason === 'revoked' && (
+        <Body>
+          The app can&apos;t tell whether your access was removed, your password changed, or your role changed. If this was a mistake, sign in again with the same
+          account to keep working with this data.
+        </Body>
+      )}
       {notice && <Notice tone="bad">{notice}</Notice>}
+      {reason === 'revoked' && <Body>Export your unsent work first — you may not be able to sign back in.</Body>}
       <div className="flex flex-col gap-3">
+        {reason === 'revoked' && exportButton}
         {reason === 'revoked' && (
           <Button
+            variant="secondary"
             disabled={verifying}
             onClick={() =>
               void latch(() => {
@@ -227,11 +246,7 @@ export function Locked({ services, origin, reason, onOutcome, onSignInRequired, 
             Verify online
           </Button>
         )}
-        {onExport && (
-          <Button variant="secondary" disabled={verifying} onClick={onExport}>
-            Export unsent data
-          </Button>
-        )}
+        {reason !== 'revoked' && exportButton}
         <Button ref={trigger} variant="secondary" disabled={verifying} onClick={() => setStep('first')}>
           Clear local data
         </Button>
