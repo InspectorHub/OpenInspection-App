@@ -95,7 +95,15 @@ describe('preparing: counts, company and the reconcile that runs before building
     });
     const prep = await exporter.prepare();
     expect(seen).toEqual(['read:0 written:0']);
-    expect(prep).toEqual({ confirmed: true, included: 3, quarantined: 0, company: 'Acme Inspections', reportIdUnknown: 3, ids: ['insp-a', 'insp-b', 'insp-c'] });
+    expect(prep).toEqual({ confirmed: true, included: 3, quarantined: 0, company: 'Acme Inspections', reportIdUnknown: 3, videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, ids: ['insp-a', 'insp-b', 'insp-c'] });
+  });
+
+  it('carries the clips and edits that stay behind, for the default selection and with the removed ones included', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'in', { photos: [{ pendingId: 'clip1', kind: 'video' }, { pendingId: 'crop1', kind: 'crop' }] });
+    await seedInspection(world, 'out', { quarantined: true, photos: [{ pendingId: 'clip2', kind: 'video' }, { pendingId: 'clip3', kind: 'video' }, { pendingId: 'crop2', kind: 'crop' }] });
+    const prep = await exporterFor(world).prepare();
+    expect(prep).toMatchObject({ included: 1, quarantined: 1, videos: 1, photoEdits: 1, videosWithQuarantined: 2, photoEditsWithQuarantined: 2 });
   });
 
   it('counts the quarantined ones apart from the rest', async () => {

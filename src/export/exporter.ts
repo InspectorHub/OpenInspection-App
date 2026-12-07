@@ -43,6 +43,13 @@ export interface Preflight {
   company: string | null;
   /** Exported inspections the importer may refuse for want of a report id (no create in the package). */
   reportIdUnknown: number;
+  /** Inspections among the default selection whose recorded clips stay on this device: the package has no place for video. */
+  videos: number;
+  /** Inspections among the default selection whose photo crops or annotations stay on this device. */
+  photoEdits: number;
+  /** The same two counts when the removed inspections are included as well (the quarantine box ticked). */
+  videosWithQuarantined: number;
+  photoEditsWithQuarantined: number;
   /** The inspections that would be exported by default, for `run` to notice changes since. */
   ids: string[];
 }
@@ -110,9 +117,23 @@ export function createExporter(deps: ExporterDeps): Exporter {
     const found = await identityOf(deps.db);
     const confirmed = deps.reconcile === undefined ? false : await deps.reconcile().catch(() => false);
     const company = await loadTenantName(deps.db).catch(() => null);
-    if (found.kind !== 'ok') return { confirmed, included: 0, quarantined: 0, company, reportIdUnknown: 0, ids: [] };
+    if (found.kind !== 'ok') return { confirmed, included: 0, quarantined: 0, company, reportIdUnknown: 0, videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, ids: [] };
     const plan = await collectPlan(deps.db, found.identity, { includeQuarantined: false });
-    return { confirmed, included: plan.inspections.length, quarantined: plan.quarantinedHolding, company, reportIdUnknown: plan.omitted.reportIdUnknown, ids: plan.inspections.map((row) => row.id) };
+    // The counts for the selection with the removed inspections included as well: only collected when there are
+    // any, so the common case stays one plan. The reconcile above runs once; this is a second read, not a second check.
+    const withQuarantined = plan.quarantinedHolding === 0 ? plan : await collectPlan(deps.db, found.identity, { includeQuarantined: true });
+    return {
+      confirmed,
+      included: plan.inspections.length,
+      quarantined: plan.quarantinedHolding,
+      company,
+      reportIdUnknown: plan.omitted.reportIdUnknown,
+      videos: plan.omitted.videos,
+      photoEdits: plan.omitted.photoEdits,
+      videosWithQuarantined: withQuarantined.omitted.videos,
+      photoEditsWithQuarantined: withQuarantined.omitted.photoEdits,
+      ids: plan.inspections.map((row) => row.id),
+    };
   }
 
   async function exportNow(options: RunOptions): Promise<ExportOutcome> {

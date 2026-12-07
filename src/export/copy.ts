@@ -1,5 +1,5 @@
 import type { ClientPlatform } from '../app/compose';
-import type { ExportDone, ExportFailure } from './exporter';
+import type { ExportDone, ExportFailure, Preflight } from './exporter';
 
 /** The words the person reads around an export. Fixed sentences: nothing from a row, a payload or the server is ever put in one. */
 
@@ -96,10 +96,32 @@ export function leftOutNotes(done: ExportDone): string[] {
   if (omitted.failedWrites > 0) notes.push(`${plural(omitted.failedWrites, 'change', 'changes')} the server refused stay on this device.`);
   if (omitted.reportIdUnknown > 0) notes.push(reportIdNotice(omitted.reportIdUnknown));
   if (done.changedSincePrepare > 0) notes.push(changedText(done.changedSincePrepare));
-  if (omitted.videos > 0) notes.push(`Recorded video clips cannot be exported. ${plural(omitted.videos, 'inspection has', 'inspections have')} clips that stay on this device.`);
-  if (omitted.photoEdits > 0) notes.push(`Photo crops and annotations cannot be exported. ${plural(omitted.photoEdits, 'inspection has', 'inspections have')} some that stay on this device.`);
+  if (omitted.videos > 0) notes.push(videosNote(omitted.videos));
+  if (omitted.photoEdits > 0) notes.push(photoEditsNote(omitted.photoEdits));
   if (omitted.skippedWrites > 0) notes.push(`${plural(omitted.skippedWrites, 'waiting change', 'waiting changes')} could not be written to the file and ${omitted.skippedWrites === 1 ? 'was' : 'were'} left out.`);
   if (omitted.alreadyOnServer > 0) notes.push(`${plural(omitted.alreadyOnServer, 'inspection was', 'inspections were')} already fully on the server and ${omitted.alreadyOnServer === 1 ? 'was' : 'were'} left out.`);
+  return notes;
+}
+
+function videosNote(count: number): string {
+  return `Recorded video clips cannot be exported. ${plural(count, 'inspection has', 'inspections have')} clips that stay on this device.`;
+}
+
+function photoEditsNote(count: number): string {
+  return `Photo crops and annotations cannot be exported. ${plural(count, 'inspection has', 'inspections have')} some that stay on this device.`;
+}
+
+/**
+ * The two things the package can never carry, said before the person chooses, in the same words as the result.
+ * `includeQuarantined` picks the counts for the selection as the person has it now: ticking the box takes the removed
+ * inspections too, and their clips and edits stay behind as well.
+ */
+export function preflightLeftOutNotes(preflight: Pick<Preflight, 'videos' | 'photoEdits' | 'videosWithQuarantined' | 'photoEditsWithQuarantined'>, includeQuarantined: boolean): string[] {
+  const videos = includeQuarantined ? preflight.videosWithQuarantined : preflight.videos;
+  const photoEdits = includeQuarantined ? preflight.photoEditsWithQuarantined : preflight.photoEdits;
+  const notes: string[] = [];
+  if (videos > 0) notes.push(videosNote(videos));
+  if (photoEdits > 0) notes.push(photoEditsNote(photoEdits));
   return notes;
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { installStrictGlobals, restoreGlobals } from '../test-support/strict-globals';
-import { leftOutNotes, summaryText } from './copy';
+import { leftOutNotes, preflightLeftOutNotes, summaryText } from './copy';
 import { createExporter, type ExportDone, type ExporterDeps } from './exporter';
 import { EXPORT_RETAIN_MS, exportFileName } from './format';
 import { RECONCILE_WAIT_MS, reconcileGateFor } from './reconcile-gate';
@@ -165,6 +165,23 @@ describe('what the person is told about the file', () => {
     expect(notes).toContain('1 inspection could not be exported because their creation was refused; they stay on this device.');
     expect(notes).toContain('3 inspections were already fully on the server and were left out.');
     expect(notes).toContain('2 inspections may be refused by the receiving office because this server did not provide their report ids. They are still included.');
+  });
+
+  it('the pre-confirm notes say the clips and edits stay behind, in the same words as the result, for the selection as it is', () => {
+    const prep = { videos: 1, photoEdits: 1, videosWithQuarantined: 2, photoEditsWithQuarantined: 2 };
+    expect(preflightLeftOutNotes(prep, false)).toEqual([
+      'Recorded video clips cannot be exported. 1 inspection has clips that stay on this device.',
+      'Photo crops and annotations cannot be exported. 1 inspection has some that stay on this device.',
+    ]);
+    expect(preflightLeftOutNotes(prep, true)).toEqual([
+      'Recorded video clips cannot be exported. 2 inspections have clips that stay on this device.',
+      'Photo crops and annotations cannot be exported. 2 inspections have some that stay on this device.',
+    ]);
+    expect(preflightLeftOutNotes({ videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0 }, false)).toEqual([]);
+    // The same sentences appear in the result notes, so the person is not told two different things.
+    const resultNotes = leftOutNotes(done({ omitted: { videos: 1, photoEdits: 1, skippedWrites: 0, failedWrites: 0, creationRefused: 0, alreadyOnServer: 0, reportIdUnknown: 0 } }));
+    expect(resultNotes).toContain('Recorded video clips cannot be exported. 1 inspection has clips that stay on this device.');
+    expect(resultNotes).toContain('Photo crops and annotations cannot be exported. 1 inspection has some that stay on this device.');
   });
 });
 
