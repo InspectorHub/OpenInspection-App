@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog, DialogFocusFallback } from './ConfirmDialog';
 
 afterEach(cleanup);
@@ -41,6 +41,31 @@ describe('ConfirmDialog extras', () => {
   it('scrolls inside the screen when the content is tall', () => {
     render(<ConfirmDialog {...base} />);
     expect(screen.getByRole('alertdialog').className).toContain('overflow-y-auto');
+  });
+
+  it('Escape is a dismissal, not the cancel button: onDismiss runs and onCancel does not', async () => {
+    const onCancel = vi.fn();
+    const onDismiss = vi.fn();
+    render(<ConfirmDialog {...base} onCancel={onCancel} onDismiss={onDismiss} />);
+    await userEvent.setup().keyboard('{Escape}');
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('the cancel button is the cancel, not a dismissal: onCancel runs and onDismiss does not', async () => {
+    const onCancel = vi.fn();
+    const onDismiss = vi.fn();
+    render(<ConfirmDialog {...base} onCancel={onCancel} onDismiss={onDismiss} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('without onDismiss, Escape still runs the cancel handler', async () => {
+    const onCancel = vi.fn();
+    render(<ConfirmDialog {...base} onCancel={onCancel} />);
+    await userEvent.setup().keyboard('{Escape}');
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
 
