@@ -1,12 +1,16 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { AppServices } from '../app/compose';
+import { signOutDevice } from '../app/sign-out';
 import { clientPolicy, factsFor } from '../app/client-state';
 import type { OfflineStack } from '../app/offline-stack';
 import { useClientState } from '../app/use-client-state';
 import type { TimerPort } from '../collab/timers';
 import { ClearLocalDataControl } from './ClearLocalDataControl';
+import { ConfirmDialog } from './ConfirmDialog';
 import { BackLink, Button, Screen } from './kit';
+import { useActionLatch } from './latch';
+import { messageFor } from './messages';
 import { AboutSection } from './settings/AboutSection';
 import { DeviceSection } from './settings/DeviceSection';
 import { ExternalLink } from './settings/ExternalLink';
@@ -45,6 +49,8 @@ export interface SettingsProps {
   onArrive(): void;
   onSignedOut(): void;
   onCleared(): void;
+  /** The person confirmed changing server: they are signed out first, then choose the new server. */
+  onChangeServer(): void;
   /** See `ClearLocalDataControl`. */
   onWiping?(wiping: boolean): void;
   timers?: TimerPort;
@@ -71,7 +77,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * tied to the server's version policy: whatever else is refused, a person can always get their data out and their sign-in off.
  * The back key and the Back button both return to the list.
  */
-export function Settings({ services, origin, stack, role, onBack, onExport, onImport, onLeave, onArrive, onSignedOut, onCleared, onWiping, timers, locale, desktop }: SettingsProps) {
+export function Settings({ services, origin, stack, role, onBack, onExport, onImport, onLeave, onArrive, onSignedOut, onCleared, onChangeServer, onWiping, timers, locale, desktop }: SettingsProps) {
   const language = locale ?? FORMAT_LOCALE;
   const state = useClientState(services.clientState);
   const policy = clientPolicy(state, origin);
@@ -79,6 +85,22 @@ export function Settings({ services, origin, stack, role, onBack, onExport, onIm
   const online = useOnline();
   const waiting = useWaitingCount(services.db, timers === undefined ? {} : { timers });
   const heading = useRef<HTMLHeadingElement>(null);
+  const [changingServer, setChangingServer] = useState(false);
+  const [changeBusy, setChangeBusy] = useState(false);
+  const [changeError, setChangeError] = useState<string | null>(null);
+  const latch = useActionLatch();
+
+  async function changeServer(): Promise<void> {
+    setChangeError(null);
+    setChangeBusy(true);
+    try {
+      await signOutDevice(services, origin);
+      onChangeServer();
+    } catch (err) {
+      setChangeError(messageFor(err, 'storage_failed'));
+      setChangeBusy(false);
+    }
+  }
 
   // A new screen starts at its title, so a screen reader reads where it is.
   useEffect(() => {
@@ -128,6 +150,23 @@ export function Settings({ services, origin, stack, role, onBack, onExport, onIm
       )}
       <Section title="Account">
         <SignOutControl services={services} origin={origin} onSignedOut={onSignedOut} />
+        <Button variant="secondary" onClick={() => setChangingServer(true)}>
+          Change server
+        </Button>
+        {changingServer && (
+          <ConfirmDialog
+            title="Change server?"
+            description="You will be signed out of this server first. Your inspections, photos and anything not yet uploaded stay on this device, and any export files on this device will be removed. Then choose the new server."
+            confirmLabel="Sign out and change server"
+            busy={changeBusy}
+            error={changeError}
+            onConfirm={() => void latch(changeServer)}
+            onCancel={() => {
+              setChangingServer(false);
+              setChangeError(null);
+            }}
+          />
+        )}
         {accountUrl !== null && <ExternalLink services={services} url={accountUrl} label="Delete account" showHost />}
       </Section>
       {desktop !== undefined && <DesktopSettings desktop={desktop} />}

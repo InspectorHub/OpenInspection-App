@@ -36,6 +36,8 @@ export interface SignedInProps {
   origin: string;
   identity: StoredIdentity;
   onSignedOut(): void;
+  /** The person confirmed changing server in Settings: they are signed out first, then choose the new server. */
+  onChangeServer(): void;
   /** Local data is being cleared (true) or the clear failed (false); the app stops its lock checks meanwhile. */
   onWiping?(wiping: boolean): void;
   /** Timers of the polling reads (the upload count). Defaults to the real ones. */
@@ -72,7 +74,7 @@ export function roleLabel(role: string): string {
 }
 
 /** The home of a signed-in device: the work list (where there is an offline stack), the account, and the sign-out contract. */
-export function SignedIn({ services, origin, identity, onSignedOut, onWiping, timers, network, desktopSettings, diagnostics, onSignInAgain, scrollMemory, editingMemory, stackFailed = false }: SignedInProps) {
+export function SignedIn({ services, origin, identity, onSignedOut, onChangeServer, onWiping, timers, network, desktopSettings, diagnostics, onSignInAgain, scrollMemory, editingMemory, stackFailed = false }: SignedInProps) {
   const [view, setView] = useState<'home' | 'settings' | 'move'>('home');
   // Which direction the guided move flow was opened in. It is set when leaving
   // Settings and read only by the move view.
@@ -217,6 +219,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onWiping, ti
           }}
           onSignedOut={onSignedOut}
           onCleared={onSignedOut}
+          onChangeServer={onChangeServer}
           onWiping={onWiping}
           timers={timers}
           desktop={desktopSettings}
@@ -238,6 +241,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onWiping, ti
             <Button variant="secondary" onClick={() => setExporting({})}>
               Export unsent data
             </Button>
+            <Body>This export cannot check the list with the server first.</Body>
           </>
         ) : (
           <>
@@ -249,6 +253,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onWiping, ti
             <Button variant="secondary" onClick={() => setExporting({})}>
               Export unsent data
             </Button>
+            <Body>This export cannot check the list with the server first.</Body>
           </>
         )
       ) : (

@@ -115,6 +115,8 @@ export function WorkList({ stack, onOpenInspection, onExport, onExportAll, netwo
   const searchId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const repairRef = useRef<HTMLHeadingElement>(null);
+  const failedRef = useRef<HTMLHeadingElement>(null);
+  const quarantineRef = useRef<HTMLDivElement>(null);
   const trigger = useRef<Element | null>(null);
 
   const snapshot = model.state.snapshot;
@@ -188,6 +190,19 @@ export function WorkList({ stack, onOpenInspection, onExport, onExportAll, netwo
     heading.focus();
   }
 
+  /**
+   * The attention summary's Review: the first panel below the list that has anything in it — the failed items, then the
+   * repair panel — or the quarantine summary above the list when only removed inspections need attention.
+   */
+  function reviewAttention(): void {
+    const failed = snapshot !== null && (snapshot.failedOutbox.length > 0 || snapshot.failedMedia.length > 0) ? failedRef.current : null;
+    const repair = snapshot !== null && snapshot.repair.rows.length > 0 ? repairRef.current : null;
+    const target = failed ?? repair ?? quarantineRef.current;
+    if (target === null) return;
+    if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'start' });
+    if (target instanceof HTMLElement) target.focus();
+  }
+
   function closeRemove(): void {
     setRemoving(null);
     const opener = trigger.current;
@@ -197,6 +212,8 @@ export function WorkList({ stack, onOpenInspection, onExport, onExportAll, netwo
 
   const rows = snapshot?.rows ?? [];
   const quarantined = rows.filter((r) => r.blocked === 'quarantined').length;
+  /** Everything below the list that needs a look, plus the removed inspections: the summary above the list counts them together. */
+  const attention = quarantined + (snapshot?.failedOutbox.length ?? 0) + (snapshot?.failedMedia.length ?? 0) + (snapshot?.repair.rows.length ?? 0);
   /** The rows the search leaves: the groups below are built from these, so an empty search shows the whole list. */
   const visibleRows = rows.filter((row) => rowMatchesQuery(row, query));
 
@@ -232,7 +249,19 @@ export function WorkList({ stack, onOpenInspection, onExport, onExportAll, netwo
             onReview={snapshot.repair.rows.length > 0 ? review : null}
           />
         )}
-        <QuarantineSummary count={quarantined} company={snapshot?.company ?? null} exportOffered={onExport !== undefined} />
+        <div ref={quarantineRef}>
+          <QuarantineSummary count={quarantined} company={snapshot?.company ?? null} exportOffered={onExport !== undefined} />
+        </div>
+        {snapshot !== null && attention > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="status" className="text-base text-ih-fg-1">
+              {attention === 1 ? '1 item needs attention.' : `${String(attention)} items need attention.`}
+            </p>
+            <Button variant="quiet" onClick={reviewAttention}>
+              Review
+            </Button>
+          </div>
+        )}
         {note !== null && <Notice tone="info">{note}</Notice>}
   
         {model.state.phase === 'loading' && <Skeleton />}
@@ -293,7 +322,7 @@ export function WorkList({ stack, onOpenInspection, onExport, onExportAll, netwo
           );
         })}
   
-        {snapshot !== null && <FailedItemsPanel stack={stack} rows={rows} outbox={snapshot.failedOutbox} media={snapshot.failedMedia} now={now} reload={model.reload} notify={setNote} />}
+        {snapshot !== null && <FailedItemsPanel stack={stack} rows={rows} outbox={snapshot.failedOutbox} media={snapshot.failedMedia} now={now} reload={model.reload} notify={setNote} headingRef={failedRef} />}
         {snapshot !== null && (
           <RepairPanel
             stack={stack}

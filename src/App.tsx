@@ -231,6 +231,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
             origin={screen.origin}
             identity={screen.identity}
             onSignedOut={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: false, notices: [], downloadUrl: null })}
+            onChangeServer={() => setScreen({ kind: 'setup', back: { kind: 'sign_in', origin: screen.origin, relogin: false, notices: [], downloadUrl: null } })}
             onWiping={setWiping}
             scrollMemory={listScrollY}
             editingMemory={editingMemory}

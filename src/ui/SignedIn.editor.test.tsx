@@ -33,7 +33,7 @@ describe('SignedIn opens the editor from the work list', () => {
     await seedPkg(list.db, { id: 'b', scheduledAt: at(1) });
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />
+        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     const user = userEvent.setup();
@@ -59,7 +59,7 @@ describe('SignedIn when the editor chunk cannot be loaded', () => {
     await seedPkg(list.db, { id: 'a', scheduledAt: at(0) });
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />
+        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     const user = userEvent.setup();
@@ -92,7 +92,7 @@ describe('SignedIn reopens the editor after a lock', () => {
   function renderSignedIn(world: Awaited<ReturnType<typeof createSignedInWorld>>, list: Awaited<ReturnType<typeof createListWorld>>, memory: { current: string | null }) {
     return render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} editingMemory={memory} />
+        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} editingMemory={memory} />
       </OfflineStackContext.Provider>,
     );
   }

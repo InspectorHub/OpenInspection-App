@@ -26,7 +26,7 @@ async function mountOverList(display: string, platform: 'android' | 'ios') {
   const services = { ...world.services, db: list.db, notifications: permission, notificationAsk: createNotificationAsk({ kv, permission }) };
   render(
     <OfflineStackContext.Provider value={list.stack}>
-      <SignedIn services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />
+      <SignedIn services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
     </OfflineStackContext.Provider>,
   );
   return { plugin, kv };
