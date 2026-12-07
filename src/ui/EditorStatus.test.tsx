@@ -31,12 +31,12 @@ function fakeNetwork(initial: boolean): Network & { set(online: boolean): void }
   };
 }
 
-async function setup(online = true) {
+async function setup(online = true, inspectionId?: string) {
   const { db } = await createListWorld();
   const status = createStore<StackStatus>(CALM);
   const network = fakeNetwork(online);
   const timers = createManualTimers();
-  const view = render(<EditorStatus db={db} status={status} network={network} timers={timers} />);
+  const view = render(<EditorStatus db={db} status={status} network={network} timers={timers} {...(inspectionId === undefined ? {} : { inspectionId })} />);
   return { db, status, network, timers, view };
 }
 
@@ -165,5 +165,49 @@ describe('EditorStatus', () => {
     await waitFor(() => expect(timers.pending()).toBe(1));
     view.unmount();
     expect(timers.pending()).toBe(0);
+  });
+
+  it('names the open inspection\'s waiting photo beside the device count, and it is not a second live region', async () => {
+    const { db, timers } = await setup(true, 'a');
+    await seedMedia(db, 'm1', 'a', 'pending');
+    await seedMedia(db, 'm2', 'a', 'failed');
+    await act(async () => {
+      timers.fireNext();
+      timers.fireNext();
+    });
+    expect(await screen.findByText('2 waiting on this device')).toBeInTheDocument();
+    expect(await screen.findByText('2 photos waiting')).toBeInTheDocument();
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+  });
+
+  it('a photo of another inspection is not named for this one', async () => {
+    const { db, timers } = await setup(true, 'a');
+    await seedMedia(db, 'm1', 'b', 'pending');
+    await act(async () => {
+      timers.fireNext();
+      timers.fireNext();
+    });
+    expect(await screen.findByText('1 waiting on this device')).toBeInTheDocument();
+    expect(screen.queryByText(/photo waiting/)).toBeNull();
+  });
+
+  it('the photo line clears when the photo uploads, and stays while it is still waiting', async () => {
+    const { db, timers } = await setup(false, 'a');
+    await seedMedia(db, 'm1', 'a', 'pending');
+    await act(async () => {
+      timers.fireNext();
+      timers.fireNext();
+    });
+    expect(await screen.findByText('1 photo waiting')).toBeInTheDocument();
+    expect(await screen.findByText('Offline · 1 waiting on this device')).toBeInTheDocument();
+    await db.run("UPDATE media SET state = 'uploaded' WHERE pending_id = 'm1'");
+    await act(async () => {
+      timers.fireNext();
+      timers.fireNext();
+    });
+    // Offline on its own still shows, without a count; the photo line is gone.
+    expect(await screen.findByText('Offline')).toBeInTheDocument();
+    expect(screen.queryByText(/photo waiting/)).toBeNull();
+    expect(screen.queryByText(/waiting on this device/)).toBeNull();
   });
 });

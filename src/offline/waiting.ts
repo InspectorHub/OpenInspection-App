@@ -24,3 +24,27 @@ export async function countOrphanedOutbox(db: Db): Promise<number> {
   const rows = await db.query<{ n: number }>("SELECT COUNT(*) AS n FROM outbox WHERE state = 'orphaned'");
   return rows[0]?.n ?? 0;
 }
+
+export interface WaitingMedia {
+  photos: number;
+  videos: number;
+}
+
+/**
+ * Photos and clips of one inspection that have not reached the server yet: the editor's status area names them for the
+ * inspection open now, so a photo with no entry in the document — a defect photo — is still confirmed as captured until
+ * the reconciler attaches it and the row goes. Crops and annotations are edits of a photo, not photos waiting of their
+ * own, so they are not counted.
+ */
+export async function countWaitingMedia(db: Db, inspectionId: string): Promise<WaitingMedia> {
+  const rows = await db.query<{ kind: string; n: number }>(
+    `SELECT kind, COUNT(*) AS n FROM media WHERE inspection_id = ? AND state IN ('pending', 'uploading', 'failed') AND kind IN ('photo', 'video') GROUP BY kind`,
+    [inspectionId],
+  );
+  const counts: WaitingMedia = { photos: 0, videos: 0 };
+  for (const row of rows) {
+    if (row.kind === 'photo') counts.photos = row.n;
+    else if (row.kind === 'video') counts.videos = row.n;
+  }
+  return counts;
+}

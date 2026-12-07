@@ -144,12 +144,12 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
   const slots = useMemo<FieldHostSlots>(
     () => ({
       humanCheck: 'not-required',
-      renderStatus: () => <EditorStatus db={stack.db} status={stack.status} network={network} timers={timers} />,
+      renderStatus: () => <EditorStatus db={stack.db} status={stack.status} inspectionId={inspectionId} network={network} timers={timers} />,
       renderPublishBanner: ({ openPublish, locked }) => (
         <ReopenBanner lockRef={lockRef} serverLocked={locked} openPublish={openPublish} reopen={reopen} onReopened={() => restart.current()} network={network} />
       ),
     }),
-    [stack, network, timers],
+    [stack, inspectionId, network, timers],
   );
 
   // The back chain sends Escape first. If an editor layer will still answer one, the press is theirs and stays on this page;
