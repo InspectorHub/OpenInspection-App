@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from '../app/stack-store';
 import type { StackStatus } from '../app/offline-stack';
 import { createManualTimers } from '../collab/test-support/manual-timers';
@@ -31,12 +32,12 @@ function fakeNetwork(initial: boolean): Network & { set(online: boolean): void }
   };
 }
 
-async function setup(online = true, inspectionId?: string) {
+async function setup(online = true, inspectionId?: string, onRetry?: () => Promise<void>) {
   const { db } = await createListWorld();
   const status = createStore<StackStatus>(CALM);
   const network = fakeNetwork(online);
   const timers = createManualTimers();
-  const view = render(<EditorStatus db={db} status={status} network={network} timers={timers} {...(inspectionId === undefined ? {} : { inspectionId })} />);
+  const view = render(<EditorStatus db={db} status={status} network={network} timers={timers} {...(inspectionId === undefined ? {} : { inspectionId })} {...(onRetry === undefined ? {} : { onRetry })} />);
   return { db, status, network, timers, view };
 }
 
@@ -52,12 +53,12 @@ describe('EditorStatus', () => {
     expect(await screen.findByText('Offline')).toBeInTheDocument();
   });
 
-  it('says how many things wait to upload when online', async () => {
+  it('says how many things wait to upload when online, with the failed ones apart', async () => {
     const { db } = await createListWorld();
     await seedMedia(db, 'm1', 'a', 'pending');
     await seedMedia(db, 'm2', 'a', 'failed');
     render(<EditorStatus db={db} status={createStore<StackStatus>(CALM)} network={fakeNetwork(true)} timers={createManualTimers()} />);
-    expect(await screen.findByText('2 waiting on this device')).toBeInTheDocument();
+    expect(await screen.findByText('1 waiting · 1 needs attention on this device')).toBeInTheDocument();
     expect(screen.queryByText(/offline/i)).toBeNull();
   });
 
@@ -175,7 +176,7 @@ describe('EditorStatus', () => {
       timers.fireNext();
       timers.fireNext();
     });
-    expect(await screen.findByText('2 waiting on this device')).toBeInTheDocument();
+    expect(await screen.findByText('1 waiting · 1 needs attention on this device')).toBeInTheDocument();
     expect(await screen.findByText('2 photos waiting')).toBeInTheDocument();
     expect(screen.getAllByRole('status')).toHaveLength(1);
   });
@@ -209,5 +210,55 @@ describe('EditorStatus', () => {
     expect(await screen.findByText('Offline')).toBeInTheDocument();
     expect(screen.queryByText(/photo waiting/)).toBeNull();
     expect(screen.queryByText(/waiting on this device/)).toBeNull();
+  });
+
+  it('with only failed rows the line says only that they need attention', async () => {
+    const { db } = await createListWorld();
+    await seedMedia(db, 'm1', 'a', 'failed');
+    await seedMedia(db, 'm2', 'a', 'failed');
+    render(<EditorStatus db={db} status={createStore<StackStatus>(CALM)} network={fakeNetwork(true)} timers={createManualTimers()} />);
+    expect(await screen.findByText('2 need attention on this device')).toBeInTheDocument();
+  });
+
+  it('Retry appears only when something needs attention and a retry is offered, and it calls it', async () => {
+    const onRetry = vi.fn(() => Promise.resolve());
+    const { db, timers } = await setup(true, undefined, onRetry);
+    await seedMedia(db, 'm1', 'a', 'failed');
+    await act(async () => {
+      timers.fireNext();
+    });
+    expect(await screen.findByText('1 needs attention on this device')).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Retry uploads' });
+    await userEvent.setup().click(button);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('control: with nothing failed there is no Retry, and without a retry offered a failed row shows no button', async () => {
+    const { db, timers } = await setup(true);
+    await seedMedia(db, 'm1', 'a', 'pending');
+    await act(async () => {
+      timers.fireNext();
+    });
+    expect(await screen.findByText('1 waiting on this device')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry uploads' })).toBeNull();
+    cleanup();
+    const failed = await createListWorld();
+    await seedMedia(failed.db, 'm1', 'a', 'failed');
+    render(<EditorStatus db={failed.db} status={createStore<StackStatus>(CALM)} network={fakeNetwork(true)} timers={createManualTimers()} />);
+    expect(await screen.findByText('1 needs attention on this device')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry uploads' })).toBeNull();
+  });
+
+  it('a state that outranks the queue hides Retry with the queue line', async () => {
+    const onRetry = vi.fn(() => Promise.resolve());
+    const { db } = await createListWorld();
+    await seedMedia(db, 'm1', 'a', 'failed');
+    const status = createStore<StackStatus>(CALM);
+    render(<EditorStatus db={db} status={status} network={fakeNetwork(true)} timers={createManualTimers()} onRetry={onRetry} />);
+    expect(await screen.findByText('1 needs attention on this device')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry uploads' })).toBeInTheDocument();
+    act(() => status.patch({ auth: true }));
+    expect(await screen.findByText('Sign in again')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry uploads' })).toBeNull();
   });
 });

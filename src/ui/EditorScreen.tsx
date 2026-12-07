@@ -20,6 +20,7 @@ import { createUploadedCopyReader } from '../field/photo-urls';
 import { loadSessionInfo } from '../field/session-info';
 import type { Network } from '../platform/network';
 import { createGalleryCopier } from '../field/gallery-copy';
+import { retryAllFailed } from '../offline/retry-failed';
 import { useToasts } from './EditorToasts';
 import { editorObserver } from './editor-observer';
 import { EditorStatus } from './EditorStatus';
@@ -144,7 +145,7 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
   const slots = useMemo<FieldHostSlots>(
     () => ({
       humanCheck: 'not-required',
-      renderStatus: () => <EditorStatus db={stack.db} status={stack.status} inspectionId={inspectionId} network={network} timers={timers} />,
+      renderStatus: () => <EditorStatus db={stack.db} status={stack.status} inspectionId={inspectionId} onRetry={() => retryAllFailed(stack.db, stack).then(() => undefined)} network={network} timers={timers} />,
       renderPublishBanner: ({ openPublish, locked }) => (
         <ReopenBanner lockRef={lockRef} serverLocked={locked} openPublish={openPublish} reopen={reopen} onReopened={() => restart.current()} network={network} />
       ),
