@@ -33,6 +33,13 @@ describe('signing out removes export archives', () => {
     expect(world.files.cacheNames()).toEqual(['unrelated.zip']);
   });
 
+  it('the confirm says the export files go with the sign-out', async () => {
+    const world = await createSignedInWorld();
+    render(<SignOutControl services={world.services} origin={world.server.origin} onSignedOut={vi.fn()} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(within(await screen.findByRole('alertdialog')).getByText(/Any export files on this device will be removed\./)).toBeInTheDocument();
+  });
+
   it('a sign-out that fails removes nothing (control: the archive stays while the person is still signed in)', async () => {
     const world = await createSignedInWorld();
     const archive = seedFiles(world);

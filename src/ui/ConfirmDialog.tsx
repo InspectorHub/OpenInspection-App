@@ -19,6 +19,8 @@ export interface ConfirmDialogProps {
   error: string | null;
   onConfirm(): void;
   onCancel(): void;
+  /** A dismissal that is not the explicit cancel button (Escape, the Back key, a tap outside the box). When omitted, the cancel handler runs instead. */
+  onDismiss?(): void;
   /** The timers behind the busy watchdog. Defaults to the real ones. */
   timers?: TimerPort;
 }
@@ -27,12 +29,14 @@ export interface ConfirmDialogProps {
 export const BUSY_WATCHDOG_MS = 30_000;
 
 /** A modal that asks first: Cancel has focus, Escape and Cancel close it, Tab stays inside. Never `window.confirm`. */
-export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 'Cancel', destructive = false, details, confirmDisabled = false, busy, error, onConfirm, onCancel, timers = realTimers }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 'Cancel', destructive = false, details, confirmDisabled = false, busy, error, onConfirm, onCancel, onDismiss, timers = realTimers }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const pressedBackdrop = useRef(false);
+  // Escape, the Back key and a tap outside are dismissals, not the explicit cancel button; without a dismiss handler they are the cancel.
+  const dismiss = onDismiss ?? onCancel;
 
   // An action that never settles must not trap the person: after the watchdog the dialog can be left, and the action goes on.
   const [stuck, setStuck] = useState(false);
@@ -50,7 +54,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
   // has fired the press is not used up here and goes on down the back chain.
   useEscapeLayer(() => {
     if (stuck) return false;
-    if (!busy) onCancel();
+    if (!busy) dismiss();
     return true;
   });
 
@@ -75,7 +79,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     if (event.key === 'Escape') {
       event.stopPropagation();
-      if (!holding) onCancel();
+      if (!holding) dismiss();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -101,8 +105,8 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
       onClick={(event) => {
         // Only a press that began on the backdrop counts: selecting text and letting go outside the box is not a tap outside.
         if (!pressedBackdrop.current) return;
-        // A tap outside the box is Cancel, like Escape; while the action runs it does nothing.
-        if (event.target === event.currentTarget && !holding) onCancel();
+        // A tap outside the box is a dismissal, like Escape; while the action runs it does nothing.
+        if (event.target === event.currentTarget && !holding) dismiss();
       }}
     >
       <div

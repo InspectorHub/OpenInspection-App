@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { BackLink, Button, Notice, Screen } from '../kit';
 import { useActionLatch } from '../latch';
 import { useBackHandler } from '../use-back-handler';
+import type { TimerPort } from '../../collab/timers';
 import {
   CHOOSE_BUTTON,
   CHOOSE_EMPTY,
@@ -43,6 +44,8 @@ export interface ImportPackageProps {
   onSignInAgain?: (() => void) | undefined;
   /** Replaces the waits, the clock and the frame wait of the import. Tests only. */
   importDeps?: ImportPackageDeps['importDeps'];
+  /** Ticks the elapsed time while the import runs. Tests only. */
+  timers?: TimerPort | undefined;
 }
 
 /**
@@ -50,10 +53,11 @@ export interface ImportPackageProps {
  *
  * The import runs as a series of component-level requests (see `offline/import-package.ts`), so the same-frame guard is here: one
  * ref-based latch lets the confirm tap through once, and a second tap that lands before the screen has changed is dropped. The back
- * key is used up while the import runs, so a stray press cannot leave half-way through the series.
+ * key is used up while the import runs, so a stray press cannot leave half-way through the series, and closing the window asks first
+ * (on desktop; on a phone the app can still be killed, and importing the same package again is safe).
  */
-export function ImportPackage({ api, tenantId, share, now, onClose, onSignInAgain, importDeps }: ImportPackageProps) {
-  const { state, choose, reset, start, savePart } = useImportPackage({ api, tenantId, share, now, ...(importDeps === undefined ? {} : { importDeps }) });
+export function ImportPackage({ api, tenantId, share, now, onClose, onSignInAgain, importDeps, timers }: ImportPackageProps) {
+  const { state, choose, reset, start, savePart } = useImportPackage({ api, tenantId, share, now, ...(importDeps === undefined ? {} : { importDeps }), ...(timers === undefined ? {} : { timers }) });
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveNote, setSaveNote] = useState<{ tone: 'info' | 'bad'; text: string } | null>(null);
@@ -66,6 +70,18 @@ export function ImportPackage({ api, tenantId, share, now, onClose, onSignInAgai
     if (!running) onClose();
     return true;
   });
+
+  // Closing the window mid-import would lose the progress the screen shows (the import itself is safe to run again). The back key is
+  // already used up above; this covers the window close on desktop.
+  useEffect(() => {
+    if (!running) return;
+    const warn = (event: BeforeUnloadEvent): void => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [running]);
 
   // Each step starts at its title, so a screen reader reads where it is.
   useEffect(() => {

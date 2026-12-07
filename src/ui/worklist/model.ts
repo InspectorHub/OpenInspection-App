@@ -6,6 +6,7 @@ import { MAX_UPLOAD_ATTEMPTS } from '../../media/native-uploader';
 import type { MediaStore } from '../../media/store';
 import type { Db } from '../../platform/db';
 import { addressOf } from '../../offline/cached-address';
+import { reportLockOf } from '../../field/editor-data';
 import { listPhotoKeys } from '../../field/photo-keys';
 import { loadTenantName } from '../../offline/lock-state';
 import { accountKey, listOutbox, outboxCountsByInspection, sameAccount, type Account } from '../../offline/outbox';
@@ -51,6 +52,8 @@ export interface WorkListRow {
   /** A pinned package of this account that is not being removed can always be unpinned, even a quarantined one. */
   canUnpin: boolean;
   downloaded: boolean;
+  /** The version the client reads when the report is published, or null when it is not published or the cached copy says nothing. */
+  publishedVersion: number | null;
   /** This one inspection can be downloaded now: confirmed, healthy, and not on the device yet. */
   canDownload: boolean;
   /** The report's server photos, and how many are already on the device. Null when the report is not on the device, so the row cannot say. */
@@ -115,18 +118,29 @@ export interface WorkListSnapshot {
   reconcile: ReconcileOutcome;
 }
 
-export type TitleMemo = Map<string, { fetchedAt: number; title: string | null }>;
+export type TitleMemo = Map<string, { fetchedAt: number; title: string | null; publishedVersion: number | null }>;
 
 function isOutboxErrorCode(value: unknown): value is OutboxErrorCode {
   return typeof value === 'string' && (OUTBOX_ERROR_CODES as readonly string[]).includes(value);
 }
 
+/** The published version out of a cached `/api/inspections/{id}` body, or null when the report is not published or the body is not the expected shape. */
+function publishedVersionOf(body: string): number | null {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed !== 'object' || parsed === null || !('data' in parsed)) return null;
+    return reportLockOf(parsed.data).publishedVersionNumber;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Titles of the cached inspection rows, in at most TWO statements whatever the number of inspections: the fetch times of
- * every cached row, then (only when one of them is new or changed since `memo` saw it) the bodies, all in one query. A body is
- * parsed again only when its fetch time changed.
+ * The title and the published version of the cached inspection rows, in at most TWO statements whatever the number of
+ * inspections: the fetch times of every cached row, then (only when one of them is new or changed since `memo` saw it)
+ * the bodies, all in one query. A body is parsed again only when its fetch time changed.
  */
-async function readTitles(stack: SnapshotSource, memo: TitleMemo): Promise<Map<string, string | null>> {
+async function readTitles(stack: SnapshotSource, memo: TitleMemo): Promise<Map<string, { title: string | null; publishedVersion: number | null }>> {
   const key = accountKey(stack.account);
   const stamps = await stack.db.query<{ package_id: string; fetched_at: number }>("SELECT package_id, fetched_at FROM resource_cache WHERE account_key = ? AND key = '/api/inspections/' || package_id", [key]);
   const stale = stamps.some((stamp) => memo.get(stamp.package_id)?.fetchedAt !== stamp.fetched_at);
@@ -135,17 +149,18 @@ async function readTitles(stack: SnapshotSource, memo: TitleMemo): Promise<Map<s
     const rows = await stack.db.query<{ package_id: string; body: string }>("SELECT package_id, body FROM resource_cache WHERE account_key = ? AND key = '/api/inspections/' || package_id", [key]);
     for (const row of rows) bodies.set(row.package_id, row.body);
   }
-  const titles = new Map<string, string | null>();
+  const titles = new Map<string, { title: string | null; publishedVersion: number | null }>();
   for (const stamp of stamps) {
     const known = memo.get(stamp.package_id);
     if (known !== undefined && known.fetchedAt === stamp.fetched_at) {
-      titles.set(stamp.package_id, known.title);
+      titles.set(stamp.package_id, { title: known.title, publishedVersion: known.publishedVersion });
       continue;
     }
     const body = bodies.get(stamp.package_id);
     const title = body === undefined ? null : addressOf(body);
-    memo.set(stamp.package_id, { fetchedAt: stamp.fetched_at, title });
-    titles.set(stamp.package_id, title);
+    const publishedVersion = body === undefined ? null : publishedVersionOf(body);
+    memo.set(stamp.package_id, { fetchedAt: stamp.fetched_at, title, publishedVersion });
+    titles.set(stamp.package_id, { title, publishedVersion });
   }
   return titles;
 }
@@ -253,15 +268,17 @@ export async function readWorkListSnapshot(stack: SnapshotSource, now: number, m
     const namedByPlan = blocked === 'none' && plan !== null && planFresh && namesMassSuspicious(plan, pkg.inspection_id, account);
     const neverSent = blocked === 'none' && !confirmed && !creates.has(pkg.inspection_id);
     const downloaded = (state?.cachedResources ?? 0) > 0;
+    const facts = titles.get(pkg.inspection_id);
     rows.push({
       id: pkg.inspection_id,
-      title: titles.get(pkg.inspection_id) ?? null,
+      title: facts?.title ?? null,
       group: groupOf(scheduledAt, now),
       scheduledAt,
       pinned: Number(pkg.pinned) === 1,
       canPin: confirmed && blocked === 'none',
       canUnpin: Number(pkg.pinned) === 1 && blocked !== 'purging',
       downloaded,
+      publishedVersion: facts?.publishedVersion ?? null,
       canDownload: !downloaded && confirmed && blocked === 'none',
       serverPhotos: serverPhotos.get(pkg.inspection_id) ?? null,
       lastError: state?.lastError ?? null,

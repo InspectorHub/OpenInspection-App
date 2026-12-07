@@ -27,14 +27,22 @@ interface Held {
   users: number;
 }
 
+export interface StackLifecycle {
+  /** The live stack of the session, or null while it builds, when there is no session, or when the build failed. */
+  stack: OfflineStack | null;
+  /** True when the factory failed to build the stack for this session: the screen runs without offline support. */
+  failed: boolean;
+}
+
 /**
  * Builds the stack when the signed-in screen appears and ends it when the screen goes away (sign-out, lock, a different
  * account or server). `session` is null on every other screen. React may run an effect, clean it up and run it again for
  * the same mount (StrictMode); the stop is therefore deferred one microtask, and a re-run in between keeps the same
  * stack, so one session builds one stack.
  */
-export function useOfflineStackLifecycle(services: AppServices | null, factory: StackFactory | undefined, session: SessionKey | null, allowInsecureHttp: boolean, onUnlocked: (listener: () => void) => () => void, onDiagnostic?: (code: StackDiagnostic) => void): OfflineStack | null {
+export function useOfflineStackLifecycle(services: AppServices | null, factory: StackFactory | undefined, session: SessionKey | null, allowInsecureHttp: boolean, onUnlocked: (listener: () => void) => () => void, onDiagnostic?: (code: StackDiagnostic) => void): StackLifecycle {
   const [stack, setStack] = useState<OfflineStack | null>(null);
+  const [failed, setFailed] = useState(false);
   const held = useRef<Held | null>(null);
   // Read when a factory fails; not an effect input, so a caller passing a new function every render does not restart anything.
   const diagnostic = useRef(onDiagnostic);
@@ -46,6 +54,8 @@ export function useOfflineStackLifecycle(services: AppServices | null, factory: 
 
   useEffect(() => {
     if (!services || !factory || origin === null || tenantId === null || userId === null || role === null) return undefined;
+    // A fresh attempt for this session: an earlier failure does not carry over, and a failure below sets it again.
+    setFailed(false);
     // One session is one server, one company and one user: any of them changing is another session.
     const key = JSON.stringify([origin, tenantId, userId, role]);
     let mine = held.current;
@@ -57,6 +67,7 @@ export function useOfflineStackLifecycle(services: AppServices | null, factory: 
       } catch {
         // A stack that cannot be built must not blank the app: the screen runs without offline support, and a fixed code says why.
         held.current = null;
+        setFailed(true);
         try {
           diagnostic.current?.('factory_failed');
         } catch {
@@ -81,5 +92,5 @@ export function useOfflineStackLifecycle(services: AppServices | null, factory: 
     };
   }, [services, factory, origin, tenantId, userId, role, allowInsecureHttp, onUnlocked]);
 
-  return session === null ? null : stack;
+  return session === null ? { stack: null, failed: false } : { stack, failed };
 }

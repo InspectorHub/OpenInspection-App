@@ -51,7 +51,7 @@ describe('the other screens: an action that throws is contained and its text is 
   it('Sign out when the token store throws', async () => {
     const world = await createSignedInWorld();
     vi.spyOn(world.services.tokens, 'signOut').mockRejectedValue(new Error(SECRET));
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={{ userId: 'user-1', tenantId: 'tenant-1', role: 'inspector' }} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={{ userId: 'user-1', tenantId: 'tenant-1', role: 'inspector' }} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign out' }));

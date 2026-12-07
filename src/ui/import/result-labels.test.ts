@@ -7,7 +7,7 @@ const BIDI = String.fromCharCode(0x202e);
 
 function outcome(held: HeldBack[], attention: NeedsAttention[] = []): ImportOutcome {
   const report: ImportReport = { imported: ['insp-0'], heldBack: held, skipped: 0, applied: 0, needsAttention: attention, requests: 1 };
-  return { report, stopped: null, requested: new Set() };
+  return { report, stopped: null, requested: new Set(), retries: 0 };
 }
 
 const notFound = (id: string): HeldBack => ({ id, reason: 'not_found', status: 404, code: 'NOT_FOUND' });

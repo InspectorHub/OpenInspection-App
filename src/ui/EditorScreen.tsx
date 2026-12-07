@@ -20,6 +20,7 @@ import { createUploadedCopyReader } from '../field/photo-urls';
 import { loadSessionInfo } from '../field/session-info';
 import type { Network } from '../platform/network';
 import { createGalleryCopier } from '../field/gallery-copy';
+import { retryAllFailed } from '../offline/retry-failed';
 import { useToasts } from './EditorToasts';
 import { editorObserver } from './editor-observer';
 import { EditorStatus } from './EditorStatus';
@@ -90,17 +91,22 @@ function ReopenBanner({ lockRef, serverLocked, openPublish, reopen, onReopened, 
   const online = useOnline(network) !== false;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The last attempt opened the report on the server but the device has not received the update yet: offer Check again. */
+  const [stale, setStale] = useState(false);
   const editAgain = (): void => {
     const run = reopen.current;
     if (run === null || busy) return;
     setBusy(true);
     setError(null);
+    setStale(false);
     void run().then(
       (outcome) => {
         setBusy(false);
         if (!outcome.ok) setError(outcome.error);
-        else if (!outcome.cacheCurrent) setError(MESSAGES.reopenNotCurrent);
-        else onReopened();
+        else if (!outcome.cacheCurrent) {
+          setError(MESSAGES.reopenNotCurrent);
+          setStale(true);
+        } else onReopened();
       },
       () => {
         setBusy(false);
@@ -108,7 +114,7 @@ function ReopenBanner({ lockRef, serverLocked, openPublish, reopen, onReopened, 
       },
     );
   };
-  return <PublishedReportBanner lock={lockRef.current} serverLocked={serverLocked} online={online} busy={busy} error={error} onEditAgain={editAgain} onPublish={openPublish} />;
+  return <PublishedReportBanner lock={lockRef.current} serverLocked={serverLocked} online={online} busy={busy} error={error} onCheckAgain={stale ? editAgain : undefined} onEditAgain={editAgain} onPublish={openPublish} />;
 }
 
 const messageOf = (error: unknown): string => (error instanceof EditorLoadError ? error.message : MESSAGES.unavailable);
@@ -128,6 +134,8 @@ let orphansSwept = false;
 
 function EditorSession({ services, stack, origin, inspectionId, onExit, onRestart, network, timers = realTimers, registry = editorRegistry }: EditorScreenProps & { onRestart(): void }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  /** True while the open-refresh is running: the loading line names the wait instead of the generic opening line. */
+  const [checking, setChecking] = useState(false);
   const toasts = useToasts(timers);
   const state = useClientState(services.clientState);
   const canEdit = clientPolicy(state, origin).canEdit;
@@ -144,12 +152,12 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
   const slots = useMemo<FieldHostSlots>(
     () => ({
       humanCheck: 'not-required',
-      renderStatus: () => <EditorStatus db={stack.db} status={stack.status} network={network} timers={timers} />,
+      renderStatus: () => <EditorStatus db={stack.db} status={stack.status} inspectionId={inspectionId} onRetry={() => retryAllFailed(stack.db, stack).then(() => undefined)} network={network} timers={timers} />,
       renderPublishBanner: ({ openPublish, locked }) => (
         <ReopenBanner lockRef={lockRef} serverLocked={locked} openPublish={openPublish} reopen={reopen} onReopened={() => restart.current()} network={network} />
       ),
     }),
-    [stack, network, timers],
+    [stack, inspectionId, network, timers],
   );
 
   // The back chain sends Escape first. If an editor layer will still answer one, the press is theirs and stays on this page;
@@ -239,6 +247,9 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
               },
             );
           },
+          onCheckingForUpdates: (id, checking) => {
+            if (live && id === inspectionId) setChecking(checking);
+          },
           onRestart: () => restart.current(),
         });
         observation?.attach(source);
@@ -264,7 +275,7 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
     return (
       <Screen>
         <div role="status" aria-busy="true">
-          <Body>Opening the inspection…</Body>
+          <Body>{checking ? 'Checking for updates…' : 'Opening the inspection…'}</Body>
         </div>
       </Screen>
     );

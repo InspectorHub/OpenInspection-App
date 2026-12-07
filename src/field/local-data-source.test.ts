@@ -130,15 +130,17 @@ describe('execute', () => {
     expect((await w.source.load(INSPECTION)).inspection.status).toBe('completed');
   });
 
-  it('a command that needs the server says so offline, with the sentence and not the code (control: online it is sent)', async () => {
+  it('a signature is queued offline now that the outbox can carry it (control: online it is sent)', async () => {
+    // Was "says so offline": #42 made sign-inspector one of the offline writes, so offline it queues instead of refusing.
     const w = await world();
+    const signature = 'x'.repeat(200);
+    await w.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: signature });
+    expect(w.api.calls[0]?.json).toMatchObject({ signatureBase64: signature, signedAt: 5000 });
     w.online.value = false;
-    const offline = await w.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: 'abc' });
-    expect(offline).toEqual({ ok: false, error: MESSAGES.needsConnection });
-    expect(w.api.calls).toHaveLength(0);
-    w.online.value = true;
-    await w.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: 'abc' });
-    expect(w.api.calls[0]?.json).toMatchObject({ signatureBase64: 'abc', signedAt: 5000 });
+    const offline = await w.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: signature });
+    expect(offline).toEqual({ ok: true });
+    expect(w.api.calls).toHaveLength(1);
+    expect((await listOutbox(w.db, {})).map((row) => row.op)).toEqual(['inspection.inspector-signature']);
   });
 });
 
@@ -197,7 +199,10 @@ describe('urls', () => {
     expect(urls.videoObject(INSPECTION, 'ref')).toBeNull();
     expect(urls.costExport).toBeUndefined();
     expect('costExport' in urls).toBe(false);
-    expect(urls.editorPath(INSPECTION)).toBe(`/inspections/${INSPECTION}/edit`);
+    // Not an editor path: the app has no router, and field-ui only shows the publish receipt's "Go to inspection"
+    // button when the path ends in `/edit` — a button that would leave the editor for a route that does not exist.
+    expect(urls.editorPath(INSPECTION)).toBe(`/inspections/${INSPECTION}`);
+    expect(urls.editorPath(INSPECTION)).not.toMatch(/\/edit\/?$/);
     expect(urls.editorPath(INSPECTION)).toBe(urls.editorPath(INSPECTION));
     expect(urls.presenceSocket(INSPECTION)).toMatch(/^wss:\/\/[^/]+\.invalid\//);
     expect(urls.presenceSocket(INSPECTION)).not.toMatch(/token|ticket/i);

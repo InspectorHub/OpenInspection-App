@@ -6,6 +6,8 @@ import { MESSAGES } from './messages';
 import { world } from './test-support/data-source-world';
 
 const SENTENCE = 'Editing is turned off until you update the app.';
+/** A signature the outbox accepts: the registry needs at least 100 characters. */
+const SIGNATURE = 'x'.repeat(200);
 
 describe('editing turned off by a required update (canEdit false)', () => {
   it('the sentence is fixed and written in MESSAGES', () => {
@@ -14,7 +16,7 @@ describe('editing turned off by a required update (canEdit false)', () => {
 
   it('execute of any command is refused with the sentence: no request, no queued write (control: allowed, the same commands work)', async () => {
     const off = await world({ canEdit: () => false });
-    for (const command of [{ type: 'complete' }, { type: 'sign-inspector', signatureBase64: 'abc' }] as const) {
+    for (const command of [{ type: 'complete' }, { type: 'sign-inspector', signatureBase64: SIGNATURE }] as const) {
       expect(await off.source.execute(INSPECTION, command)).toEqual({ ok: false, error: SENTENCE });
     }
     expect(off.api.calls).toHaveLength(0);
@@ -22,9 +24,10 @@ describe('editing turned off by a required update (canEdit false)', () => {
 
     const on = await world({ canEdit: () => true });
     expect(await on.source.execute(INSPECTION, { type: 'complete' })).toEqual({ ok: true });
-    await on.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: 'abc' });
-    expect(on.api.calls).toHaveLength(1);
-    expect((await listOutbox(on.db, {})).map((row) => row.op)).toEqual(['inspection.complete']);
+    await on.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: SIGNATURE });
+    // The signature queues behind the complete instead of jumping it, so nothing is sent yet.
+    expect(on.api.calls).toHaveLength(0);
+    expect((await listOutbox(on.db, {})).map((row) => row.op)).toEqual(['inspection.complete', 'inspection.inspector-signature']);
   });
 
   it('a data source built without canEdit allows editing', async () => {
@@ -46,10 +49,12 @@ describe('editing turned off by a required update (canEdit false)', () => {
     const w = await world({ canEdit: () => gate.value });
     expect(await w.source.execute(INSPECTION, { type: 'complete' })).toEqual({ ok: true });
     gate.value = false;
-    expect(await w.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: 'abc' })).toEqual({ ok: false, error: SENTENCE });
+    expect(await w.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: SIGNATURE })).toEqual({ ok: false, error: SENTENCE });
     gate.value = true;
-    await w.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: 'abc' });
-    expect(w.api.calls).toHaveLength(1);
+    expect(await w.source.execute(INSPECTION, { type: 'sign-inspector', signatureBase64: SIGNATURE })).toEqual({ ok: true });
+    // Allowed again, and the signature queues behind the complete instead of jumping it.
+    expect(w.api.calls).toHaveLength(0);
+    expect((await listOutbox(w.db, {})).map((row) => row.op)).toEqual(['inspection.complete', 'inspection.inspector-signature']);
   });
 
   it('a photo is refused at the uploader and at the store: nothing written to the device, nothing sent', async () => {

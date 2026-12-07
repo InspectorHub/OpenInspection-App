@@ -7,7 +7,8 @@ import { createAndroidAuthSession } from '../auth/auth-session';
 import { createHeldAuthSession, createWorld, type HeldAuthSession, type World } from '../app/test-support/world';
 import { AUTH_ERROR_CODES, AUTH_ERROR_MESSAGES, AuthError } from '../auth/errors';
 import type { SignInResult } from '../auth/pkce-login';
-import { SignIn } from './SignIn';
+import { createManualTimers } from '../collab/test-support/manual-timers';
+import { formatSignInCountdown, SignIn } from './SignIn';
 
 afterEach(cleanup);
 
@@ -21,14 +22,15 @@ interface Rendered {
   onChangeServer: ReturnType<typeof vi.fn<() => void>>;
 }
 
-async function renderSignIn(options: { relogin?: boolean; notices?: ('server_too_old' | 'update_required' | 'update_available')[]; held?: boolean } = {}): Promise<Rendered> {
+async function renderSignIn(options: { relogin?: boolean; notices?: ('server_too_old' | 'update_required' | 'update_available')[]; held?: boolean; downloadUrl?: string | null; openExternal?: (url: string) => Promise<void> } = {}): Promise<Rendered> {
   let held: HeldAuthSession | null = null;
   const world = await createWorld({
     authSession: options.held === false ? undefined : (server) => (held = createHeldAuthSession(server)),
   });
+  if (options.openExternal !== undefined) world.services.openExternal = options.openExternal;
   const onSignedIn = vi.fn<(result: SignInResult) => void>();
   const onChangeServer = vi.fn<() => void>();
-  render(<SignIn services={world.services} origin={ORIGIN} relogin={options.relogin ?? false} notices={options.notices ?? []} onSignedIn={onSignedIn} onChangeServer={onChangeServer} />);
+  render(<SignIn services={world.services} origin={ORIGIN} relogin={options.relogin ?? false} notices={options.notices ?? []} {...(options.downloadUrl === undefined ? {} : { downloadUrl: options.downloadUrl })} onSignedIn={onSignedIn} onChangeServer={onChangeServer} />);
   return { world, held, onSignedIn, onChangeServer };
 }
 
@@ -211,11 +213,90 @@ describe('SignIn errors', () => {
   });
 });
 
+describe('SignIn expiry countdown', () => {
+  async function renderWaiting() {
+    const timers = createManualTimers();
+    const world = await createWorld({ authSession: (server) => createHeldAuthSession(server) });
+    render(<SignIn services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} timers={timers} />);
+    return { world, timers };
+  }
+
+  it('shows a live countdown from 10:00 while waiting, and names the two failure modes', async () => {
+    const { world, timers } = await renderWaiting();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByTestId('sign-in-countdown')).toHaveTextContent('Sign-in expires in 10:00');
+    expect(screen.getByText(/sign-in page is closed/i)).toBeInTheDocument();
+    expect(screen.getByText(/app is closed before it finishes/i)).toBeInTheDocument();
+    act(() => {
+      world.clock.advance(65_000);
+      timers.fireWithDelay(1000);
+    });
+    expect(screen.getByTestId('sign-in-countdown')).toHaveTextContent('Sign-in expires in 8:55');
+  });
+
+  it('the countdown goes away when the sign-in is cancelled', async () => {
+    await renderWaiting();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByTestId('sign-in-countdown')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(screen.queryByTestId('sign-in-countdown')).toBeNull();
+  });
+
+  it('an expired sign-in says the page may have been closed or the app was closed', async () => {
+    const { world } = await renderSignIn();
+    vi.spyOn(world.services.flow, 'signIn').mockRejectedValue(new AuthError('sign_in_expired'));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/sign-in page may have been closed/i);
+    expect(alert).toHaveTextContent(/app was closed before it finished/i);
+  });
+
+  it('formats the countdown', () => {
+    expect(formatSignInCountdown(600_000)).toBe('10:00');
+    expect(formatSignInCountdown(599_500)).toBe('10:00');
+    expect(formatSignInCountdown(59_000)).toBe('0:59');
+    expect(formatSignInCountdown(0)).toBe('0:00');
+    expect(formatSignInCountdown(-5_000)).toBe('0:00');
+  });
+});
+
+describe('SignIn offline', () => {
+  it('tapping Sign in with no link says so and never opens the browser', async () => {
+    const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      const { world, held } = await renderSignIn();
+      const signIn = vi.spyOn(world.services.flow, 'signIn');
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(/need an internet connection to sign in/i);
+      expect(alert).toHaveTextContent(/work on this device is safe/i);
+      expect(signIn).not.toHaveBeenCalled();
+      expect(held?.opened).toBe(0);
+    } finally {
+      link.mockRestore();
+    }
+  });
+
+  it('control: with a link the sign-in opens', async () => {
+    const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    try {
+      const { held } = await renderSignIn();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+      await vi.waitFor(() => expect(held?.opened).toBe(1));
+    } finally {
+      link.mockRestore();
+    }
+  });
+});
+
 describe('SignIn variants', () => {
   it('the relogin variant says the session ended and that local data is kept', async () => {
     await renderSignIn({ relogin: true });
     expect(screen.getByRole('heading', { name: 'Sign in again' })).toBeInTheDocument();
     expect(screen.getByText(/saved on this device are kept/i)).toBeInTheDocument();
+    expect(screen.getByText(/need an internet connection to sign in/i)).toBeInTheDocument();
   });
 
   it('control: the ordinary variant does not claim a session ended', async () => {
@@ -229,6 +310,22 @@ describe('SignIn variants', () => {
     expect(screen.getByText(/server is older than the app expects/i)).toBeInTheDocument();
     expect(screen.getByText(/newer version of the app is available/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  });
+
+  it('an update that is required says editing is blocked until the app is updated, and links the update', async () => {
+    const openExternal = vi.fn(() => Promise.resolve());
+    await renderSignIn({ notices: ['update_required'], downloadUrl: 'https://oi.example.test/update', openExternal });
+    expect(screen.getByText(/editing is blocked until you update the app/i)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Download update' }));
+    expect(openExternal).toHaveBeenCalledWith('https://oi.example.test/update');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  });
+
+  it('without an update address it says who has the latest version instead of linking nowhere', async () => {
+    await renderSignIn({ notices: ['update_required'], downloadUrl: null });
+    expect(screen.getByText(/editing is blocked until you update the app/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download update' })).toBeNull();
+    expect(screen.getByText(/Ask your administrator for the latest version/i)).toBeInTheDocument();
   });
 
   it('shows the server being signed in to', async () => {

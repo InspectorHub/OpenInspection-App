@@ -26,6 +26,16 @@ export interface BuildDeps {
   files: Pick<Files, 'read'>;
   /** The UTC ISO instant written into the manifest. */
   exportedAt: string;
+  /** Called as inspections and photos are packed, so the person sees the build move instead of a bare busy state. */
+  onProgress?: (progress: BuildProgress) => void;
+}
+
+/** How much of the package is packed so far, against the plan's totals. */
+export interface BuildProgress {
+  inspectionsPacked: number;
+  inspectionsTotal: number;
+  photosPacked: number;
+  photosTotal: number;
 }
 
 export interface BuildSummary {
@@ -125,9 +135,10 @@ export function buildPackage(plan: ExportPlan, deps: BuildDeps): BuiltPackage {
       if (gather.failure) throw gather.failure;
     };
 
-    for (const inspection of plan.inspections) {
+    for (const [index, inspection] of plan.inspections.entries()) {
       addDeflated(zip, yjsEntryName(inspection.id), await readMergedState(deps.db, inspection.id));
       settle();
+      deps.onProgress?.({ inspectionsPacked: index + 1, inspectionsTotal: plan.inspections.length, photosPacked: summary.photosIncluded, photosTotal: plan.photos.length });
       if (gather.size >= FLUSH_BYTES) yield gather.take();
     }
 
@@ -150,6 +161,7 @@ export function buildPackage(plan: ExportPlan, deps: BuildDeps): BuiltPackage {
       settle();
       index.push({ pendingId: photo.pendingId, inspectionId: photo.inspectionId, contentType: photo.contentType });
       summary.photosIncluded += 1;
+      deps.onProgress?.({ inspectionsPacked: plan.inspections.length, inspectionsTotal: plan.inspections.length, photosPacked: summary.photosIncluded, photosTotal: plan.photos.length });
       if (gather.size >= FLUSH_BYTES) yield gather.take();
     }
 

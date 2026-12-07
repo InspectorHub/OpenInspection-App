@@ -52,31 +52,6 @@ beforeEach(async () => {
   stale = [];
 });
 
-describe('execute: offline', () => {
-  const remote = ALL_COMMANDS.filter((cmd) => !LOCAL_TYPES.includes(cmd.type));
-
-  it.each(remote.map((cmd) => [cmd.type + ('op' in cmd ? `:${cmd.op}` : ''), cmd] as const))('%s needs a connection, sends nothing and queues nothing', async (_name, cmd) => {
-    const result = await run(cmd);
-    expect(result.ok).toBe(false);
-    expect(result.error).toBe(MESSAGES.needsConnection);
-    expect(result.error).not.toBe('needs_connection');
-    expect(isNeedsConnection(result)).toBe(true);
-    expect(api.calls).toHaveLength(0);
-    expect(await queuedRows()).toHaveLength(0);
-  });
-
-  it('autofill answers with no facts and the request-failed reason the panel reads', async () => {
-    const result = await run({ type: 'autofill-property-facts', addressString: '12 Test Street' });
-    expect(result.data).toEqual({ facts: null, reason: 'REQUEST_FAILED' });
-  });
-
-  it('control: the same commands are sent once the device is online', async () => {
-    online = true;
-    for (const cmd of remote) await run(cmd);
-    expect(api.calls.length).toBeGreaterThanOrEqual(remote.length);
-  });
-});
-
 describe('execute: complete', () => {
   it('queues inspection.complete for this inspection, offline or online, and sends nothing', async () => {
     for (const state of [false, true]) {

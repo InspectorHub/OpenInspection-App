@@ -1,9 +1,10 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { compatNotices, type CompatNotice } from '../app/compat-notice';
 import type { AppServices } from '../app/compose';
 import { connectToServer } from '../app/connect';
 import { isAuthError } from '../auth/errors';
 import { parseServerUrl } from '../auth/server-config';
+import { loadServerHistory } from '../auth/server-history';
 import { DevDiagnostics } from './dev-diagnostics';
 import { BuildExpiry } from './BuildExpiry';
 import { BackLink, Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from './kit';
@@ -16,8 +17,11 @@ export const DEFAULT_SERVER_URL = 'https://app.inspectorhub.io';
 
 export interface ServerSetupProps {
   services: AppServices;
-  onConnected(origin: string, notices: CompatNotice[]): void;
+  /** The server's update address rides along: the sign-in screen links it when an update is required. Null when the server gave none. */
+  onConnected(origin: string, notices: CompatNotice[], downloadUrl: string | null): void;
   initialUrl?: string;
+  /** Set when boot found a stored address that no longer parses: the field shows it, with this notice instead of a blank field. */
+  invalidStored?: boolean;
   /** Set when the person reached this screen from sign-in: the way back to it. A first-run setup has nothing to go back to. */
   onBack?(): void;
   /**
@@ -30,7 +34,7 @@ export interface ServerSetupProps {
 
 type Step = { kind: 'edit' } | { kind: 'confirm'; origin: string; busy: boolean };
 
-export function ServerSetup({ services, onConnected, onBack, initialUrl = DEFAULT_SERVER_URL, devHttpSwitch = true }: ServerSetupProps) {
+export function ServerSetup({ services, onConnected, onBack, initialUrl = DEFAULT_SERVER_URL, invalidStored = false, devHttpSwitch = true }: ServerSetupProps) {
   const showHttpSwitch = import.meta.env.DEV && devHttpSwitch;
   const inputId = useId();
   const errorId = useId();
@@ -39,7 +43,24 @@ export function ServerSetup({ services, onConnected, onBack, initialUrl = DEFAUL
   const [step, setStep] = useState<Step>({ kind: 'edit' });
   const [error, setError] = useState<string | null>(null);
   const [nativeUnavailable, setNativeUnavailable] = useState(false);
+  /** Servers this device has connected to before, most recent first; null while loading, empty when none. */
+  const [history, setHistory] = useState<string[] | null>(null);
   const latch = useActionLatch();
+
+  useEffect(() => {
+    let current = true;
+    void loadServerHistory(services.db).then(
+      (entries) => {
+        if (current) setHistory(entries);
+      },
+      () => {
+        if (current) setHistory([]);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [services.db]);
 
   // Back from the address check returns to the address, like "Change address"; while connecting it is used up and does nothing.
   // From the address itself, back returns to sign-in when that is where the person came from.
@@ -70,7 +91,7 @@ export function ServerSetup({ services, onConnected, onBack, initialUrl = DEFAUL
     setStep({ kind: 'confirm', origin, busy: true });
     try {
       const compat = await connectToServer(services, origin);
-      onConnected(origin, compatNotices(compat, services.appVersion));
+      onConnected(origin, compatNotices(compat, services.appVersion), compat.downloadUrl);
     } catch (err) {
       setError(messageFor(err, 'server_unreachable'));
       setNativeUnavailable(isAuthError(err) && err.code === 'native_login_unavailable');
@@ -108,6 +129,7 @@ export function ServerSetup({ services, onConnected, onBack, initialUrl = DEFAUL
       {onBack && <BackLink label="Sign in" ariaLabel="Back to sign in" onClick={onBack} />}
       <Heading>Choose your server</Heading>
       <BuildExpiry services={services} />
+      {invalidStored && <Notice tone="watch">This saved address isn&apos;t valid any more. Check it and try again.</Notice>}
       <form className="flex flex-col gap-4" onSubmit={review} noValidate>
         <div className="flex flex-col gap-2">
           <label htmlFor={inputId} className="text-base font-semibold text-ih-fg-1">
@@ -146,6 +168,27 @@ export function ServerSetup({ services, onConnected, onBack, initialUrl = DEFAUL
         )}
         <Button type="submit">Continue</Button>
       </form>
+      {history !== null && history.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-base font-semibold text-ih-fg-1">Previously used</p>
+          <div className="flex flex-col gap-3">
+            {history.map((entry) => (
+              <Button
+                key={entry}
+                variant="secondary"
+                onClick={() => {
+                  // Entries are origins the device already connected to, so they go straight to the check step.
+                  setUrl(entry);
+                  setError(null);
+                  setStep({ kind: 'confirm', origin: entry, busy: false });
+                }}
+              >
+                <span className="break-all font-ih-mono text-sm">{entry}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
       <DevDiagnostics services={services} origin={null} />
     </Screen>
   );

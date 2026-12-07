@@ -8,7 +8,7 @@ const held = (reason: HeldBack['reason'], count: number, from = 100): HeldBack[]
 
 function outcome(spec: { imported?: number; held: HeldBack[]; stopped: StopProblem | null; requested?: string[] }): ImportOutcome {
   const report: ImportReport = { imported: ids(spec.imported ?? 0), heldBack: spec.held, skipped: 0, applied: 0, needsAttention: [], requests: 1 };
-  return { report, stopped: spec.stopped, requested: new Set(spec.requested ?? []) };
+  return { report, stopped: spec.stopped, requested: new Set(spec.requested ?? []), retries: 0 };
 }
 
 const withSignIn = (o: ImportOutcome) => buildResult(o, new Map(), true);

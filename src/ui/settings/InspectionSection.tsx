@@ -11,6 +11,7 @@ export const AUTO_ADVANCE_ALWAYS = 'Always (taps and keyboard both advance)';
 export const AUTO_ADVANCE_OFF = 'Never (always stay on the item)';
 export const AUTO_ADVANCE_NOTE = 'Defect and Monitor-style ratings always stay on the item and focus Notes so you can describe the finding.';
 export const COMPANY_WIDE = 'This applies to everyone in your company, not only to this device.';
+export const ONLY_OWNER_OR_MANAGER = 'Only an owner or manager can change this. If it needs changing, ask one of them.';
 export const PREFS_PENDING_NOTE = 'Saved on this device. It will update your company when you are back online.';
 export const PREFS_SAVE_FAILED = 'The setting was not saved. Try again.';
 
@@ -24,21 +25,29 @@ const CHOICES: readonly { value: AutoAdvance; label: string }[] = [
 
 export interface InspectionSectionProps {
   prefs: Pick<PrefsStore, 'read' | 'peek' | 'patch' | 'subscribe'>;
+  /** The signed-in person's role, as the server supplied it. Only an owner or manager may change a setting that applies to the whole company. */
+  role: string;
+}
+
+/** Only an owner or manager may change a setting that applies to the whole company. An inspector sees the current value and who can change it. */
+export function canChangeCompanyPrefs(role: string): boolean {
+  return role === 'owner' || role === 'manager';
 }
 
 /**
  * The company's auto-advance setting, the same three choices as the web app's Settings > Inspection. It shows the value this device
  * last read (so it is right offline and after a restart), and a change made without a connection applies at once and is sent when
- * the connection returns; until then a note says so. The role is not checked here: every role that can sign in to this app may
- * change this one field, and the server's refusal, if there ever is one, is shown and the control goes back.
+ * the connection returns; until then a note says so. The role is checked here: an inspector cannot change it from this app, and
+ * the server's refusal, if there ever is one, is shown and the control goes back.
  */
-export function InspectionSection({ prefs }: InspectionSectionProps) {
+export function InspectionSection({ prefs, role }: InspectionSectionProps) {
   const headingId = useId();
   const name = useId();
   const [value, setValue] = useState<AutoAdvance | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const latch = useActionLatch();
+  const canChange = canChangeCompanyPrefs(role);
 
   useEffect(() => {
     let live = true;
@@ -91,13 +100,14 @@ export function InspectionSection({ prefs }: InspectionSectionProps) {
         <legend className="text-base text-ih-fg-2">{AUTO_ADVANCE_LEGEND}</legend>
         {CHOICES.map((choice) => (
           <label key={choice.value} className="flex min-h-11 items-center gap-3 text-base text-ih-fg-1">
-            <input type="radio" name={name} className="size-5 shrink-0 accent-ih-primary" value={choice.value} checked={value === choice.value} disabled={value === null} onChange={() => void choose(choice.value)} />
+            <input type="radio" name={name} className="size-5 shrink-0 accent-ih-primary" value={choice.value} checked={value === choice.value} disabled={value === null || !canChange} onChange={() => void choose(choice.value)} />
             {choice.label}
           </label>
         ))}
       </fieldset>
       <p className="text-sm leading-relaxed text-ih-fg-3">{AUTO_ADVANCE_NOTE}</p>
       <p className="text-sm leading-relaxed text-ih-fg-3">{COMPANY_WIDE}</p>
+      {!canChange && <p className="text-sm leading-relaxed text-ih-fg-3">{ONLY_OWNER_OR_MANAGER}</p>}
       {failed !== null && <Notice tone="bad">{failed}</Notice>}
       <LiveNote testId="prefs-note" className="text-sm leading-relaxed text-ih-fg-2" text={waiting ? PREFS_PENDING_NOTE : ''} />
     </section>

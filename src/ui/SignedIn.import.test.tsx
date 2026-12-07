@@ -23,7 +23,7 @@ async function mountOnSettings(onSignInAgain?: () => void) {
   const list = await createListWorld();
   const view = render(
     <OfflineStackContext.Provider value={list.stack}>
-      <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} {...(onSignInAgain === undefined ? {} : { onSignInAgain })} />
+      <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} {...(onSignInAgain === undefined ? {} : { onSignInAgain })} />
     </OfflineStackContext.Provider>,
   );
   const user = userEvent.setup();
@@ -146,7 +146,7 @@ describe('SignedIn: the session ends while the import is open', () => {
     const list = await createListWorld();
     const tree = (stack: typeof list.stack | null) => (
       <OfflineStackContext.Provider value={stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />
+        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>
     );
     const view = render(tree(list.stack));

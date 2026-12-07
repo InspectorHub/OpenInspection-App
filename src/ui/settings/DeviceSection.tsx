@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import type { AppServices } from '../../app/compose';
+import { lockCountdownText, lockDaysRemaining } from '../../offline/lock';
 import { loadLockState } from '../../offline/lock-state';
 import { checkedLabel, dateLabel } from '../worklist/format';
 
@@ -43,6 +44,7 @@ export function DeviceSection({ services, origin, waiting, locale }: DeviceSecti
   const verification = state === null || state === 'unreadable' ? null : state;
   // The clock is the app's own (the one the lock uses), never a locale call without a time zone.
   const now = services.clock.now();
+  const locksIn = verification === null ? null : lockDaysRemaining(verification.at, verification.days ?? Number.NaN, now);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h2 id={headingId} className="font-ih-display text-lg font-bold tracking-tight text-ih-fg-1">
@@ -61,6 +63,10 @@ export function DeviceSection({ services, origin, waiting, locale }: DeviceSecti
         <dd data-testid="settings-last-verified" className="text-ih-fg-1">
           {state === 'unreadable' ? 'Unavailable' : verification === null ? '…' : verification.at === null ? 'Not verified yet' : dateLabel(verification.at, locale)}
           {verification?.at != null && <span className="block text-sm text-ih-fg-3">{checkedLabel(verification.at, now, locale)}</span>}
+        </dd>
+        <dt className="text-ih-fg-3">Locks in</dt>
+        <dd data-testid="settings-locks-in" className="text-ih-fg-1">
+          {state === 'unreadable' ? 'Unavailable' : verification === null ? '…' : locksIn === null ? 'Not set' : locksIn < 0 ? 'Locked' : lockCountdownText(locksIn)}
         </dd>
         <dt className="text-ih-fg-3">Waiting to upload</dt>
         <dd data-testid="settings-waiting" className="text-ih-fg-1">

@@ -33,7 +33,7 @@ describe('SignedIn opens the editor from the work list', () => {
     await seedPkg(list.db, { id: 'b', scheduledAt: at(1) });
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />
+        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     const user = userEvent.setup();
@@ -59,7 +59,7 @@ describe('SignedIn when the editor chunk cannot be loaded', () => {
     await seedPkg(list.db, { id: 'a', scheduledAt: at(0) });
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />
+        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     const user = userEvent.setup();
@@ -77,5 +77,62 @@ describe('SignedIn when the editor chunk cannot be loaded', () => {
     expect(await screen.findByTestId('editing')).toHaveTextContent('a');
     editorModule.load = real;
     quiet.mockRestore();
+  });
+});
+
+describe('SignedIn reopens the editor after a lock', () => {
+  async function setup() {
+    const world = await createSignedInWorld();
+    const list = await createListWorld();
+    await seedPkg(list.db, { id: 'a', scheduledAt: at(0) });
+    await seedPkg(list.db, { id: 'b', scheduledAt: at(1) });
+    return { world, list };
+  }
+
+  function renderSignedIn(world: Awaited<ReturnType<typeof createSignedInWorld>>, list: Awaited<ReturnType<typeof createListWorld>>, memory: { current: string | null }) {
+    return render(
+      <OfflineStackContext.Provider value={list.stack}>
+        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} editingMemory={memory} />
+      </OfflineStackContext.Provider>,
+    );
+  }
+
+  it('starts in the remembered inspection instead of the work list', async () => {
+    const { world, list } = await setup();
+    renderSignedIn(world, list, { current: 'b' });
+    expect(await screen.findByTestId('editing')).toHaveTextContent('b');
+    expect(screen.queryByTestId('row-a')).toBeNull();
+  });
+
+  it('remembers the open inspection across an unmount and reopens it', async () => {
+    const { world, list } = await setup();
+    const memory = { current: null as string | null };
+    const view = renderSignedIn(world, list, memory);
+    const user = userEvent.setup();
+    const row = await screen.findByTestId('row-b');
+    await user.click(row.querySelector('button') as HTMLButtonElement);
+    expect(await screen.findByTestId('editing')).toHaveTextContent('b');
+    expect(memory.current).toBe('b');
+    // The lock unmounts the whole work screen; unlocking mounts it again.
+    view.unmount();
+    renderSignedIn(world, list, memory);
+    expect(await screen.findByTestId('editing')).toHaveTextContent('b');
+  });
+
+  it('leaving the editor clears the memory, so the next mount shows the list', async () => {
+    const { world, list } = await setup();
+    const memory = { current: null as string | null };
+    const view = renderSignedIn(world, list, memory);
+    const user = userEvent.setup();
+    const row = await screen.findByTestId('row-a');
+    await user.click(row.querySelector('button') as HTMLButtonElement);
+    expect(await screen.findByTestId('editing')).toHaveTextContent('a');
+    await user.click(screen.getByRole('button', { name: 'stub exit' }));
+    expect(screen.queryByTestId('editing')).toBeNull();
+    expect(memory.current).toBeNull();
+    view.unmount();
+    renderSignedIn(world, list, memory);
+    expect(await screen.findByTestId('row-a')).toBeInTheDocument();
+    expect(screen.queryByTestId('editing')).toBeNull();
   });
 });

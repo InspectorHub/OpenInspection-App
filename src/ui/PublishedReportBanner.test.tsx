@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_REPORT_LOCK, type ReportLock } from '../field/editor-data';
-import { EDITING_AGAIN_TEXT, EDIT_AND_REPUBLISH_LABEL, OFFLINE_REOPEN_TEXT, PUBLISHED_ELSEWHERE_TEXT, PUBLISHED_TEXT, PUBLISH_UPDATE_LABEL, PublishedReportBanner } from './PublishedReportBanner';
+import { CHECK_AGAIN_LABEL, EDITING_AGAIN_TEXT, EDIT_AND_REPUBLISH_LABEL, OFFLINE_REOPEN_TEXT, PUBLISHED_ELSEWHERE_TEXT, PUBLISHED_TEXT, PUBLISH_UPDATE_LABEL, PublishedReportBanner } from './PublishedReportBanner';
 
 afterEach(cleanup);
 
@@ -78,5 +78,27 @@ describe('the published-report banner', () => {
     show({ error: 'Could not open the report for editing. Try again.' });
     expect(screen.getByRole('button', { name: EDIT_AND_REPUBLISH_LABEL })).toBeEnabled();
     expect(screen.getByRole('alert')).toHaveTextContent('Could not open');
+  });
+
+  it('the stale-cache error offers Check again, and it runs the check', async () => {
+    const onCheckAgain = vi.fn();
+    show({ error: 'The report was opened for editing, but this device has not received the update yet. Stay connected for a moment, then check again.', onCheckAgain });
+    await userEvent.click(screen.getByRole('button', { name: CHECK_AGAIN_LABEL }));
+    expect(onCheckAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('any other error offers no Check again', () => {
+    show({ error: 'Could not open the report for editing. Try again.' });
+    expect(screen.queryByRole('button', { name: CHECK_AGAIN_LABEL })).toBeNull();
+  });
+
+  it('while a check is in flight Check again is busy and cannot be pressed twice', async () => {
+    const onCheckAgain = vi.fn();
+    show({ busy: true, error: 'The report was opened for editing, but this device has not received the update yet.', onCheckAgain });
+    const button = screen.getByRole('button', { name: CHECK_AGAIN_LABEL });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(button);
+    expect(onCheckAgain).not.toHaveBeenCalled();
   });
 });

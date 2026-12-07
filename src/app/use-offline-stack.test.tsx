@@ -13,8 +13,8 @@ afterEach(cleanup);
 const noUnlocks = (): (() => void) => () => undefined;
 
 function Probe({ factory, session, services, onDiagnostic }: { factory: StackFactory; session: SessionKey | null; services: Awaited<ReturnType<typeof createWorld>>['services']; onDiagnostic?: (code: StackDiagnostic) => void }) {
-  const stack = useOfflineStackLifecycle(services, factory, session, false, noUnlocks, onDiagnostic);
-  return <span data-testid="who">{stack ? `${stack.account.tenantId}/${stack.account.userId}` : 'none'}</span>;
+  const { stack, failed } = useOfflineStackLifecycle(services, factory, session, false, noUnlocks, onDiagnostic);
+  return <span data-testid="who">{stack ? `${stack.account.tenantId}/${stack.account.userId}` : failed ? 'failed' : 'none'}</span>;
 }
 
 const session = (userId: string, tenantId = 'tenant-1', origin = 'https://oi.example.test'): SessionKey => ({ origin, identity: { userId, tenantId, role: 'inspector' } });
@@ -110,7 +110,7 @@ describe('useOfflineStackLifecycle', () => {
     });
     const view = render(<Probe factory={flaky} session={session('alice')} services={services} onDiagnostic={(code) => codes.push(code)} />);
     await waitFor(() => expect(codes).toEqual(['factory_failed']));
-    expect(screen.getByTestId('who')).toHaveTextContent('none');
+    expect(screen.getByTestId('who')).toHaveTextContent('failed');
     broken = false;
     view.rerender(<Probe factory={flaky} session={session('bob')} services={services} onDiagnostic={(code) => codes.push(code)} />);
     await waitFor(() => expect(screen.getByTestId('who')).toHaveTextContent('tenant-1/bob'));

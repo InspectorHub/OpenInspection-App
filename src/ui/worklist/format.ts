@@ -2,16 +2,16 @@ import { FORMAT_LOCALE } from '../../platform/format-locale';
 import { DATE_UNAVAILABLE } from './copy';
 
 /** Which part of the work list an inspection sits under. */
-export type GroupKey = 'today' | 'tomorrow' | 'later' | 'earlier' | 'unscheduled';
+export type GroupKey = 'today' | 'tomorrow' | 'later' | 'overdue' | 'unscheduled';
 
 /** The order a person works through them: what is next first, what is overdue after, what has no date last. */
-export const GROUP_ORDER: readonly GroupKey[] = ['today', 'tomorrow', 'later', 'earlier', 'unscheduled'];
+export const GROUP_ORDER: readonly GroupKey[] = ['today', 'tomorrow', 'later', 'overdue', 'unscheduled'];
 
 export const GROUP_TITLES: Record<GroupKey, string> = {
   today: 'Today',
   tomorrow: 'Tomorrow',
   later: 'Later',
-  earlier: 'Earlier',
+  overdue: 'Overdue',
   unscheduled: 'Not scheduled',
 };
 
@@ -30,7 +30,7 @@ function validDate(ms: number): boolean {
 export function groupOf(scheduledAt: number | null, now: number): GroupKey {
   if (scheduledAt === null || !Number.isFinite(scheduledAt) || !validDate(scheduledAt) || !validDate(now)) return 'unscheduled';
   const diff = dayNumber(scheduledAt) - dayNumber(now);
-  if (diff < 0) return 'earlier';
+  if (diff < 0) return 'overdue';
   if (diff === 0) return 'today';
   if (diff === 1) return 'tomorrow';
   return 'later';
@@ -120,4 +120,14 @@ export function stripBidi(text: string): string {
 /** The title shown for an inspection with no cached address: a short form of its id. */
 export function shortTitle(row: { id: string; title: string | null }): string {
   return row.title ?? `Inspection ${row.id.slice(0, 8)}`;
+}
+
+/**
+ * True when a row matches a search: the cached address, or the inspection id. There is no client
+ * name in the cached rows, so there is nothing else to match on. An empty search matches everything.
+ */
+export function rowMatchesQuery(row: { id: string; title: string | null }, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle === '') return true;
+  return row.id.toLowerCase().includes(needle) || (row.title ?? '').toLowerCase().includes(needle);
 }

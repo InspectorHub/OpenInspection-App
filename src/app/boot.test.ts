@@ -24,7 +24,7 @@ describe('first screen', () => {
   it('server remembered, no token: sign in, without the relogin wording', async () => {
     const world = await createWorld();
     await connectToServer(world.services, world.server.origin);
-    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'sign_in', origin: world.server.origin, relogin: false, notices: [] });
+    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'sign_in', origin: world.server.origin, relogin: false, notices: [], downloadUrl: null });
   });
 
   it('stored token and no network: signed in, with no request made', async () => {
@@ -58,13 +58,19 @@ describe('first screen', () => {
     const world = await signedInWorld();
     world.server.revokeAllGrants();
     await world.services.tokens.refresh(world.server.origin, { ignoreBackoff: true });
-    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'sign_in', origin: world.server.origin, relogin: true, notices: [] });
+    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'sign_in', origin: world.server.origin, relogin: true, notices: [], downloadUrl: null });
   });
 
-  it('a stored plain-http address to another host is not trusted in a release build', async () => {
+  it('a stored plain-http address to another host is not trusted in a release build, and setup names it', async () => {
     const world = await createWorld();
     await world.db.run("INSERT INTO device_state (key, value) VALUES ('server_url', 'http://10.0.2.2:8787')");
-    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'setup' });
+    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'setup', invalidStoredOrigin: 'http://10.0.2.2:8787' });
+  });
+
+  it('a stored address that is not a URL at all is named the same way', async () => {
+    const world = await createWorld();
+    await world.db.run("INSERT INTO device_state (key, value) VALUES ('server_url', 'not a url at all')");
+    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'setup', invalidStoredOrigin: 'not a url at all' });
   });
 
   it('control: the same stored address is accepted when development builds allow it', async () => {

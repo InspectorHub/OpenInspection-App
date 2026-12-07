@@ -48,14 +48,14 @@ describe('NotificationPrompt', () => {
     expect(permission.request).toHaveBeenCalledTimes(1);
   });
 
-  it('the back key on the explanation is "Not now": remembered, and no system prompt', async () => {
+  it('the back key on the explanation only puts it off: nothing is remembered, and a later export asks again', async () => {
     const world = await createSignedInWorld();
     await seedLocalData(world.db);
     const kv = createMemoryKeyValue();
     const permission = port();
     const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }) };
     const layersBefore = escapeLayerCount();
-    render(<NotificationPrompt services={services} exportsClosed={0} suspended={false} timers={createManualTimers()} />);
+    const view = render(<NotificationPrompt services={services} exportsClosed={0} suspended={false} timers={createManualTimers()} />);
     await screen.findByRole('alertdialog');
     await waitFor(() => expect(escapeLayerCount()).toBe(layersBefore + 1));
     const exit = vi.fn();
@@ -64,8 +64,31 @@ describe('NotificationPrompt', () => {
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(escapeLayerCount()).toBe(layersBefore);
     });
-    expect(kv.entries()[ASK_KEY]).toBe('declined');
+    expect(kv.entries()[ASK_KEY]).toBeUndefined();
     expect(permission.request).not.toHaveBeenCalled();
     expect(exit).not.toHaveBeenCalled();
+    // The same waiting uploads do not bring it straight back.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // A later export close asks again.
+    view.rerender(<NotificationPrompt services={services} exportsClosed={1} suspended={false} timers={createManualTimers()} />);
+    expect(await screen.findByRole('alertdialog', { name: 'Show upload progress?' })).toBeInTheDocument();
+  });
+
+  it('"Not now" is deliberate and permanent: remembered, and a later export does not ask again', async () => {
+    const world = await createSignedInWorld();
+    await seedLocalData(world.db);
+    const kv = createMemoryKeyValue();
+    const permission = port();
+    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }) };
+    const view = render(<NotificationPrompt services={services} exportsClosed={0} suspended={false} timers={createManualTimers()} />);
+    const dialog = await screen.findByRole('alertdialog');
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Not now' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(kv.entries()[ASK_KEY]).toBe('declined');
+    expect(permission.request).not.toHaveBeenCalled();
+    view.rerender(<NotificationPrompt services={services} exportsClosed={1} suspended={false} timers={createManualTimers()} />);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import type { CommandData, CommandResult, ExecuteOptions, FieldCommand, ResultMap } from '@inspectorhub/field-ui';
 import type { IsBlocked } from '../offline/blocked';
 import { OutboxError } from '../offline/outbox';
-import { RegistryError, UPDATE_FIELD_NAMES, isLocalId } from '../offline/registry';
+import { PCA_NARRATIVE_KEYS, PROPERTY_FACTS_FIELD_NAMES, RegistryError, STATUTORY_DETAILS_FIELD_NAMES, UPDATE_FIELD_NAMES, isLocalId } from '../offline/registry';
 import type { Api } from './api-client';
 import { executeOnline, saveSettingsOnline } from './commands-online';
 import { MESSAGES, blockedResult, failure, needsConnectionResult } from './messages';
@@ -19,7 +19,13 @@ import { sanitizeSettingsPatch } from './settings-patch';
  *    never reach it. Offline that change needs a connection. Online it is sent whole, unless an earlier write of the
  *    same inspection is still queued: sending past it would apply the writes out of order, so an eligible change is
  *    queued behind it and any other asks the person to try again.
- *  - Everything else needs a connection offline, and online goes straight to the `/api/*` route.
+ *  - Five more writes are queued the same way (`save-pca-narrative`, `save-property-facts`, `sign-inspector`,
+ *    `save-statutory-details`, `set-cover`): offline, and online behind a write that is still queued, because a create
+ *    must land before a patch for the inspection. Each has its own registry entry, and a key outside its list still
+ *    needs a connection. The signature is stamped when the inspector signs, not when the row replays.
+ *  - Everything else needs a connection offline, and online goes straight to the `/api/*` route. A lookup, a media
+ *    upload, a template save and a structural change have no registry entry: a lookup answers nothing to queue, a Blob
+ *    is not a form field, a template belongs to no inspection, and a restructure asks the live document to converge.
  *  - `publish` is refused, with no request, while the inspection has photos that are not on the server yet: the report
  *    would leave them out without a word.
  *  - After an online write that succeeded, the cached copy the editor reloads from is refreshed (`afterWrite`), bounded
@@ -106,6 +112,60 @@ async function loadScope(deps: CommandDeps, inspectionId: string, scope: string)
   }
 }
 
+/**
+ * The five writes the outbox can carry. Queued while offline, and online queued behind a write that is still waiting (a create must
+ * land before a patch for the inspection, and a write must not jump one). Returns null when the write should go straight to the
+ * server. A change with a key outside the registry's list for it is not queued: the registry would drop the key without a word, so
+ * that change needs a connection, like a settings change with a template key. An empty change is a no-op, and an empty signature is
+ * the no-op the online path answers too.
+ */
+async function queueOfflineOrBehind(deps: CommandDeps, inspectionId: string, cmd: FieldCommand): Promise<CommandResult<unknown> | null> {
+  let op: string;
+  let input: unknown;
+  switch (cmd.type) {
+    case 'save-pca-narrative': {
+      if (cmd.key === '') return { ok: false };
+      if (!PCA_NARRATIVE_KEYS.includes(cmd.key)) return needsConnectionResult();
+      op = 'inspection.pca-narrative';
+      input = { inspectionId, key: cmd.key, value: cmd.value };
+      break;
+    }
+    case 'save-property-facts': {
+      const keys = Object.keys(cmd.payload);
+      if (keys.length === 0) return { ok: true };
+      if (!keys.every((key) => PROPERTY_FACTS_FIELD_NAMES.includes(key))) return needsConnectionResult();
+      op = 'inspection.property-facts';
+      input = { inspectionId, facts: cmd.payload };
+      break;
+    }
+    case 'sign-inspector': {
+      if (cmd.signatureBase64 === '') return { ok: true };
+      op = 'inspection.inspector-signature';
+      // Stamped when the inspector signs, not when the row replays: a replay a day later must not move the signing time.
+      input = { inspectionId, signatureBase64: cmd.signatureBase64, signedAt: deps.signedAtMs() };
+      break;
+    }
+    case 'save-statutory-details': {
+      const keys = Object.keys(cmd.payload);
+      if (keys.length === 0) return { ok: true };
+      if (!keys.every((key) => STATUTORY_DETAILS_FIELD_NAMES.includes(key))) return needsConnectionResult();
+      op = 'inspection.statutory-details';
+      input = { inspectionId, details: cmd.payload };
+      break;
+    }
+    case 'set-cover': {
+      op = 'inspection.cover';
+      input = { inspectionId, coverPhotoId: cmd.coverPhotoId === '' ? null : cmd.coverPhotoId };
+      break;
+    }
+    default:
+      return null;
+  }
+  if (!deps.isOnline()) return queued(deps, op, input);
+  if (await deps.hasQueuedWrites(inspectionId)) return queued(deps, op, input);
+  return null;
+}
+
 async function route(deps: CommandDeps, inspectionId: string, cmd: FieldCommand, opts: ExecuteOptions | undefined): Promise<CommandResult<unknown>> {
   switch (cmd.type) {
     case 'complete':
@@ -114,18 +174,27 @@ async function route(deps: CommandDeps, inspectionId: string, cmd: FieldCommand,
       return loadScope(deps, inspectionId, cmd.scope);
     case 'save-settings':
       return saveSettings(deps, inspectionId, cmd.payload);
-    default: {
-      if (!deps.isOnline()) return offlineAnswer(cmd);
-      // The command layer has no way to ask "publish anyway?", so a report that would silently lack photos is refused.
-      if (cmd.type === 'publish') {
-        const unsent = await deps.unsentPhotos(inspectionId);
-        if (unsent !== 'none') return failure(unsent === 'stuck' ? MESSAGES.publishStuckPhotos : MESSAGES.publishUnsentPhotos);
-      }
-      const sent = await executeOnline({ api: deps.api, signedAtMs: () => deps.signedAtMs() }, inspectionId, cmd, opts?.idempotencyKey);
-      // A lookup writes nothing, so there is nothing for the cache to catch up with.
-      return cmd.type === 'autofill-property-facts' ? sent : refreshed(deps, inspectionId, sent);
+    case 'save-pca-narrative':
+    case 'save-property-facts':
+    case 'sign-inspector':
+    case 'save-statutory-details':
+    case 'set-cover': {
+      const first = await queueOfflineOrBehind(deps, inspectionId, cmd);
+      if (first !== null) return first;
+      break;
     }
+    default:
+      break;
   }
+  if (!deps.isOnline()) return offlineAnswer(cmd);
+  // The command layer has no way to ask "publish anyway?", so a report that would silently lack photos is refused.
+  if (cmd.type === 'publish') {
+    const unsent = await deps.unsentPhotos(inspectionId);
+    if (unsent !== 'none') return failure(unsent === 'stuck' ? MESSAGES.publishStuckPhotos : MESSAGES.publishUnsentPhotos);
+  }
+  const sent = await executeOnline({ api: deps.api, signedAtMs: () => deps.signedAtMs() }, inspectionId, cmd, opts?.idempotencyKey);
+  // A lookup writes nothing, so there is nothing for the cache to catch up with.
+  return cmd.type === 'autofill-property-facts' ? sent : refreshed(deps, inspectionId, sent);
 }
 
 export function createExecutor(deps: CommandDeps): <C extends FieldCommand>(inspectionId: string, cmd: C, opts?: ExecuteOptions) => Promise<CommandResult<CommandData<C>>> {

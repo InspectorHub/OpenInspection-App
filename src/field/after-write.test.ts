@@ -3,7 +3,7 @@ import type { InspectionRefresh } from '../offline/work-package';
 import { createManualTimers } from '../collab/test-support/manual-timers';
 import { createAfterWrite } from './after-write';
 
-function setup(answers: (InspectionRefresh | 'hang' | Error)[]) {
+function setup(answers: (InspectionRefresh | 'hang' | Error | Promise<InspectionRefresh>)[], onLate?: (inspectionId: string, refreshed: boolean) => void) {
   const timers = createManualTimers();
   const calls: string[] = [];
   let settles = 0;
@@ -13,6 +13,7 @@ function setup(answers: (InspectionRefresh | 'hang' | Error)[]) {
       refreshInspection: (id) => {
         calls.push(id);
         const next = queue.shift() ?? { kind: 'refreshed' as const };
+        if (next instanceof Promise) return next;
         if (next === 'hang') return new Promise<InspectionRefresh>(() => undefined);
         return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
       },
@@ -23,6 +24,7 @@ function setup(answers: (InspectionRefresh | 'hang' | Error)[]) {
     },
     timers,
     timeoutMs: 8000,
+    ...(onLate === undefined ? {} : { onLate }),
   });
   return { afterWrite, calls, timers, settles: () => settles };
 }
@@ -52,6 +54,32 @@ describe('after write', () => {
     await Promise.resolve();
     timers.fireWithDelay(8000);
     expect(await pending).toBe(false);
+  });
+
+  it('a refresh that settles after the bound is reported to onLate, and the caller still heard false', async () => {
+    const late: [string, boolean][] = [];
+    let finish: (value: InspectionRefresh) => void = () => undefined;
+    const slow = new Promise<InspectionRefresh>((resolve) => {
+      finish = resolve;
+    });
+    const { afterWrite, timers } = setup([slow], (id, refreshed) => void late.push([id, refreshed]));
+    const pending = afterWrite('i1');
+    await Promise.resolve();
+    timers.fireWithDelay(8000);
+    expect(await pending).toBe(false);
+    expect(late).toEqual([]);
+    finish({ kind: 'refreshed' });
+    // Two turns: the refresh's await resumes, then its `.then` reports the late finish.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(late).toEqual([['i1', true]]);
+  });
+
+  it('control: a refresh that settles in time never calls onLate', async () => {
+    const late: [string, boolean][] = [];
+    const { afterWrite } = setup([{ kind: 'refreshed' }], (id, refreshed) => void late.push([id, refreshed]));
+    expect(await afterWrite('i1')).toBe(true);
+    expect(late).toEqual([]);
   });
 
   it('when another flow holds the lease it waits for the others and asks again; control: it gives up after a few asks', async () => {

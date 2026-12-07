@@ -5,6 +5,7 @@
  */
 export const AUTH_ERROR_CODES = [
   'invalid_server_url',
+  'server_url_has_path',
   'server_unreachable',
   'server_timeout',
   'server_redirected',
@@ -28,6 +29,7 @@ export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number];
 
 export const AUTH_ERROR_MESSAGE_KEYS: Record<AuthErrorCode, string> = {
   invalid_server_url: 'auth.error.invalidServerUrl',
+  server_url_has_path: 'auth.error.serverUrlHasPath',
   server_unreachable: 'auth.error.serverUnreachable',
   server_timeout: 'auth.error.serverTimeout',
   server_redirected: 'auth.error.serverRedirected',
@@ -49,6 +51,7 @@ export const AUTH_ERROR_MESSAGE_KEYS: Record<AuthErrorCode, string> = {
 
 export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   invalid_server_url: 'Enter the server address as an https address, for example https://app.example.com.',
+  server_url_has_path: 'Enter just the server address, without a path — for example https://app.example.com, not https://app.example.com/inspectorhub.',
   server_unreachable: 'The server could not be reached.',
   server_timeout: 'The server took too long to answer.',
   server_redirected: 'The server tried to send the app to another address, so the request was stopped.',
@@ -59,7 +62,7 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   callback_invalid: 'The sign-in response could not be verified.',
   sign_in_denied: 'Sign-in was not approved.',
   sign_in_cancelled: 'Sign-in was cancelled.',
-  sign_in_expired: 'The sign-in took too long. Please try again.',
+  sign_in_expired: 'The sign-in took too long — the sign-in page may have been closed, or the app was closed before it finished. Please try again.',
   sign_in_in_progress: 'A sign-in is already in progress.',
   sign_in_failed: 'Sign-in failed. Please try again.',
   scope_mismatch: 'The server granted different access than the app asked for.',

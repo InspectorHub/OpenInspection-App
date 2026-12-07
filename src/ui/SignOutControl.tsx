@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { AppServices } from '../app/compose';
-import { sweepStaleExports } from '../export/sweep';
+import { signOutDevice } from '../app/sign-out';
 import { haptic } from '../platform/haptics';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Button } from './kit';
@@ -29,9 +29,7 @@ export function SignOutControl({ services, origin, onSignedOut }: SignOutControl
     setError(null);
     setBusy(true);
     try {
-      await services.tokens.signOut(origin);
-      // An export archive holds customers' data in the clear: none is left behind once the person has signed out.
-      await sweepStaleExports(services.files, services.clock.now(), 0);
+      await signOutDevice(services, origin);
       haptic('success');
       onSignedOut();
     } catch (err) {
@@ -54,7 +52,7 @@ export function SignOutControl({ services, origin, onSignedOut }: SignOutControl
       {confirming && (
         <ConfirmDialog
           title="Sign out of this device?"
-          description="Your inspections, photos and anything not yet uploaded stay on this device. To sign in again you need a network connection, so do not sign out while you are offline unless you have to."
+          description="Your inspections, photos and anything not yet uploaded stay on this device. Any export files on this device will be removed. To sign in again you need a network connection, so do not sign out while you are offline unless you have to."
           confirmLabel="Sign out"
           busy={busy}
           error={error}

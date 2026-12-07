@@ -63,7 +63,7 @@ describe('the export entry in the signed-in screen', () => {
     };
     render(
       <OfflineStackContext.Provider value={stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />
+        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     await screen.findByRole('heading', { level: 1, name: 'Work list' });
@@ -77,7 +77,7 @@ describe('the export entry in the signed-in screen', () => {
   it('without an offline stack it still offers the export, and the dialog says the list is unconfirmed', async () => {
     const world = await createSignedInWorld();
     await seedExportableForSignedIn(world.db);
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     await userEvent.setup().click(screen.getByRole('button', EXPORT_BUTTON));
     const dialog = await screen.findByRole('alertdialog');
     expect(await within(dialog).findByText(/could not confirm these inspections still exist/)).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe('the export entry in the signed-in screen', () => {
     const world = await createSignedInWorld();
     await seedExportableForSignedIn(world.db);
     world.services.clientState.noteUpgrade(world.server.origin, 'required');
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     expect(await screen.findByRole('heading', { name: 'Update required' })).toBeInTheDocument();
     const button = screen.getByRole('button', EXPORT_BUTTON);
     expect(button).toBeEnabled();

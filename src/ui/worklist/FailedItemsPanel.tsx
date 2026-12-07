@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type Ref } from 'react';
 import { Button } from '../kit';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { useActionLatch } from '../latch';
@@ -17,6 +17,8 @@ export interface FailedItemsPanelProps {
   reload(): Promise<void>;
   /** Says something fixed about what just happened, outside this panel (which may be gone by then). */
   notify(message: string): void;
+  /** The heading, for the attention summary's Review to scroll to. */
+  headingRef?: Ref<HTMLHeadingElement>;
 }
 
 type Target = { kind: 'outbox'; item: FailedOutboxItem } | { kind: 'media'; item: FailedMediaItem } | { kind: 'create'; item: FailedOutboxItem; row: WorkListRow };
@@ -35,7 +37,7 @@ function titleOf(rows: readonly WorkListRow[], id: string | null): string {
  * inspection behind: discarding it and removing the inspection together. Every line of explanation is ours, chosen by the
  * code, never the server's words, and a failing action shows a fixed line, never the error.
  */
-export function FailedItemsPanel({ stack, rows, outbox, media, now, reload, notify }: FailedItemsPanelProps) {
+export function FailedItemsPanel({ stack, rows, outbox, media, now, reload, notify, headingRef }: FailedItemsPanelProps) {
   const headingId = useId();
   const [target, setTarget] = useState<Target | null>(null);
   const [busy, setBusy] = useState(false);
@@ -120,7 +122,7 @@ export function FailedItemsPanel({ stack, rows, outbox, media, now, reload, noti
     <>
       {!empty && (
         <section aria-labelledby={headingId} className="flex flex-col gap-3">
-          <h2 id={headingId} className="font-ih-display text-base font-bold text-ih-bad-fg">
+          <h2 id={headingId} ref={headingRef} tabIndex={-1} className="font-ih-display text-base font-bold text-ih-bad-fg focus-visible:outline-none focus-visible:shadow-ih-focus">
             Needs attention
           </h2>
           {retryError !== null && (

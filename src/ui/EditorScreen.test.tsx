@@ -389,11 +389,38 @@ describe('the editor screen for a report that was published', () => {
     expect(screen.getByTestId('read-only')).toHaveTextContent('true');
   });
 
+
+  it('Check again re-runs the reopen in place, and restarts the editor once the update has arrived', async () => {
+    await cacheLock({ contentLocked: true, publishedVersionNumber: 3 });
+    reopenMock.mockResolvedValueOnce({ ok: true, cacheCurrent: false });
+    reopenMock.mockImplementation(async () => {
+      await cacheLock({ contentLocked: false, editingAgain: true, publishedVersionNumber: 3 });
+      return { ok: true, cacheCurrent: true };
+    });
+    layers.showBanner = true;
+    render(mount());
+    await userEvent.click(await within(await screen.findByTestId('banner-slot')).findByRole('button', { name: 'Edit and republish' }));
+    expect(await within(screen.getByTestId('banner-slot')).findByRole('alert')).toHaveTextContent('has not received the update yet');
+    await userEvent.click(within(screen.getByTestId('banner-slot')).getByRole('button', { name: 'Check again' }));
+    expect(reopenMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByTestId('read-only')).toHaveTextContent('false'));
+    expect(within(screen.getByTestId('banner-slot')).getByText('Editing again. Clients still see version 3 until you publish the update.')).toBeInTheDocument();
+  });
+
   it('a report published while the editor was open (the live document closed) offers the same way back', async () => {
     layers.showBanner = true;
     layers.serverLocked = true;
     render(mount());
     expect(await within(await screen.findByTestId('banner-slot')).findByText(/published from another device/)).toBeInTheDocument();
     expect(within(screen.getByTestId('banner-slot')).getByRole('button', { name: 'Edit and republish' })).toBeEnabled();
+  });
+});
+
+describe('the editor screen loading state', () => {
+  it('names the open-refresh while it is running, instead of the generic opening line', async () => {
+    // The refresh's first read never answers, so the wait runs to its cap and the loading line stays up to be read.
+    stackWorld.pkg.overrides.set(`/api/inspections/${INSPECTION}`, () => new Promise<never>(() => undefined));
+    render(mount());
+    await waitFor(() => expect(screen.getByText('Checking for updates…')).toBeInTheDocument(), { timeout: 10_000 });
   });
 });

@@ -18,11 +18,13 @@ import {
   countsText,
   reportIdNotice,
   WORKING_TEXT,
+  buildProgressText,
   leftOutNotes,
   responsibilityText,
   summaryText,
+  preflightLeftOutNotes,
 } from '../export/copy';
-import { createExporter, type ExportFilesPort, type ExportOutcome, type Preflight } from '../export/exporter';
+import { createExporter, type BuildProgress, type ExportFilesPort, type ExportOutcome, type Preflight } from '../export/exporter';
 import type { ReconcileGate } from '../export/reconcile-gate';
 import type { Sharer } from '../export/share-package';
 import { haptic } from '../platform/haptics';
@@ -46,7 +48,7 @@ export interface ExportFlowProps {
 }
 
 /** Used when the preflight itself fails: the export is the way out, so it stays possible and says the list is unconfirmed. */
-const UNKNOWN_PREFLIGHT: Preflight = { confirmed: false, included: 0, quarantined: 0, company: null, reportIdUnknown: 0, ids: [] };
+const UNKNOWN_PREFLIGHT: Preflight = { confirmed: false, included: 0, quarantined: 0, company: null, reportIdUnknown: 0, videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, ids: [] };
 
 /**
  * The export from the first question to the last word: the responsibility sentence and the quarantine choice, the reconcile that
@@ -61,6 +63,7 @@ export function ExportFlow({ services, reconcile, sharer, timers, only, onClose 
   const [prep, setPrep] = useState<Preflight | null>(null);
   const [include, setInclude] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<BuildProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [finished, setFinished] = useState<ExportOutcome | null>(null);
   const [prepareFailed, setPrepareFailed] = useState(false);
@@ -91,10 +94,11 @@ export function ExportFlow({ services, reconcile, sharer, timers, only, onClose 
   async function run(): Promise<void> {
     if (prep === null) return;
     setError(null);
+    setProgress(null);
     setBusy(true);
     let outcome: ExportOutcome;
     try {
-      outcome = await exporter.run({ includeQuarantined: only !== undefined || include, only, confirmed: prep.confirmed, expected: only === undefined && !include ? prep.ids : undefined });
+      outcome = await exporter.run({ includeQuarantined: only !== undefined || include, only, confirmed: prep.confirmed, expected: only === undefined && !include ? prep.ids : undefined, onProgress: setProgress });
     } catch {
       outcome = { kind: 'failed', code: 'build_failed' };
     }
@@ -128,8 +132,8 @@ export function ExportFlow({ services, reconcile, sharer, timers, only, onClose 
     if (finished.kind === 'shared' || finished.kind === 'cancelled') {
       return (
         <ExportResult title={finished.kind === 'shared' ? 'Export finished' : 'Export cancelled'} onClose={onClose}>
-          <Notice tone="info">{summaryText(finished, services.platform)}</Notice>
           {finished.unconfirmed && <Notice tone="watch">{UNCONFIRMED_NOTICE}</Notice>}
+          <Notice tone="info">{summaryText(finished, services.platform)}</Notice>
           {leftOutNotes(finished).map((note) => (
             <Notice key={note} tone="watch">
               {note}
@@ -157,6 +161,12 @@ export function ExportFlow({ services, reconcile, sharer, timers, only, onClose 
         </div>
       )}
       {prep !== null && !prepareFailed && only === undefined && <p className="text-sm leading-relaxed text-ih-fg-2">{countsText(prep.included, prep.quarantined, include)}</p>}
+      {prep !== null && !prepareFailed && only === undefined &&
+        preflightLeftOutNotes(prep, include).map((note) => (
+          <Notice key={note} tone="watch">
+            {note}
+          </Notice>
+        ))}
       {prep !== null && !prep.confirmed && <Notice tone="watch">{UNCONFIRMED_NOTICE}</Notice>}
       {prep !== null && only === undefined && prep.reportIdUnknown > 0 && <Notice tone="watch">{reportIdNotice(prep.reportIdUnknown)}</Notice>}
       {only === undefined && prep !== null && prep.quarantined > 0 && (
@@ -167,7 +177,7 @@ export function ExportFlow({ services, reconcile, sharer, timers, only, onClose 
       )}
       {busy && (
         <p role="status" className="text-sm leading-relaxed text-ih-fg-2">
-          {WORKING_TEXT}
+          {progress === null ? WORKING_TEXT : buildProgressText(progress)}
         </p>
       )}
     </div>

@@ -294,6 +294,8 @@ export async function migrate(
  */
 export const DEVICE_STATE_KEYS = [
   'server_url',
+  /** JSON array of origins this device has connected to, most recent first, capped (see `auth/server-history.ts`). */
+  'server_history',
   'device_id',
   'last_verified_at',
   'max_seen_time',

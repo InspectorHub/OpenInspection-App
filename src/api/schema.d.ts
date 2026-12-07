@@ -1580,6 +1580,72 @@ export interface components {
                             /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                             externalId: string;
                         } | null;
+                        /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                        richStash?: {
+                            /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                            ratingOptions?: string[];
+                            /** @description Explicit per-item rating override of this item, stashed with its words. */
+                            ratingCustom?: {
+                                /** @description Words in this item ratingOptions that count as defect. */
+                                defectOptions?: string[];
+                                /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                pendingDefectReview?: string[];
+                                /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                orderDeviationConfirmed?: boolean;
+                                /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                abbreviations?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                            tabs?: {
+                                /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                information: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                limitations: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                defects: {
+                                    /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                    title: string;
+                                    /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                    category: string;
+                                    /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                    location: string;
+                                    /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                    comment: string;
+                                    /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                    photos: string[];
+                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                    abbrev?: string;
+                                }[];
+                            };
+                        };
                         /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                         parentId?: string | null;
                         /**
@@ -1597,6 +1663,10 @@ export interface components {
                             pendingDefectReview?: string[];
                             /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
                             orderDeviationConfirmed?: boolean;
+                            /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                            abbreviations?: {
+                                [key: string]: string;
+                            };
                         };
                         /** @description The Information, Limitations and Defects canned-comment tabs for the item. */
                         tabs: {
@@ -1699,6 +1769,72 @@ export interface components {
                             /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                             externalId: string;
                         } | null;
+                        /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                        richStash?: {
+                            /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                            ratingOptions?: string[];
+                            /** @description Explicit per-item rating override of this item, stashed with its words. */
+                            ratingCustom?: {
+                                /** @description Words in this item ratingOptions that count as defect. */
+                                defectOptions?: string[];
+                                /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                pendingDefectReview?: string[];
+                                /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                orderDeviationConfirmed?: boolean;
+                                /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                abbreviations?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                            tabs?: {
+                                /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                information: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                limitations: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                defects: {
+                                    /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                    title: string;
+                                    /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                    category: string;
+                                    /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                    location: string;
+                                    /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                    comment: string;
+                                    /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                    photos: string[];
+                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                    abbrev?: string;
+                                }[];
+                            };
+                        };
                         /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                         parentId?: string | null;
                         /**
@@ -1776,6 +1912,72 @@ export interface components {
                             /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                             externalId: string;
                         } | null;
+                        /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                        richStash?: {
+                            /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                            ratingOptions?: string[];
+                            /** @description Explicit per-item rating override of this item, stashed with its words. */
+                            ratingCustom?: {
+                                /** @description Words in this item ratingOptions that count as defect. */
+                                defectOptions?: string[];
+                                /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                pendingDefectReview?: string[];
+                                /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                orderDeviationConfirmed?: boolean;
+                                /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                abbreviations?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                            tabs?: {
+                                /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                information: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                limitations: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                defects: {
+                                    /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                    title: string;
+                                    /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                    category: string;
+                                    /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                    location: string;
+                                    /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                    comment: string;
+                                    /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                    photos: string[];
+                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                    abbrev?: string;
+                                }[];
+                            };
+                        };
                         /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                         parentId?: string | null;
                         /**
@@ -1836,6 +2038,72 @@ export interface components {
                             /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                             externalId: string;
                         } | null;
+                        /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                        richStash?: {
+                            /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                            ratingOptions?: string[];
+                            /** @description Explicit per-item rating override of this item, stashed with its words. */
+                            ratingCustom?: {
+                                /** @description Words in this item ratingOptions that count as defect. */
+                                defectOptions?: string[];
+                                /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                pendingDefectReview?: string[];
+                                /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                orderDeviationConfirmed?: boolean;
+                                /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                abbreviations?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                            tabs?: {
+                                /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                information: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                limitations: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                defects: {
+                                    /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                    title: string;
+                                    /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                    category: string;
+                                    /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                    location: string;
+                                    /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                    comment: string;
+                                    /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                    photos: string[];
+                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                    abbrev?: string;
+                                }[];
+                            };
+                        };
                         /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                         parentId?: string | null;
                         /**
@@ -1913,6 +2181,72 @@ export interface components {
                             /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                             externalId: string;
                         } | null;
+                        /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                        richStash?: {
+                            /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                            ratingOptions?: string[];
+                            /** @description Explicit per-item rating override of this item, stashed with its words. */
+                            ratingCustom?: {
+                                /** @description Words in this item ratingOptions that count as defect. */
+                                defectOptions?: string[];
+                                /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                pendingDefectReview?: string[];
+                                /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                orderDeviationConfirmed?: boolean;
+                                /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                abbreviations?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                            tabs?: {
+                                /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                information: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                limitations: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                defects: {
+                                    /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                    title: string;
+                                    /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                    category: string;
+                                    /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                    location: string;
+                                    /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                    comment: string;
+                                    /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                    photos: string[];
+                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                    abbrev?: string;
+                                }[];
+                            };
+                        };
                         /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                         parentId?: string | null;
                         /**
@@ -1990,6 +2324,72 @@ export interface components {
                             /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                             externalId: string;
                         } | null;
+                        /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                        richStash?: {
+                            /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                            ratingOptions?: string[];
+                            /** @description Explicit per-item rating override of this item, stashed with its words. */
+                            ratingCustom?: {
+                                /** @description Words in this item ratingOptions that count as defect. */
+                                defectOptions?: string[];
+                                /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                pendingDefectReview?: string[];
+                                /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                orderDeviationConfirmed?: boolean;
+                                /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                abbreviations?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                            tabs?: {
+                                /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                information: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                limitations: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                defects: {
+                                    /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                    title: string;
+                                    /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                    category: string;
+                                    /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                    location: string;
+                                    /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                    comment: string;
+                                    /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                    photos: string[];
+                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                    abbrev?: string;
+                                }[];
+                            };
+                        };
                         /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                         parentId?: string | null;
                         /**
@@ -2067,6 +2467,72 @@ export interface components {
                             /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                             externalId: string;
                         } | null;
+                        /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                        richStash?: {
+                            /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                            ratingOptions?: string[];
+                            /** @description Explicit per-item rating override of this item, stashed with its words. */
+                            ratingCustom?: {
+                                /** @description Words in this item ratingOptions that count as defect. */
+                                defectOptions?: string[];
+                                /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                pendingDefectReview?: string[];
+                                /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                orderDeviationConfirmed?: boolean;
+                                /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                abbreviations?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                            tabs?: {
+                                /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                information: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                limitations: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                defects: {
+                                    /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                    title: string;
+                                    /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                    category: string;
+                                    /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                    location: string;
+                                    /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                    comment: string;
+                                    /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                    photos: string[];
+                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                    abbrev?: string;
+                                }[];
+                            };
+                        };
                         /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                         parentId?: string | null;
                         /**
@@ -2144,6 +2610,72 @@ export interface components {
                             /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                             externalId: string;
                         } | null;
+                        /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                        richStash?: {
+                            /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                            ratingOptions?: string[];
+                            /** @description Explicit per-item rating override of this item, stashed with its words. */
+                            ratingCustom?: {
+                                /** @description Words in this item ratingOptions that count as defect. */
+                                defectOptions?: string[];
+                                /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                pendingDefectReview?: string[];
+                                /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                orderDeviationConfirmed?: boolean;
+                                /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                abbreviations?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                            tabs?: {
+                                /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                information: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                limitations: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                defects: {
+                                    /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                    title: string;
+                                    /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                    category: string;
+                                    /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                    location: string;
+                                    /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                    comment: string;
+                                    /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                    photos: string[];
+                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                    abbrev?: string;
+                                }[];
+                            };
+                        };
                         /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                         parentId?: string | null;
                         /**
@@ -2204,6 +2736,72 @@ export interface components {
                             /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                             externalId: string;
                         } | null;
+                        /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                        richStash?: {
+                            /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                            ratingOptions?: string[];
+                            /** @description Explicit per-item rating override of this item, stashed with its words. */
+                            ratingCustom?: {
+                                /** @description Words in this item ratingOptions that count as defect. */
+                                defectOptions?: string[];
+                                /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                pendingDefectReview?: string[];
+                                /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                orderDeviationConfirmed?: boolean;
+                                /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                abbreviations?: {
+                                    [key: string]: string;
+                                };
+                            };
+                            /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                            tabs?: {
+                                /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                information: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                limitations: {
+                                    /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading shown above the comment text in the editor. */
+                                    title: string;
+                                    /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                    comment: string;
+                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                    abbrev?: string;
+                                }[];
+                                /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                defects: {
+                                    /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                    id: string;
+                                    /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                    title: string;
+                                    /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                    category: string;
+                                    /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                    location: string;
+                                    /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                    comment: string;
+                                    /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                    photos: string[];
+                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    default: boolean;
+                                    /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                    abbrev?: string;
+                                }[];
+                            };
+                        };
                         /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                         parentId?: string | null;
                         /**
@@ -2297,6 +2895,10 @@ export interface components {
                 propertyType?: "single-family" | "multi-unit" | "commercial";
                 /** @description Commercial subtype id; only meaningful when propertyType = commercial */
                 commercialSubtype?: string;
+                /** @description True when reports from this template carry the NC summary page first (G.S. 143-151.58(a1)). Absent or false means no summary page. */
+                ncSummary?: boolean;
+                /** @description True when reports from this template carry the generic summary page first. Absent or false means no summary page. */
+                summaryPage?: boolean;
             };
             /** @description Version of the cached template the snapshot came from; stored as templateSnapshotVersion. Defaults to the live template version. Integer, at least 1. */
             templateSnapshotVersion?: number;
@@ -3373,6 +3975,10 @@ export interface components {
                         pendingDefectReview?: string[];
                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
                         orderDeviationConfirmed?: boolean;
+                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                        abbreviations?: {
+                            [key: string]: string;
+                        };
                     } | null;
                     /** @description The baseline finding of a re-inspection, or null on a normal report. */
                     original?: {
@@ -3470,6 +4076,18 @@ export interface components {
                     /** @description True when rating this level pauses advance so the inspector can add a note; absent when the level does not pause. */
                     pausesAdvance?: boolean;
                 }[];
+            };
+            /** @description North Carolina summary page: template opt-in and company statement. */
+            ncSummary: {
+                /** @description True when the inspection template opts into the NC summary page. */
+                enabled: boolean;
+                /** @description Company-configured NC summary statement, or null when not configured. */
+                statement: string | null;
+            };
+            /** @description Generic summary page: template opt-in. */
+            summaryPage: {
+                /** @description True when the inspection template opts into the generic summary page. */
+                enabled: boolean;
             };
             /** @description Versions of the report published so far and whether it was amended. Its shape is not written down yet. */
             amendmentTrail?: unknown;
@@ -4698,6 +5316,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -4715,6 +5399,10 @@ export interface operations {
                                     pendingDefectReview?: string[];
                                     /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
                                     orderDeviationConfirmed?: boolean;
+                                    /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                    abbreviations?: {
+                                        [key: string]: string;
+                                    };
                                 };
                                 /** @description The Information, Limitations and Defects canned-comment tabs for the item. */
                                 tabs: {
@@ -4817,6 +5505,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -4894,6 +5648,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -4954,6 +5774,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5031,6 +5917,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5108,6 +6060,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5185,6 +6203,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5262,6 +6346,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5322,6 +6472,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5415,6 +6631,10 @@ export interface operations {
                         propertyType?: "single-family" | "multi-unit" | "commercial";
                         /** @description Commercial subtype id; only meaningful when propertyType = commercial */
                         commercialSubtype?: string;
+                        /** @description True when reports from this template carry the NC summary page first (G.S. 143-151.58(a1)). Absent or false means no summary page. */
+                        ncSummary?: boolean;
+                        /** @description True when reports from this template carry the generic summary page first. Absent or false means no summary page. */
+                        summaryPage?: boolean;
                     };
                 };
             };
@@ -5603,6 +6823,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5620,6 +6906,10 @@ export interface operations {
                                     pendingDefectReview?: string[];
                                     /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
                                     orderDeviationConfirmed?: boolean;
+                                    /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                    abbreviations?: {
+                                        [key: string]: string;
+                                    };
                                 };
                                 /** @description The Information, Limitations and Defects canned-comment tabs for the item. */
                                 tabs: {
@@ -5722,6 +7012,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5799,6 +7155,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5859,6 +7281,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -5936,6 +7424,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -6013,6 +7567,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -6090,6 +7710,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -6167,6 +7853,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -6227,6 +7979,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -6320,6 +8138,10 @@ export interface operations {
                         propertyType?: "single-family" | "multi-unit" | "commercial";
                         /** @description Commercial subtype id; only meaningful when propertyType = commercial */
                         commercialSubtype?: string;
+                        /** @description True when reports from this template carry the NC summary page first (G.S. 143-151.58(a1)). Absent or false means no summary page. */
+                        ncSummary?: boolean;
+                        /** @description True when reports from this template carry the generic summary page first. Absent or false means no summary page. */
+                        summaryPage?: boolean;
                     };
                 };
             };
@@ -9074,6 +10896,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -9091,6 +10979,10 @@ export interface operations {
                                     pendingDefectReview?: string[];
                                     /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
                                     orderDeviationConfirmed?: boolean;
+                                    /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                    abbreviations?: {
+                                        [key: string]: string;
+                                    };
                                 };
                                 /** @description The Information, Limitations and Defects canned-comment tabs for the item. */
                                 tabs: {
@@ -9193,6 +11085,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -9270,6 +11228,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -9330,6 +11354,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -9407,6 +11497,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -9484,6 +11640,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -9561,6 +11783,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -9638,6 +11926,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -9698,6 +12052,72 @@ export interface operations {
                                     /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                     externalId: string;
                                 } | null;
+                                /** @description Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich. */
+                                richStash?: {
+                                    /** @description Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard. */
+                                    ratingOptions?: string[];
+                                    /** @description Explicit per-item rating override of this item, stashed with its words. */
+                                    ratingCustom?: {
+                                        /** @description Words in this item ratingOptions that count as defect. */
+                                        defectOptions?: string[];
+                                        /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
+                                        pendingDefectReview?: string[];
+                                        /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
+                                        orderDeviationConfirmed?: boolean;
+                                        /** @description Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes. */
+                                        abbreviations?: {
+                                            [key: string]: string;
+                                        };
+                                    };
+                                    /** @description Information, Limitations and Defects canned-comment tabs of this item. */
+                                    tabs?: {
+                                        /** @description Canned information comments offered on the Information tab of the item: general statements about what was observed. */
+                                        information: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection. */
+                                        limitations: {
+                                            /** @description Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading shown above the comment text in the editor. */
+                                            title: string;
+                                            /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
+                                            comment: string;
+                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
+                                            abbrev?: string;
+                                        }[];
+                                        /** @description Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos. */
+                                        defects: {
+                                            /** @description Stable id of the canned defect entry within the template; an inspection records which entries are included by this id. */
+                                            id: string;
+                                            /** @description Short heading naming the defect, shown above its comment in the editor and report. */
+                                            title: string;
+                                            /** @description Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary. */
+                                            category: string;
+                                            /** @description Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector. */
+                                            location: string;
+                                            /** @description Plain-text narrative describing the defect, inserted into the report when the entry is included. */
+                                            comment: string;
+                                            /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
+                                            photos: string[];
+                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            default: boolean;
+                                            /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
+                                            abbrev?: string;
+                                        }[];
+                                    };
+                                };
                                 /** @description Id of the item this one nests under, within the same section; null or absent = top level */
                                 parentId?: string | null;
                                 /**
@@ -9791,6 +12211,10 @@ export interface operations {
                         propertyType?: "single-family" | "multi-unit" | "commercial";
                         /** @description Commercial subtype id; only meaningful when propertyType = commercial */
                         commercialSubtype?: string;
+                        /** @description True when reports from this template carry the NC summary page first (G.S. 143-151.58(a1)). Absent or false means no summary page. */
+                        ncSummary?: boolean;
+                        /** @description True when reports from this template carry the generic summary page first. Absent or false means no summary page. */
+                        summaryPage?: boolean;
                     };
                 };
             };

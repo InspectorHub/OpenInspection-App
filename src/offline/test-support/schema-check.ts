@@ -19,6 +19,8 @@ const KNOWN = new Set([
   'maxLength',
   'minimum',
   'maximum',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
   'properties',
   'required',
   'items',
@@ -69,6 +71,11 @@ export function check(doc: Document, schemaIn: Schema, value: unknown, at = '$')
     if (type === 'integer' && !Number.isInteger(value)) errors.push(`${at}: not an integer`);
     if (typeof schema.minimum === 'number' && value < schema.minimum) errors.push(`${at}: below minimum`);
     if (typeof schema.maximum === 'number' && value > schema.maximum) errors.push(`${at}: above maximum`);
+    // OpenAPI 3.0 spells an exclusive bound as a boolean next to minimum/maximum; later drafts spell it as the bound itself.
+    if (schema.exclusiveMinimum === true && typeof schema.minimum === 'number' && value <= schema.minimum) errors.push(`${at}: not above minimum`);
+    if (typeof schema.exclusiveMinimum === 'number' && value <= schema.exclusiveMinimum) errors.push(`${at}: not above minimum`);
+    if (schema.exclusiveMaximum === true && typeof schema.maximum === 'number' && value >= schema.maximum) errors.push(`${at}: not below maximum`);
+    if (typeof schema.exclusiveMaximum === 'number' && value >= schema.exclusiveMaximum) errors.push(`${at}: not below maximum`);
   } else if (type === 'boolean') {
     if (typeof value !== 'boolean') errors.push(`${at}: not a boolean`);
   } else if (type === 'array') {

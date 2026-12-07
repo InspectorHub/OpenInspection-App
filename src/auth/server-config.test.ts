@@ -41,8 +41,6 @@ describe('parseServerUrl (P0-2)', () => {
     ['', 'empty'],
     ['   ', 'blank'],
     ['example.com', 'no scheme'],
-    ['https://192.168.1.5/admin', 'ip with path'],
-    ['https://example.com/app', 'non-root path'],
     ['https://example.com?x=1', 'query'],
     ['https://example.com/?x=1', 'query with slash'],
     ['https://example.com?', 'empty query'],
@@ -53,6 +51,14 @@ describe('parseServerUrl (P0-2)', () => {
     ['http://localhost.evil.com', 'loopback look-alike'],
   ])('rejects %s (%s)', (input) => {
     expect(rejects(input)).toBe('invalid_server_url');
+  });
+
+  it.each([
+    ['https://192.168.1.5/admin', 'ip with path'],
+    ['https://example.com/app', 'non-root path'],
+    ['https://example.com/inspectorhub', 'hosted path'],
+  ])('rejects %s (%s) as a path, not the generic address error', (input) => {
+    expect(rejects(input)).toBe('server_url_has_path');
   });
 
   it.each([

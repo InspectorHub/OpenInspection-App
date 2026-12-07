@@ -23,13 +23,13 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>): Promise<HTM
 describe('SignedIn layout', () => {
   it('aligns the Role and Server rows on their text baselines', async () => {
     const world = await createSignedInWorld();
-    const { container } = render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    const { container } = render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     expect(container.querySelector('dl')?.className).toContain('items-baseline');
   });
 
   it('keeps the content in one centred, width-limited column', async () => {
     const world = await createSignedInWorld();
-    const { container } = render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    const { container } = render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     expect(container.querySelector('main')?.className).toContain('max-w-md');
     expect(container.firstElementChild?.className).toContain('items-center');
   });
@@ -40,7 +40,7 @@ describe('SignedIn sign out', () => {
     const world = await createSignedInWorld();
     const signOut = vi.spyOn(world.services.tokens, 'signOut');
     const onSignedOut = vi.fn();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={onSignedOut} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={onSignedOut} onChangeServer={vi.fn()} />);
     expect(screen.queryByRole('alertdialog')).toBeNull();
 
     const dialog = await openDialog(userEvent.setup());
@@ -57,7 +57,7 @@ describe('SignedIn sign out', () => {
   it('focus moves into the dialog on Cancel, and Escape closes it and returns focus to the trigger', async () => {
     const world = await createSignedInWorld();
     const signOut = vi.spyOn(world.services.tokens, 'signOut');
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     const user = userEvent.setup();
     const trigger = screen.getByRole('button', { name: 'Sign out' });
     const dialog = await openDialog(user);
@@ -72,7 +72,7 @@ describe('SignedIn sign out', () => {
 
   it('Tab stays inside the dialog', async () => {
     const world = await createSignedInWorld();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     const user = userEvent.setup();
     const dialog = await openDialog(user);
     await user.tab();
@@ -88,7 +88,7 @@ describe('SignedIn sign out', () => {
   it('Cancel closes the dialog without signing out', async () => {
     const world = await createSignedInWorld();
     const signOut = vi.spyOn(world.services.tokens, 'signOut');
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     const user = userEvent.setup();
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -103,7 +103,7 @@ describe('SignedIn sign out', () => {
     await world.store.set(refreshTokenKey(OTHER_ORIGIN), 'other-server-token');
     const before = await rowCounts(world.db);
     const onSignedOut = vi.fn();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={onSignedOut} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={onSignedOut} onChangeServer={vi.fn()} />);
     const user = userEvent.setup();
     const dialog = await openDialog(user);
 
@@ -121,14 +121,14 @@ describe('SignedIn sign out', () => {
 
   it('says that local data is kept', async () => {
     const world = await createSignedInWorld();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     expect(screen.getByText(/stay on the device/i)).toBeInTheDocument();
   });
 
   it('two taps on the confirm button in one frame sign out once', async () => {
     const world = await createSignedInWorld();
     const signOut = vi.spyOn(world.services.tokens, 'signOut');
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     const dialog = await openDialog(userEvent.setup());
     const confirm = within(dialog).getByRole('button', { name: 'Sign out' });
     act(() => {
@@ -143,7 +143,7 @@ describe('SignedIn sign out', () => {
     const world = await createSignedInWorld();
     const signOut = vi.spyOn(world.services.tokens, 'signOut').mockRejectedValueOnce(new Error('SERVER-TEXT-MUST-NOT-BE-SHOWN'));
     const onSignedOut = vi.fn();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={onSignedOut} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={onSignedOut} onChangeServer={vi.fn()} />);
     const user = userEvent.setup();
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole('button', { name: 'Sign out' }));
@@ -167,7 +167,7 @@ describe('SignedIn sign out', () => {
           finish = resolve;
         }),
     );
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     const user = userEvent.setup();
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole('button', { name: 'Sign out' }));
@@ -183,7 +183,7 @@ describe('SignedIn sign out', () => {
 describe('SignedIn identity', () => {
   it('shows the role through a fixed label and never the server-supplied tenant id', async () => {
     const world = await createSignedInWorld();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={OWNER_IDENTITY} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={OWNER_IDENTITY} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     expect(screen.getByTestId('identity-role')).toHaveTextContent('Owner');
     expect(document.body.textContent).not.toContain('tenant-SECRET-ID');
     expect(screen.queryByTestId('identity-tenant')).toBeNull();
@@ -199,7 +199,7 @@ describe('SignedIn identity', () => {
 
   it('a hostile role string is not rendered', async () => {
     const world = await createSignedInWorld();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={{ ...identity, role: 'ROLE-FROM-SERVER-TEXT' }} onSignedOut={vi.fn()} />);
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={{ ...identity, role: 'ROLE-FROM-SERVER-TEXT' }} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     expect(document.body.textContent).not.toContain('ROLE-FROM-SERVER-TEXT');
   });
 });

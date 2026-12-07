@@ -43,7 +43,7 @@ async function mount() {
   await seedPkg(list.db, { id: 'a', scheduledAt: at(0) });
   render(
     <OfflineStackContext.Provider value={list.stack}>
-      <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />
+      <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
     </OfflineStackContext.Provider>,
   );
   await screen.findByTestId('row-a');

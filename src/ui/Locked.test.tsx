@@ -118,11 +118,34 @@ describe('Verify online', () => {
     await waitFor(() => expect(onOutcome).toHaveBeenCalledWith({ locked: false }));
   });
 
-  it('a clock that is still behind stays locked and the screen says to fix the date and time', async () => {
+  it('a clock lock the server cannot re-anchor says verifying cannot unlock it, and names export and clear', async () => {
     const world = await createSignedInWorld();
     world.clock.advance(DAY_MS);
     await evaluateAndPersist(world.db, world.clock.now());
     world.clock.set(9_000_000);
+    const { onOutcome } = view(world, 'clock');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Verify online' }));
+    await waitFor(() => expect(onOutcome).toHaveBeenCalledWith({ locked: true, reason: 'clock' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/server gave no date and time/i);
+    expect(alert).toHaveTextContent(/export your unsent data and clear local data/i);
+  });
+
+  it('a clock that is still behind, with a server time that disagrees, stays locked and the screen says to fix the date and time', async () => {
+    const world = await createSignedInWorld();
+    world.clock.advance(DAY_MS);
+    await evaluateAndPersist(world.db, world.clock.now());
+    world.clock.set(9_000_000);
+    /** A realistic server clock reading, far from the wound-back device clock — so it disagrees. */
+    const serverNowMs = 1_760_000_000_000;
+    world.server.queue(
+      '/api/client/session',
+      () =>
+        new Response(JSON.stringify({ success: true, data: { userId: 'user-1', tenantId: 'tenant-1', role: 'inspector', offlineMaxDays: 30, serverNowMs } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
     const { onOutcome } = view(world, 'clock');
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Verify online' }));
     await waitFor(() => expect(onOutcome).toHaveBeenCalledWith({ locked: true, reason: 'clock' }));

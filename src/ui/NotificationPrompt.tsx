@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AppServices } from '../app/compose';
 import type { TimerPort } from '../collab/timers';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -17,17 +17,22 @@ export interface NotificationPromptProps {
 /** Counts uploads only while the explanation is still due, so a device that is done asking reads nothing extra. */
 function UnsentWatcher({ db, timers, onUnsent }: { db: AppServices['db']; timers: TimerPort | undefined; onUnsent(): void }) {
   const waiting = useWaitingCount(db, timers === undefined ? {} : { timers });
+  const prev = useRef<number | null>(null);
   useEffect(() => {
-    if (waiting !== null && waiting > 0) onUnsent();
+    const was = prev.current;
+    prev.current = waiting;
+    // Only a fresh batch of waiting work asks again: a dismissal while work is still waiting does not bring the question straight back.
+    if (waiting !== null && waiting > 0 && (was === null || was === 0)) onUnsent();
   }, [waiting, onUnsent]);
   return null;
 }
 
 /**
  * Asks for the notification permission at a moment the person can see why: the first time something is waiting to upload, or the
- * first time an export closes. A short explanation of our own comes first, then Android's prompt. One answer ends it: "Not now" and
- * the system's reply are both remembered, so this never comes back (Settings keeps the way to turn it on later). Renders nothing
- * where no permission is needed.
+ * first time an export closes. A short explanation of our own comes first, then Android's prompt. Only a deliberate answer ends
+ * it: "Not now" and the system's reply are both remembered, so this never comes back (Settings keeps the way to turn it on
+ * later). Back, Escape and a tap outside only put the question off: the next export close, or the next fresh batch of waiting
+ * work, asks again. Renders nothing where no permission is needed.
  */
 export function NotificationPrompt({ services, exportsClosed, suspended, timers }: NotificationPromptProps) {
   const [due, setDue] = useState(false);
@@ -66,6 +71,11 @@ export function NotificationPrompt({ services, exportsClosed, suspended, timers 
     setBusy(false);
   }
 
+  /** Back, Escape or a tap outside: close the question and remember nothing, so the next trigger asks again. */
+  function dismiss(): void {
+    setWanted(false);
+  }
+
   return (
     <>
       {due && <UnsentWatcher db={services.db} timers={timers} onUnsent={() => setWanted(true)} />}
@@ -78,8 +88,9 @@ export function NotificationPrompt({ services, exportsClosed, suspended, timers 
           busy={busy}
           error={null}
           onConfirm={() => void latch(() => answer(true))}
-          // Cancel, Escape and the Back key are all "Not now": each is remembered, and none of them asks again.
+          // Only the explicit "Not now" button is remembered; a dismissal puts the question off until the next trigger.
           onCancel={() => void latch(() => answer(false))}
+          onDismiss={dismiss}
         />
       )}
     </>

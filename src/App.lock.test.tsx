@@ -203,7 +203,9 @@ describe('leaving the locked screen', () => {
     expect(await screen.findByRole('heading', { name: WORK_HEADING })).toBeInTheDocument();
   });
 
-  it('Verify online with a clock still behind stays locked', async () => {
+  it('Verify online when the server gives no time to check the clock against stays locked and says so', async () => {
+    // The fake server carries no date and time, so verifying cannot re-anchor the reference: the notice names that
+    // instead of repeating "verify again". (The still-behind notice is covered at the Locked screen level.)
     const world = await createSignedInWorld();
     world.clock.advance(DAY_MS);
     await evaluateAndPersist(world.db, world.clock.now());
@@ -211,7 +213,7 @@ describe('leaving the locked screen', () => {
     render(<App open={() => Promise.resolve(world.services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Verify online' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/still looks wrong/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/gave no date and time/i);
     expect(screen.getByRole('heading', { name: 'Check your date and time' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: WORK_HEADING })).toBeNull();
   });

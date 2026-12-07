@@ -2,7 +2,7 @@ import { unzipSync } from 'fflate';
 import * as Y from 'yjs';
 import { describe, expect, it } from 'vitest';
 import { collectPlan } from './collect';
-import { buildPackage } from './build-package';
+import { buildPackage, type BuildProgress } from './build-package';
 import { ALICE, BOB, SECRETS, createExportWorld, jpegBytes, localDoc, readPackage, seedInspection, type ExportWorld } from './test-support/world';
 import { ALLOWED_ENTRY, mediaIndexViolations, manifestViolations, outboxViolations, reportIdViolations } from './test-support/engine-contract';
 
@@ -253,5 +253,40 @@ describe('what goes into the package', () => {
     const plan = await collectPlan(world.db, IDENTITY, { includeQuarantined: false });
     expect(plan.outbox).toEqual([]);
     expect(plan.omitted.skippedWrites).toBe(1);
+  });
+});
+
+describe('build progress', () => {
+  it('reports inspections and photos as they are packed, ending at the plan totals', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'insp-1', { photos: [{ pendingId: 'p1' }, { pendingId: 'p2', type: 'image/png' }] });
+    await seedInspection(world, 'insp-2', { photos: [{ pendingId: 'p3', type: 'image/heic' }] });
+    const plan = await collectPlan(world.db, IDENTITY, { includeQuarantined: false });
+    const seen: BuildProgress[] = [];
+    const built = buildPackage(plan, { db: world.db, files: world.files, exportedAt: '2026-10-26T12:00:00.000Z', onProgress: (progress) => void seen.push(progress) });
+    for await (const chunk of built.chunks) {
+      // Drain: progress is reported as the generator is pulled, and every piece it yields is non-empty.
+      expect(chunk.length).toBeGreaterThan(0);
+    }
+    expect(seen[0]).toEqual({ inspectionsPacked: 1, inspectionsTotal: 2, photosPacked: 0, photosTotal: 3 });
+    expect(seen.at(-1)).toEqual({ inspectionsPacked: 2, inspectionsTotal: 2, photosPacked: 3, photosTotal: 3 });
+    for (let i = 1; i < seen.length; i += 1) {
+      expect(seen[i]!.inspectionsPacked).toBeGreaterThanOrEqual(seen[i - 1]!.inspectionsPacked);
+      expect(seen[i]!.photosPacked).toBeGreaterThanOrEqual(seen[i - 1]!.photosPacked);
+    }
+  });
+
+  it('control: a photo it cannot read is not counted as packed', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'insp-1', { photos: [{ pendingId: 'ok' }, { pendingId: 'gone' }] });
+    world.files.failReadFor('media/gone.jpg');
+    const plan = await collectPlan(world.db, IDENTITY, { includeQuarantined: false });
+    const seen: BuildProgress[] = [];
+    const built = buildPackage(plan, { db: world.db, files: world.files, exportedAt: '2026-10-26T12:00:00.000Z', onProgress: (progress) => void seen.push(progress) });
+    for await (const chunk of built.chunks) {
+      expect(chunk.length).toBeGreaterThan(0);
+    }
+    expect(seen.at(-1)).toEqual({ inspectionsPacked: 1, inspectionsTotal: 1, photosPacked: 1, photosTotal: 2 });
+    expect(built.summary().photosMissing).toBe(1);
   });
 });

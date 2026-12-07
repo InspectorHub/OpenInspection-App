@@ -12,6 +12,11 @@ export interface AfterWriteDeps {
   settle(): Promise<void>;
   timers: TimerPort;
   timeoutMs?: number;
+  /**
+   * Called when the refresh settles after the bound already answered: the caller already heard `false`, so this is the
+   * only way it learns the refresh finished after all. Omitted: the late outcome is dropped, as before.
+   */
+  onLate?(inspectionId: string, refreshed: boolean): void;
 }
 
 /**
@@ -20,7 +25,8 @@ export interface AfterWriteDeps {
  * blocked guards all apply) and answers whether the cache now holds the server's state.
  *
  * It never rejects and never fails the write: a refresh that cannot be done, throws, or takes longer than the bound
- * answers `false`, and the caller reports a stale cache. The refresh that outlives the bound is left to finish by itself.
+ * answers `false`, and the caller reports a stale cache. The refresh that outlives the bound is left to finish by itself;
+ * when `onLate` is given, that late finish is reported there instead of being dropped.
  */
 export function createAfterWrite(deps: AfterWriteDeps): (inspectionId: string) => Promise<boolean> {
   const timeoutMs = deps.timeoutMs ?? AFTER_WRITE_TIMEOUT_MS;
@@ -36,15 +42,21 @@ export function createAfterWrite(deps: AfterWriteDeps): (inspectionId: string) =
 
   return (inspectionId) =>
     new Promise<boolean>((resolve) => {
-      const timer = deps.timers.setTimeout(() => resolve(false), timeoutMs);
+      let timedOut = false;
+      const timer = deps.timers.setTimeout(() => {
+        timedOut = true;
+        resolve(false);
+      }, timeoutMs);
       refresh(inspectionId).then(
         (done) => {
           deps.timers.clearTimeout(timer);
-          resolve(done);
+          if (timedOut) deps.onLate?.(inspectionId, done);
+          else resolve(done);
         },
         () => {
           deps.timers.clearTimeout(timer);
-          resolve(false);
+          if (timedOut) deps.onLate?.(inspectionId, false);
+          else resolve(false);
         },
       );
     });

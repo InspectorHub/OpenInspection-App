@@ -84,6 +84,7 @@ export function InspectionRow({ row, locale, onOpen, onTogglePin, onRemove, onDo
         {quarantined && <Badge tone="watch">Quarantined</Badge>}
         {row.blocked === 'purging' && <Badge tone="neutral">Removing…</Badge>}
         {row.downloaded ? <Badge tone="ok">Downloaded</Badge> : <Badge tone="neutral">Not downloaded yet</Badge>}
+        {row.publishedVersion !== null && <Badge tone="info">{`Published v${String(row.publishedVersion)}`}</Badge>}
         {photoBadge !== null && <Badge tone={photoBadge.tone}>{photoBadge.text}</Badge>}
         {row.pinned && <Badge tone="info">Pinned</Badge>}
         {showCounts && row.waiting > 0 && <Badge tone="watch">{`Waiting to upload: ${String(row.waiting)}`}</Badge>}

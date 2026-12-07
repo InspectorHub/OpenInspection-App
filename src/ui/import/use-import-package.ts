@@ -1,6 +1,7 @@
 import { extractHeldBackPackage, type PackageSummary } from '@inspectorhub/offline-package';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from '../../field/api-client';
+import { realTimers, type TimerPort } from '../../collab/timers';
 import { exportFileName } from '../../export/format';
 import { writeAndShare, type WriteAndShareDeps } from '../../export/share-package';
 import { importPackage, realNextFrame, tenantMatches, type ImportDeps, type ImportOutcome } from '../../offline/import-package';
@@ -17,6 +18,10 @@ export interface ImportProgress {
   total: number;
   imported: number;
   heldBack: number;
+  /** Parts sent again after an earlier attempt got no answer. */
+  retries: number;
+  /** Milliseconds since the import started, on the clock the caller supplied. */
+  elapsedMs: number;
 }
 
 export type ImportState =
@@ -34,6 +39,8 @@ export interface ImportPackageDeps {
   now(): number;
   /** Replaces the waits, the clock and the frame wait of the import. Tests only. */
   importDeps?: Partial<Pick<ImportDeps, 'sleep' | 'now' | 'nextFrame'>>;
+  /** Ticks the elapsed time while the import runs. Defaults to the page's timers. Tests only. */
+  timers?: TimerPort;
 }
 
 const CHOOSE: ImportState = { kind: 'choose', error: null };
@@ -45,8 +52,29 @@ export function useImportPackage(deps: ImportPackageDeps) {
   const [state, setState] = useState<ImportState>(CHOOSE);
   const bytes = useRef<Uint8Array | null>(null);
   const picked = useRef<{ fileName: string; summary: PackageSummary; labels: ReadonlyMap<string, string> } | null>(null);
+  const startedAt = useRef(0);
   const latest = useRef(deps);
   latest.current = deps;
+
+  // The elapsed time moves every second while the import runs, even when a single part takes minutes to answer: the progress
+  // callback only fires when a part settles, so it alone would leave the clock still for exactly the long waits.
+  const running = state.kind === 'running';
+  useEffect(() => {
+    if (!running) return;
+    const timers = latest.current.timers ?? realTimers;
+    let active = true;
+    let handle: unknown = null;
+    const tick = (): void => {
+      if (!active) return;
+      setState((s) => (s.kind === 'running' ? { ...s, progress: { ...s.progress, elapsedMs: latest.current.now() - startedAt.current } } : s));
+      handle = timers.setTimeout(tick, 1000);
+    };
+    handle = timers.setTimeout(tick, 1000);
+    return () => {
+      active = false;
+      if (handle !== null) timers.clearTimeout(handle);
+    };
+  }, [running]);
 
   const choose = useCallback(async (file: PickedFile) => {
     bytes.current = null;
@@ -79,11 +107,22 @@ export function useImportPackage(deps: ImportPackageDeps) {
     // The preview already disables this; a package for another company is never sent, whatever calls here.
     if (!tenantMatches(chosen.summary, tenantId)) return;
     const total = Math.max(1, chosen.summary.counts.inspections);
-    setState({ kind: 'running', fileName: chosen.fileName, summary: chosen.summary, progress: { done: 0, total, imported: 0, heldBack: 0 } });
+    startedAt.current = latest.current.now();
+    setState({ kind: 'running', fileName: chosen.fileName, summary: chosen.summary, progress: { done: 0, total, imported: 0, heldBack: 0, retries: 0, elapsedMs: 0 } });
     try {
-      const outcome = await importPackage(zip, { api, ...importDeps }, (p) => {
-        setState((s) => (s.kind === 'running' ? { ...s, progress: { done: Math.min(s.progress.total, p.imported + p.heldBack), total: s.progress.total, imported: p.imported, heldBack: p.heldBack } } : s));
-      });
+      const outcome = await importPackage(
+        zip,
+        {
+          api,
+          ...importDeps,
+          onRetried: (retries) => {
+            setState((s) => (s.kind === 'running' ? { ...s, progress: { ...s.progress, retries } } : s));
+          },
+        },
+        (p) => {
+          setState((s) => (s.kind === 'running' ? { ...s, progress: { done: Math.min(s.progress.total, p.imported + p.heldBack), total: s.progress.total, imported: p.imported, heldBack: p.heldBack, retries: p.retries, elapsedMs: latest.current.now() - startedAt.current } } : s));
+        },
+      );
       setState({ kind: 'done', fileName: chosen.fileName, summary: chosen.summary, outcome, labels: chosen.labels });
     } catch {
       // Rejects only for a package the shared reader cannot read; nothing was sent.

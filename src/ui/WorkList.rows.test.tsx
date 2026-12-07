@@ -56,12 +56,12 @@ describe('WorkList: header', () => {
 });
 
 describe('WorkList: grouping and row content', () => {
-  it('groups rows under Today, Tomorrow, Later, Earlier and Not scheduled, in that order', async () => {
+  it('groups rows under Today, Tomorrow, Later, Overdue and Not scheduled, in that order', async () => {
     for (const [id, scheduledAt] of [['u', null], ['e', at(-1)], ['l', at(3)], ['m', at(1)], ['t', at(0)]] as const) await seedPkg(w.db, { id, scheduledAt });
     renderList(w.stack);
     await rowOf('t');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Today', 'Tomorrow', 'Later', 'Earlier', 'Not scheduled']);
+    expect(headings).toEqual(['Today', 'Tomorrow', 'Later', 'Overdue', 'Not scheduled']);
     expect(within(screen.getByRole('region', { name: 'Tomorrow' })).getByTestId('row-m')).toBeInTheDocument();
   });
 
@@ -91,6 +91,16 @@ describe('WorkList: grouping and row content', () => {
     expect(within(await rowOf('a')).getByText('Downloaded')).toBeInTheDocument();
     expect(within(await rowOf('b')).getByText('Not downloaded yet')).toBeInTheDocument();
     expect(within(await rowOf('b')).queryByText('Downloaded')).toBeNull();
+  });
+
+  it('a published report carries its version as a badge, and a draft carries none', async () => {
+    await seedPkg(w.db, { id: 'a', scheduledAt: at(0), refreshedAt: NOW });
+    await seedCached(w.db, 'a', 'A', NOW, 3);
+    await seedPkg(w.db, { id: 'b', scheduledAt: at(0), refreshedAt: NOW });
+    await seedCached(w.db, 'b', 'B');
+    renderList(w.stack);
+    expect(within(await rowOf('a')).getByText('Published v3')).toBeInTheDocument();
+    expect(within(await rowOf('b')).queryByText(/Published/)).toBeNull();
   });
 
   it('Waiting to upload counts queued writes and photos; failed items are a separate badge; orphaned items a separate line', async () => {

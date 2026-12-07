@@ -50,6 +50,37 @@ describe('the question shows what will happen', () => {
     expect(screen.queryByText(/may be refused by the receiving office/)).toBeNull();
   });
 
+  it('says in the question, before confirming, that clips and photo edits stay behind', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'insp-a', { writes: ['update'], photos: [{ pendingId: 'clip-a', kind: 'video' }, { pendingId: 'crop-a', kind: 'crop' }] });
+    await seedInspection(world, 'insp-b', { writes: ['update'] });
+    view(world);
+    const dialog = await ready();
+    expect(within(dialog).getByText('Recorded video clips cannot be exported. 1 inspection has clips that stay on this device.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Photo crops and annotations cannot be exported. 1 inspection has some that stay on this device.')).toBeInTheDocument();
+  });
+
+  it('ticking the quarantine box grows the clips and edits counts to the removed inspections too', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'insp-a', { writes: ['update'], photos: [{ pendingId: 'clip-a', kind: 'video' }] });
+    await seedInspection(world, 'insp-b', { quarantined: true, writes: ['update'], photos: [{ pendingId: 'clip-b', kind: 'video' }, { pendingId: 'crop-b', kind: 'crop' }] });
+    view(world);
+    const dialog = await ready();
+    expect(within(dialog).getByText('Recorded video clips cannot be exported. 1 inspection has clips that stay on this device.')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Photo crops/)).toBeNull();
+    await userEvent.setup().click(within(dialog).getByRole('checkbox', { name: QUARANTINE_LABEL }));
+    expect(within(dialog).getByText('Recorded video clips cannot be exported. 2 inspections have clips that stay on this device.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Photo crops and annotations cannot be exported. 1 inspection has some that stay on this device.')).toBeInTheDocument();
+  });
+
+  it('control: with no clips or edits the question says nothing about them', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'insp-a', { writes: ['update'], photos: [{ pendingId: 'photo-a' }] });
+    view(world);
+    const dialog = await ready();
+    expect(within(dialog).queryByText(/cannot be exported/)).toBeNull();
+  });
+
   it('a check that fails leaves Export possible, says so in a fixed sentence, and can be tried again', async () => {
     const world = await createExportWorld();
     await seedInspection(world, 'insp-a', { writes: ['update'], reportId: 'report-a' });

@@ -17,7 +17,7 @@ const IDENTITY = { userId: 'u1', tenantId: 't1', role: 'inspector' };
 
 async function renderSignedIn() {
   const world = await createSignedInWorld();
-  render(<SignedIn services={world.services} origin={world.server.origin} identity={IDENTITY} onSignedOut={vi.fn()} />);
+  render(<SignedIn services={world.services} origin={world.server.origin} identity={IDENTITY} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
   return userEvent.setup();
 }
 

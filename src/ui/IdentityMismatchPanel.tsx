@@ -84,6 +84,9 @@ export function IdentityMismatchPanel({ services, origin, mismatch, onKeep, onCl
         </div>
       )}
       <p className="text-sm leading-relaxed">Nothing was changed or deleted. To keep this data, sign in with the account it belongs to.</p>
+      <p className="text-sm leading-relaxed">
+        To sign in as the account this data belongs to, sign out of <span className="break-all font-ih-mono">{origin}</span> in your browser first, then try again.
+      </p>
       <div className="flex flex-col gap-3">
         <Button onClick={onKeep}>Keep this device&apos;s data</Button>
         <ClearLocalDataControl

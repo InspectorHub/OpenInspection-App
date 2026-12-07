@@ -27,7 +27,7 @@ function outcome(spec: Spec): ImportOutcome {
     needsAttention: spec.needsAttention ?? [],
     requests: spec.requests ?? 1,
   };
-  return { report, stopped: spec.stopped ?? null, requested: new Set(spec.requested ?? []) };
+  return { report, stopped: spec.stopped ?? null, requested: new Set(spec.requested ?? []), retries: 0 };
 }
 
 describe('the headline: one plain sentence', () => {
