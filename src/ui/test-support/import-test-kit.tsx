@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { createExportWorld, type ExportWorld } from '../../export/test-support/world';
 import type { Api, ApiCall, ApiOutcome } from '../../field/api-client';
+import type { TimerPort } from '../../collab/timers';
 import { confirmedBody, errorBody } from '../../offline/test-support/import-fixtures';
 import { ImportPackage } from '../import/ImportPackage';
 
@@ -34,7 +35,7 @@ export interface Opened {
   calls: ApiCall[];
 }
 
-export async function open(respond: Respond = (_n, b) => ok(b), tenantId = 'tenant-1', frame?: () => Promise<void>, onSignInAgain?: () => void): Promise<Opened> {
+export async function open(respond: Respond = (_n, b) => ok(b), tenantId = 'tenant-1', frame?: () => Promise<void>, onSignInAgain?: () => void, timers?: TimerPort): Promise<Opened> {
   const world = await createExportWorld();
   const rig = scripted(respond);
   const onClose = vi.fn();
@@ -47,6 +48,7 @@ export async function open(respond: Respond = (_n, b) => ok(b), tenantId = 'tena
       onClose={onClose}
       {...(onSignInAgain === undefined ? {} : { onSignInAgain })}
       importDeps={{ sleep: () => Promise.resolve(), nextFrame: frame ?? (() => Promise.resolve()) }}
+      {...(timers === undefined ? {} : { timers })}
     />,
   );
   return { world, onClose, calls: rig.calls };

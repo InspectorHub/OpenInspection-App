@@ -38,6 +38,14 @@ export const confirmBody = (c: { inspections: number; writes: number; photos: nu
   `Inspections: ${String(c.inspections)}, queued changes: ${String(c.writes)}, photos: ${String(c.photos)}. All of it will be added to this company. Importing the same package again is safe: anything already imported is skipped.`;
 export const progressInspections = (done: number, total: number): string => `${String(done)} of ${String(total)} inspections processed`;
 export const progressCounts = (imported: number, notImported: number): string => `${String(imported)} imported so far, ${String(notImported)} not imported`;
+/** Minutes and seconds since the import started, `0:07` to `12:34`; a clock that moved backwards reads as no time at all. */
+export const progressElapsed = (ms: number): string => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `Elapsed ${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
+};
+/** How many parts were sent again after an earlier attempt got no answer. */
+export const progressRetries = (retries: number): string =>
+  retries === 1 ? '1 request got no answer and was sent again' : `${String(retries)} requests got no answer and were sent again`;
 
 /** A package over this size is warned about: at a field uplink the upload can take several minutes. */
 export const SLOW_UPLOAD_BYTES = 8 * 1024 * 1024;

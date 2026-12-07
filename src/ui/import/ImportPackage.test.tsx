@@ -4,6 +4,7 @@ import { IMPORT_LIMIT_CEILINGS } from '@inspectorhub/offline-package';
 import { act, cleanup, configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createManualTimers } from '../../collab/test-support/manual-timers';
 import { makePackage } from '../../offline/test-support/import-fixtures';
 import type { ApiOutcome } from '../../field/api-client';
 import { choose, fileInput, ok, open, refused, runToResult, toConfirm, zipFile } from '../test-support/import-test-kit';
@@ -205,6 +206,54 @@ describe('progress', () => {
     await screen.findByTestId('import-result');
     expect(view.calls.length).toBe(4);
   });
+
+  it('shows the elapsed time, ticking every second', async () => {
+    const timers = createManualTimers();
+    const hold: { release?: () => void } = {};
+    const gate = new Promise<void>((resolve) => {
+      hold.release = resolve;
+    });
+    const view = await open(
+      async (_n, b) => {
+        await gate;
+        return ok(b);
+      },
+      'tenant-1',
+      undefined,
+      undefined,
+      timers,
+    );
+    await choose(zipFile(makePackage({ inspections: 1 }).zip));
+    const dialog = await toConfirm();
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Import package' }));
+    const panel = await screen.findByTestId('import-progress');
+    expect(within(panel).getByText('Elapsed 0:00')).toBeVisible();
+    view.world.clock.advance(65_000);
+    await act(async () => {
+      timers.fireNext();
+    });
+    expect(within(panel).getByText('Elapsed 1:05')).toBeVisible();
+    hold.release?.();
+    await screen.findByTestId('import-result');
+  });
+
+  it('names a request that got no answer and was sent again, while the re-send is still in flight', async () => {
+    const releases: Array<() => void> = [];
+    const view = await open((n, bytes) =>
+      n === 1
+        ? ({ kind: 'problem', problem: 'unknown' } as ApiOutcome)
+        : new Promise<ApiOutcome>((resolve) => releases.push(() => resolve(ok(bytes)))),
+    );
+    await choose(zipFile(makePackage({ inspections: 1 }).zip));
+    const dialog = await toConfirm();
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Import package' }));
+    const panel = await screen.findByTestId('import-progress');
+    expect(await within(panel).findByText('1 request got no answer and was sent again')).toBeVisible();
+    await waitFor(() => expect(releases).toHaveLength(1));
+    await act(async () => releases[0]?.());
+    await screen.findByTestId('import-result');
+    expect(view.calls).toHaveLength(2);
+  });
 });
 
 describe('leaving', () => {
@@ -245,5 +294,35 @@ describe('leaving', () => {
     hold.release?.();
     await screen.findByTestId('import-result');
     expect(screen.getByRole('button', { name: 'Back to settings' })).toBeVisible();
+  });
+
+  it('closing the window mid-import asks first, and not once the import is done', async () => {
+    const hold: { release?: () => void } = {};
+    const gate = new Promise<void>((resolve) => {
+      hold.release = resolve;
+    });
+    await open(async (_n, b) => {
+      await gate;
+      return ok(b);
+    });
+    await choose(zipFile(makePackage({ inspections: 1 }).zip));
+    const dialog = await toConfirm();
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Import package' }));
+    await screen.findByTestId('import-progress');
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    hold.release?.();
+    await screen.findByTestId('import-result');
+    const after = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+  });
+
+  it('control: closing the window before the import starts asks nothing', async () => {
+    await open();
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
   });
 });

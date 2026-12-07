@@ -106,12 +106,23 @@ describe('the Send: what the transport hands the shared import', () => {
     expect(outcome.report.requests).toBeGreaterThan(1);
   });
 
-  it('control: a real 200 with the full body imports everything', async () => {
+  it('control: a real 200 with the full body imports everything, with no re-send', async () => {
     const rig = scripted(confirm);
     const made = makePackage({ inspections: 2 });
     const outcome = await importPackage(made.zip, deps(rig.api));
     expect(outcome.report.imported).toEqual(made.ids);
     expect(outcome.report.heldBack).toEqual([]);
+    expect(outcome.retries).toBe(0);
+  });
+
+  it('a request that got no answer is sent again, and the outcome counts the re-send', async () => {
+    const rig = scripted((n, _ids, bytes) => (n === 1 ? problem('unknown') : ok(confirmedBody(bytes))));
+    const made = makePackage({ inspections: 2 });
+    const outcome = await importPackage(made.zip, deps(rig.api));
+    expect(outcome.retries).toBe(1);
+    expect(outcome.report.requests).toBe(2);
+    expect(rig.calls).toHaveLength(2);
+    expect(outcome.report.imported).toEqual(made.ids);
   });
 });
 
