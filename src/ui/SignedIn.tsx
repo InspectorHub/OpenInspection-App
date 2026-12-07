@@ -15,7 +15,7 @@ import { ImportBoundary, ImportLoading } from './ImportBoundary';
 import { editorModule } from './editor-loader';
 import { ExportFlow } from './ExportFlow';
 import { MoveWizard } from './move/MoveWizard';
-import { Body, Button, Heading, Screen } from './kit';
+import { Body, Button, Heading, Notice, Screen } from './kit';
 import { NotificationPrompt } from './NotificationPrompt';
 import { Settings } from './Settings';
 import { SignOutControl } from './SignOutControl';
@@ -54,6 +54,8 @@ export interface SignedInProps {
    * one of its own (no reopen). The caller clears it when the session ends.
    */
   editingMemory?: { current: string | null };
+  /** The offline stack failed to build for this session: the work list cannot load, though the data is still on the device. */
+  stackFailed?: boolean;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -70,7 +72,7 @@ export function roleLabel(role: string): string {
 }
 
 /** The home of a signed-in device: the work list (where there is an offline stack), the account, and the sign-out contract. */
-export function SignedIn({ services, origin, identity, onSignedOut, onWiping, timers, network, desktopSettings, diagnostics, onSignInAgain, scrollMemory, editingMemory }: SignedInProps) {
+export function SignedIn({ services, origin, identity, onSignedOut, onWiping, timers, network, desktopSettings, diagnostics, onSignInAgain, scrollMemory, editingMemory, stackFailed = false }: SignedInProps) {
   const [view, setView] = useState<'home' | 'settings' | 'move'>('home');
   // Which direction the guided move flow was opened in. It is set when leaving
   // Settings and read only by the move view.
@@ -227,13 +229,27 @@ export function SignedIn({ services, origin, identity, onSignedOut, onWiping, ti
   return (
     <Screen wide={stack !== null}>
       {stack === null ? (
-        <>
-          <Heading>Work list</Heading>
-          {notices}
-          <Button variant="secondary" onClick={() => setExporting({})}>
-            Export unsent data
-          </Button>
-        </>
+        stackFailed ? (
+          <>
+            <Heading>Work list</Heading>
+            <Notice tone="bad">Your work could not be loaded on this device — try restarting the app; your data is still on the device.</Notice>
+            {notices}
+            <Button variant="secondary" onClick={() => setExporting({})}>
+              Export unsent data
+            </Button>
+          </>
+        ) : (
+          <>
+            <Heading>Work list</Heading>
+            <div role="status" aria-busy="true">
+              <Body>Loading your work…</Body>
+            </div>
+            {notices}
+            <Button variant="secondary" onClick={() => setExporting({})}>
+              Export unsent data
+            </Button>
+          </>
+        )
       ) : (
         <WorkList stack={stack} notices={notices} onOpenInspection={openInspection} onSignInAgain={onSignInAgain} restoreScrollY={listScrollY.current} onSettings={openSettings} settingsRef={settingsTrigger} onExportAll={() => setExporting({})} onExport={(inspectionId) => setExporting({ only: [inspectionId] })} />
       )}

@@ -90,7 +90,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
   const editingMemory = useRef<string | null>(null);
   const unlocks = useMemo(() => createUnlockEmitter(), []);
   const insecure = import.meta.env.DEV && allowInsecureHttp;
-  const stack = useOfflineStackLifecycle(services, offline, screen.kind === 'signed_in' ? { origin: screen.origin, identity: screen.identity } : null, insecure, unlocks.onUnlocked, appDiagnostics.push);
+  const { stack, failed: stackFailed } = useOfflineStackLifecycle(services, offline, screen.kind === 'signed_in' ? { origin: screen.origin, identity: screen.identity } : null, insecure, unlocks.onUnlocked, appDiagnostics.push);
 
   useEffect(() => {
     // One open per launch, even where React runs the effect twice.
@@ -231,6 +231,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
             onWiping={setWiping}
             scrollMemory={listScrollY}
             editingMemory={editingMemory}
+            stackFailed={stackFailed}
             onSignInAgain={() => {
               listScrollY.current = window.scrollY;
               setScreen({ kind: 'sign_in', origin: screen.origin, relogin: true, notices: [], backToLock: screen.identity });

@@ -38,12 +38,25 @@ describe('SignedIn with the work list', () => {
     await waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1));
   });
 
-  it('without an offline stack it shows the title and the account, and no list controls', async () => {
+  it('without an offline stack it shows a loading state, the title and the account, and no list controls', async () => {
     const world = await createSignedInWorld();
     const { container } = render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Work list' })).toBeInTheDocument();
+    expect(screen.getByText(/loading your work/i)).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/i)).toBeNull();
     expect(screen.queryByRole('button', { name: "Download today's work" })).toBeNull();
     expect(container.querySelector('main')?.className).not.toContain('md:max-w-2xl');
+  });
+
+  it('when the stack failed to build it says the work could not be loaded, and that the data is still on the device', async () => {
+    const world = await createSignedInWorld();
+    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} stackFailed />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Work list' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/your work could not be loaded on this device/i);
+    expect(screen.getByText(/try restarting the app/i)).toBeInTheDocument();
+    expect(screen.getByText(/your data is still on the device/i)).toBeInTheDocument();
+    expect(screen.queryByText(/loading your work/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Export unsent data' })).toBeInTheDocument();
   });
 });
 
