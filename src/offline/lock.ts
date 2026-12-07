@@ -62,3 +62,23 @@ export function evaluateLock(state: LockInput, now: number): LockEvaluation {
   if (now - verified > state.offlineMaxDays * DAY_MS) return result('expired');
   return result(null);
 }
+
+/**
+ * Whole days until the offline lock lands, from the stored verification time and limit. Null when the lock cannot be
+ * dated (never verified, no usable limit, or an unreadable clock): the countdown is unknown, not zero. Zero means the
+ * lock lands today; a negative value means it has already landed (more than `offlineMaxDays` whole days have passed).
+ * The lock fires only once more than `offlineMaxDays` whole days have passed, so a device verified two days ago
+ * against a seven-day limit has five whole days left.
+ */
+export function lockDaysRemaining(lastVerifiedAt: number | null, offlineMaxDays: number, now: number): number | null {
+  if (lastVerifiedAt === null || !Number.isFinite(lastVerifiedAt) || !usableDays(offlineMaxDays) || !Number.isFinite(now)) return null;
+  const elapsed = now - lastVerifiedAt;
+  if (elapsed < 0) return offlineMaxDays;
+  return offlineMaxDays - Math.floor(elapsed / DAY_MS);
+}
+
+/** The countdown as the screen shows it: "Locks today", "Locks in 1 day", "Locks in 5 days". */
+export function lockCountdownText(days: number): string {
+  if (days <= 0) return 'Locks today';
+  return `Locks in ${String(days)} ${days === 1 ? 'day' : 'days'}`;
+}

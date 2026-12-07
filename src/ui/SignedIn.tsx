@@ -48,6 +48,12 @@ export interface SignedInProps {
   onSignInAgain?(): void;
   /** Where the work list was scrolled to, kept by the caller so it outlives this screen (sign-in again unmounts it). Defaults to one of its own. */
   scrollMemory?: { current: number };
+  /**
+   * The inspection open in the editor, kept by the caller so it outlives this screen: a lock unmounts the whole work
+   * screen, and unlocking reopens the job instead of dropping the inspector at the top of the work list. Defaults to
+   * one of its own (no reopen). The caller clears it when the session ends.
+   */
+  editingMemory?: { current: string | null };
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -64,13 +70,20 @@ export function roleLabel(role: string): string {
 }
 
 /** The home of a signed-in device: the work list (where there is an offline stack), the account, and the sign-out contract. */
-export function SignedIn({ services, origin, identity, onSignedOut, onWiping, timers, network, desktopSettings, diagnostics, onSignInAgain, scrollMemory }: SignedInProps) {
+export function SignedIn({ services, origin, identity, onSignedOut, onWiping, timers, network, desktopSettings, diagnostics, onSignInAgain, scrollMemory, editingMemory }: SignedInProps) {
   const [view, setView] = useState<'home' | 'settings' | 'move'>('home');
   // Which direction the guided move flow was opened in. It is set when leaving
   // Settings and read only by the move view.
   const [moveMode, setMoveMode] = useState<'leave' | 'arrive'>('leave');
-  // The inspection open in the editor, or null for the work list.
-  const [editing, setEditing] = useState<string | null>(null);
+  // The inspection open in the editor, or null for the work list. It starts from the caller's memory: a lock
+  // unmounts this screen, and unlocking reopens the job the inspector was in.
+  const [editing, setEditing] = useState<string | null>(() => editingMemory?.current ?? null);
+  // The caller's memory is kept in step with the editor, so a lock that unmounts this screen leaves the open job behind for the next mount.
+  const ownEditingMemory = useRef<string | null>(null);
+  const memory = editingMemory ?? ownEditingMemory;
+  useEffect(() => {
+    memory.current = editing;
+  }, [editing, memory]);
   // What the open export covers: everything (an empty object) or the listed inspections (a quarantined row's own export).
   const [exporting, setExporting] = useState<{ only?: readonly string[] } | null>(null);
   const [exportsClosed, setExportsClosed] = useState(0);

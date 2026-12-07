@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLOCK_SKEW_TOLERANCE_MS, DAY_MS, evaluateLock, type LockInput } from './lock';
+import { CLOCK_SKEW_TOLERANCE_MS, DAY_MS, evaluateLock, lockCountdownText, lockDaysRemaining, type LockInput } from './lock';
 
 const NOW = 1_800_000_000_000;
 
@@ -117,5 +117,41 @@ describe('nextMaxSeen', () => {
       seen = next;
     }
     expect(seen).toBe(301);
+  });
+});
+
+describe('lockDaysRemaining', () => {
+  it('counts whole days from the last verification against the tenant limit', () => {
+    expect(lockDaysRemaining(NOW - 2 * DAY_MS, 7, NOW)).toBe(5);
+    expect(lockDaysRemaining(NOW, 7, NOW)).toBe(7);
+    expect(lockDaysRemaining(NOW - 6 * DAY_MS - 1, 7, NOW)).toBe(1);
+  });
+
+  it('zero on the last day: exactly the limit is still allowed, so it locks today', () => {
+    expect(lockDaysRemaining(NOW - 7 * DAY_MS, 7, NOW)).toBe(0);
+    expect(lockDaysRemaining(NOW - 7 * DAY_MS - 1, 7, NOW)).toBe(0);
+  });
+
+  it('negative once the lock has landed', () => {
+    expect(lockDaysRemaining(NOW - 8 * DAY_MS, 7, NOW)).toBe(-1);
+  });
+
+  it('unknown, not zero, when the lock cannot be dated', () => {
+    expect(lockDaysRemaining(null, 7, NOW)).toBeNull();
+    expect(lockDaysRemaining(NOW, 0, NOW)).toBeNull();
+    expect(lockDaysRemaining(NOW, Number.NaN, NOW)).toBeNull();
+    expect(lockDaysRemaining(NOW, 7, Number.NaN)).toBeNull();
+  });
+
+  it('a verification in the future leaves the whole limit', () => {
+    expect(lockDaysRemaining(NOW + DAY_MS, 7, NOW)).toBe(7);
+  });
+});
+
+describe('lockCountdownText', () => {
+  it('today, one day, several days', () => {
+    expect(lockCountdownText(0)).toBe('Locks today');
+    expect(lockCountdownText(1)).toBe('Locks in 1 day');
+    expect(lockCountdownText(5)).toBe('Locks in 5 days');
   });
 });

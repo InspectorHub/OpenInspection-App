@@ -85,6 +85,9 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
   const started = useRef<Promise<BootResult> | null>(null);
   // Where the work list was scrolled to; it lives here because signing in again unmounts the whole work screen.
   const listScrollY = useRef(0);
+  // The inspection open in the editor when the lock lands; it lives here for the same reason, so unlocking reopens
+  // the job instead of dropping the inspector at the top of the work list. SignedIn keeps it in step with the editor.
+  const editingMemory = useRef<string | null>(null);
   const unlocks = useMemo(() => createUnlockEmitter(), []);
   const insecure = import.meta.env.DEV && allowInsecureHttp;
   const stack = useOfflineStackLifecycle(services, offline, screen.kind === 'signed_in' ? { origin: screen.origin, identity: screen.identity } : null, insecure, unlocks.onUnlocked, appDiagnostics.push);
@@ -127,6 +130,8 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
     // A screen change ends any wipe: the wiped marks are gone with the data. This must also fire on the way INTO signed_in, because a
     // wipe started on the sign-in screen (the account-mismatch panel) never leaves it before the next sign-in.
     setWiping(false);
+    // The session ended: the next sign-in starts at the work list, not in the last job of the last session.
+    if (screen.kind === 'sign_in') editingMemory.current = null;
   }, [screen.kind]);
 
   const flow = services?.flow;
@@ -225,6 +230,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
             onSignedOut={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: false, notices: [] })}
             onWiping={setWiping}
             scrollMemory={listScrollY}
+            editingMemory={editingMemory}
             onSignInAgain={() => {
               listScrollY.current = window.scrollY;
               setScreen({ kind: 'sign_in', origin: screen.origin, relogin: true, notices: [], backToLock: screen.identity });

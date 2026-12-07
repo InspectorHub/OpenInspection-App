@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppServices } from '../app/compose';
 import { createSignedInWorld, type World } from '../app/test-support/world';
 import type { CompatInfo } from '../auth/server-config';
+import { writeDeviceState } from '../auth/server-config';
 import type { DesktopSettingsPort } from '../desktop/updater-port';
 import { touchMaxSeen } from '../offline/lock-state';
 import { ClientNotices } from './ClientNotices';
@@ -445,5 +446,37 @@ describe('ClientNotices: the test-build expiry', () => {
     const region = await screen.findByRole('heading', { name: 'Server version too old' });
     expect(region).toBeInTheDocument();
     expect(within(document.body).getAllByRole('status').length).toBe(2);
+  });
+});
+
+describe('ClientNotices: the lock countdown', () => {
+  const NOW = 1_800_000_000_000;
+
+  async function seedLock(world: World, verifiedAgoDays: number, limitDays: number): Promise<void> {
+    await writeDeviceState(world.db, 'last_verified_at', String(NOW - verifiedAgoDays * DAY));
+    await writeDeviceState(world.db, 'offline_max_days', String(limitDays));
+    world.clock.set(NOW);
+  }
+
+  it('warns on the work list in the last day, and not before', async () => {
+    const world = await createSignedInWorld({ startMs: NOW });
+    await seedLock(world, 6, 7);
+    await view(world);
+    expect(await screen.findByRole('status')).toHaveTextContent(/locks in 1 day/i);
+  });
+
+  it('warns on the last day itself', async () => {
+    const world = await createSignedInWorld({ startMs: NOW });
+    await seedLock(world, 7, 7);
+    await view(world);
+    expect(await screen.findByRole('status')).toHaveTextContent(/locks today/i);
+  });
+
+  it('stays quiet with days to spare', async () => {
+    const world = await createSignedInWorld({ startMs: NOW });
+    await seedLock(world, 2, 7);
+    const { container } = await view(world);
+    await settle();
+    expect(container).toBeEmptyDOMElement();
   });
 });
