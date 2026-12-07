@@ -127,7 +127,7 @@ describe('ServerSetup connect', () => {
     const { world, user, onConnected } = await toConfirm();
     await user.click(screen.getByRole('button', { name: 'Connect' }));
     await vi.waitFor(() => expect(onConnected).toHaveBeenCalledTimes(1));
-    expect(onConnected).toHaveBeenCalledWith('https://oi.example.test', []);
+    expect(onConnected).toHaveBeenCalledWith('https://oi.example.test', [], null);
     expect(world.server.count('/api/client/compat')).toBe(1);
     expect(world.server.count('/oauth/register')).toBe(1);
     expect(await storedServerUrl(world)).toBe('https://oi.example.test');
@@ -173,7 +173,7 @@ describe('ServerSetup connect', () => {
     const world = await createWorld({ server: { contractVersion: 0 } });
     const { user, onConnected } = await toConfirm(world);
     await user.click(screen.getByRole('button', { name: 'Connect' }));
-    await vi.waitFor(() => expect(onConnected).toHaveBeenCalledWith('https://oi.example.test', ['server_too_old']));
+    await vi.waitFor(() => expect(onConnected).toHaveBeenCalledWith('https://oi.example.test', ['server_too_old'], null));
   });
 
   it('while connecting, Connect shows a working state without being dimmed, and Change address is plainly disabled', async () => {

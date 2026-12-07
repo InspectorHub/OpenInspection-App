@@ -24,7 +24,7 @@ describe('first screen', () => {
   it('server remembered, no token: sign in, without the relogin wording', async () => {
     const world = await createWorld();
     await connectToServer(world.services, world.server.origin);
-    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'sign_in', origin: world.server.origin, relogin: false, notices: [] });
+    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'sign_in', origin: world.server.origin, relogin: false, notices: [], downloadUrl: null });
   });
 
   it('stored token and no network: signed in, with no request made', async () => {
@@ -58,7 +58,7 @@ describe('first screen', () => {
     const world = await signedInWorld();
     world.server.revokeAllGrants();
     await world.services.tokens.refresh(world.server.origin, { ignoreBackoff: true });
-    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'sign_in', origin: world.server.origin, relogin: true, notices: [] });
+    expect(await decideScreen(world.services, SECURE)).toEqual({ kind: 'sign_in', origin: world.server.origin, relogin: true, notices: [], downloadUrl: null });
   });
 
   it('a stored plain-http address to another host is not trusted in a release build, and setup names it', async () => {

@@ -12,6 +12,7 @@ import { IdentityMismatchPanel } from './IdentityMismatchPanel';
 import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
 import { useActionLatch } from './latch';
 import { messageFor, NOTICE_MESSAGES } from './messages';
+import { useUpdateLink } from './update-link';
 import { useBackHandler } from './use-back-handler';
 
 export interface SignInProps {
@@ -20,6 +21,8 @@ export interface SignInProps {
   /** The server ended the session. Local data is untouched and the text says so. */
   relogin: boolean;
   notices: CompatNotice[];
+  /** The server's update address, when setup read one just now; omitted where no fresh compat was read (relogin, lock). Only the update-required notice uses it. */
+  downloadUrl?: string | null;
   onSignedIn(result: SignInResult): void;
   onChangeServer(): void;
   /** True while a clear of the device's data (offered after a sign-in as a different account) runs, as in Settings. */
@@ -41,8 +44,9 @@ export function formatSignInCountdown(msRemaining: number): string {
   return `${String(Math.floor(totalSeconds / 60))}:${String(totalSeconds % 60).padStart(2, '0')}`;
 }
 
-export function SignIn({ services, origin, relogin, notices, onSignedIn, onChangeServer, onWiping, onBack, network, timers = realTimers }: SignInProps) {
+export function SignIn({ services, origin, relogin, notices, downloadUrl, onSignedIn, onChangeServer, onWiping, onBack, network, timers = realTimers }: SignInProps) {
   const { flow } = services;
+  const updateLink = useUpdateLink(downloadUrl ?? null, services.openExternal);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Set when the account that signed in is not the one whose data is on this device: the panel replaces the one-line error.
@@ -119,6 +123,18 @@ export function SignIn({ services, origin, relogin, notices, onSignedIn, onChang
       {notices.map((notice) => (
         <Notice key={notice} tone="watch">
           {NOTICE_MESSAGES[notice]}
+          {notice === 'update_required' &&
+            (updateLink.href !== null ? (
+              <>
+                {' '}
+                <button type="button" className="font-semibold underline" onClick={updateLink.open}>
+                  {services.platform === 'ios' ? 'Open TestFlight' : 'Download update'}
+                </button>
+                {updateLink.failed && <span role="alert"> The update link could not be opened. Try again, or ask your administrator.</span>}
+              </>
+            ) : (
+              <span> {services.platform === 'ios' ? 'Open the TestFlight app to install the latest build.' : 'Ask your administrator for the latest version of the app.'}</span>
+            ))}
         </Notice>
       ))}
       {cleared && <Notice tone="info">This device&apos;s data was removed. Sign in to start fresh with this account.</Notice>}

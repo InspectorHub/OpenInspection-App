@@ -17,7 +17,8 @@ export const DEFAULT_SERVER_URL = 'https://app.inspectorhub.io';
 
 export interface ServerSetupProps {
   services: AppServices;
-  onConnected(origin: string, notices: CompatNotice[]): void;
+  /** The server's update address rides along: the sign-in screen links it when an update is required. Null when the server gave none. */
+  onConnected(origin: string, notices: CompatNotice[], downloadUrl: string | null): void;
   initialUrl?: string;
   /** Set when boot found a stored address that no longer parses: the field shows it, with this notice instead of a blank field. */
   invalidStored?: boolean;
@@ -90,7 +91,7 @@ export function ServerSetup({ services, onConnected, onBack, initialUrl = DEFAUL
     setStep({ kind: 'confirm', origin, busy: true });
     try {
       const compat = await connectToServer(services, origin);
-      onConnected(origin, compatNotices(compat, services.appVersion));
+      onConnected(origin, compatNotices(compat, services.appVersion), compat.downloadUrl);
     } catch (err) {
       setError(messageFor(err, 'server_unreachable'));
       setNativeUnavailable(isAuthError(err) && err.code === 'native_login_unavailable');

@@ -22,14 +22,15 @@ interface Rendered {
   onChangeServer: ReturnType<typeof vi.fn<() => void>>;
 }
 
-async function renderSignIn(options: { relogin?: boolean; notices?: ('server_too_old' | 'update_required' | 'update_available')[]; held?: boolean } = {}): Promise<Rendered> {
+async function renderSignIn(options: { relogin?: boolean; notices?: ('server_too_old' | 'update_required' | 'update_available')[]; held?: boolean; downloadUrl?: string | null; openExternal?: (url: string) => Promise<void> } = {}): Promise<Rendered> {
   let held: HeldAuthSession | null = null;
   const world = await createWorld({
     authSession: options.held === false ? undefined : (server) => (held = createHeldAuthSession(server)),
   });
+  if (options.openExternal !== undefined) world.services.openExternal = options.openExternal;
   const onSignedIn = vi.fn<(result: SignInResult) => void>();
   const onChangeServer = vi.fn<() => void>();
-  render(<SignIn services={world.services} origin={ORIGIN} relogin={options.relogin ?? false} notices={options.notices ?? []} onSignedIn={onSignedIn} onChangeServer={onChangeServer} />);
+  render(<SignIn services={world.services} origin={ORIGIN} relogin={options.relogin ?? false} notices={options.notices ?? []} {...(options.downloadUrl === undefined ? {} : { downloadUrl: options.downloadUrl })} onSignedIn={onSignedIn} onChangeServer={onChangeServer} />);
   return { world, held, onSignedIn, onChangeServer };
 }
 
@@ -309,6 +310,22 @@ describe('SignIn variants', () => {
     expect(screen.getByText(/server is older than the app expects/i)).toBeInTheDocument();
     expect(screen.getByText(/newer version of the app is available/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  });
+
+  it('an update that is required says editing is blocked until the app is updated, and links the update', async () => {
+    const openExternal = vi.fn(() => Promise.resolve());
+    await renderSignIn({ notices: ['update_required'], downloadUrl: 'https://oi.example.test/update', openExternal });
+    expect(screen.getByText(/editing is blocked until you update the app/i)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Download update' }));
+    expect(openExternal).toHaveBeenCalledWith('https://oi.example.test/update');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  });
+
+  it('without an update address it says who has the latest version instead of linking nowhere', async () => {
+    await renderSignIn({ notices: ['update_required'], downloadUrl: null });
+    expect(screen.getByText(/editing is blocked until you update the app/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download update' })).toBeNull();
+    expect(screen.getByText(/Ask your administrator for the latest version/i)).toBeInTheDocument();
   });
 
   it('shows the server being signed in to', async () => {

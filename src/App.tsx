@@ -70,7 +70,7 @@ async function backToLock(services: AppServices, origin: string, held: StoredIde
   }
   if (identity === null) {
     // No identity is stored any more, so there is no lock to return to; a plain sign-in is the only way on.
-    setScreen({ kind: 'sign_in', origin, relogin: false, notices: [] });
+    setScreen({ kind: 'sign_in', origin, relogin: false, notices: [], downloadUrl: null });
     return;
   }
   setScreen(await screenForSignedIn(services, origin, identity).catch((): Screen => ({ kind: 'locked', origin, identity, reason: 'expired' })));
@@ -192,7 +192,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
       return (
         <ServerSetup
           services={services}
-          onConnected={(origin, notices) => setScreen({ kind: 'sign_in', origin, relogin: false, notices })}
+          onConnected={(origin, notices, downloadUrl) => setScreen({ kind: 'sign_in', origin, relogin: false, notices, downloadUrl })}
           {...(screen.back === undefined ? {} : { onBack: () => setScreen(screen.back as Screen) })}
           {...(screen.invalidStoredOrigin === undefined ? {} : { initialUrl: screen.invalidStoredOrigin, invalidStored: true })}
         />
@@ -204,6 +204,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
           origin={screen.origin}
           relogin={screen.relogin}
           notices={screen.notices}
+          downloadUrl={screen.downloadUrl}
           onSignedIn={(result) => {
             const identity = { userId: result.session.userId, tenantId: result.session.tenantId, role: result.session.role };
             // Fails closed: if the lock cannot be evaluated, the data stays behind the lock screen until it can.
@@ -229,14 +230,14 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
             services={services}
             origin={screen.origin}
             identity={screen.identity}
-            onSignedOut={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: false, notices: [] })}
+            onSignedOut={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: false, notices: [], downloadUrl: null })}
             onWiping={setWiping}
             scrollMemory={listScrollY}
             editingMemory={editingMemory}
             stackFailed={stackFailed}
             onSignInAgain={() => {
               listScrollY.current = window.scrollY;
-              setScreen({ kind: 'sign_in', origin: screen.origin, relogin: true, notices: [], backToLock: screen.identity });
+              setScreen({ kind: 'sign_in', origin: screen.origin, relogin: true, notices: [], downloadUrl: null, backToLock: screen.identity });
             }}
             desktopSettings={desktopSettings}
             diagnostics={diagnostics}
@@ -255,10 +256,10 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
             unlocks.note(outcome);
             setScreen((current) => applyOutcome(current, outcome));
           }}
-          onSignInRequired={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: true, notices: [], backToLock: screen.identity })}
-          onCleared={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: false, notices: [] })}
+          onSignInRequired={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: true, notices: [], downloadUrl: null, backToLock: screen.identity })}
+          onCleared={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: false, notices: [], downloadUrl: null })}
           onExport={() => setLockedExport(true)}
-          onSignedOut={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: false, notices: [] })}
+          onSignedOut={() => setScreen({ kind: 'sign_in', origin: screen.origin, relogin: false, notices: [], downloadUrl: null })}
         />
         {lockedExport && <ExportFlow services={services} onClose={() => setLockedExport(false)} />}
         </>

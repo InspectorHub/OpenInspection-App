@@ -11,7 +11,7 @@ export function messageFor(err: unknown, fallback: AuthErrorCode = 'sign_in_fail
 
 export const NOTICE_MESSAGES: Record<CompatNotice, string> = {
   server_too_old: 'This server is older than the app expects. You can sign in and work offline, but syncing may not work until the server is updated.',
-  update_required: 'This version of the app is no longer supported by this server. Update the app soon.',
+  update_required: 'This version of the app is no longer supported by this server. After you sign in, editing is blocked until you update the app.',
   update_available: 'A newer version of the app is available.',
 };
 
