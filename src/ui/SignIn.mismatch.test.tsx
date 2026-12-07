@@ -46,6 +46,7 @@ describe('SignIn when the account is not the one whose data is on the device', (
     expect(panel).toHaveTextContent('owner');
     expect(panel).toHaveTextContent('inspector');
     expect(panel).toHaveTextContent(/nothing .* (changed|deleted)/i);
+    expect(panel).toHaveTextContent(/sign out of .* in your browser first, then try again/i);
   });
 
   it('a different person in the same company says so, and a matching server is not called a different one', async () => {
