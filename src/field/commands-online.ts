@@ -1,5 +1,5 @@
 import type { CommandResult, FieldCommand } from '@inspectorhub/field-ui';
-import { apiPath, templatePath, type Api } from './api-client';
+import { apiPath, templatePath, type Api, type ApiOutcome } from './api-client';
 import { executeCompliance, executeUnit } from './commands-online-units';
 import { bodyData, isRec, isSuccess, plain, problemResult, serverMessage } from './commands-shared';
 import { MESSAGES, failure, needsConnectionResult } from './messages';
@@ -10,6 +10,12 @@ import { MESSAGES, failure, needsConnectionResult } from './messages';
  * straight to the `/api/*` route with the app's Bearer token instead of through the web server's relay. Inputs the web
  * action refuses are refused here without a request.
  */
+
+/** How many times the convergence request is tried, and the waits between tries. */
+const CONVERGE_ATTEMPTS = 3;
+const CONVERGE_WAITS_MS = [2000, 5000];
+
+const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The commands this module answers. The others are decided before the network: queued, or read from the cache. */
 export type OnlineCommand = Exclude<FieldCommand, { type: 'complete' | 'load-scope' | 'save-settings' }>;
@@ -22,6 +28,8 @@ export interface OnlineDeps {
    * the device.
    */
   signedAtMs(): number;
+  /** Waits between convergence retries. Defaults to the page's timers. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 function never(value: never): never {
@@ -101,17 +109,30 @@ async function annotate(deps: OnlineDeps, id: string, cmd: Extract<FieldCommand,
   return plain(await deps.api.send({ method: 'POST', path: apiPath(id, 'items', cmd.itemId, 'photos', String(cmd.photoIndex), 'annotation'), form }));
 }
 
+/** True when the convergence failure may clear on its own: no answer arrived from a transient fault, or the server answered with a transient status. A refusal, and a problem retrying cannot cure (the sign-in is over, the device is locked, the app is too old), never retries. */
+function convergeRetryable(outcome: ApiOutcome): boolean {
+  if (outcome.kind === 'problem') return outcome.problem === 'offline' || outcome.problem === 'unknown';
+  return outcome.status === 500 || outcome.status === 502 || outcome.status === 503 || outcome.status === 504;
+}
+
 async function restructure(deps: OnlineDeps, id: string, cmd: Extract<FieldCommand, { type: 'restructure' }>): Promise<CommandResult<unknown>> {
   // The web action does not look at this answer, so a refused snapshot reads as saved there. Here it is a failure.
   const saved = await deps.api.send({ method: 'PATCH', path: apiPath(id, 'template-snapshot'), json: { snapshot: cmd.snapshot } });
   if (saved.kind === 'problem' || !isSuccess(saved.status)) return saved.kind === 'problem' ? problemResult(saved.problem) : failure(MESSAGES.structureNotSaved);
   if (!cmd.collab) return { ok: true };
-  const sync = await deps.api.send({ method: 'POST', path: apiPath(id, 'collab', 'restructure') });
-  // 501 is collaboration switched off (a single client): nothing to converge. Anything else that is not a success,
-  // including a step that could not be completed at all, leaves live sessions on the old structure.
-  if (sync.kind === 'problem') return failure(MESSAGES.syncNotConverged);
-  if (!isSuccess(sync.status) && sync.status !== 501) return failure(MESSAGES.syncNotConverged);
-  return { ok: true };
+  // The save landed; the live sessions still need to converge on it. The converge request is idempotent — the server re-reads the
+  // snapshot, re-diffs and re-seeds — so a transient failure is tried again in place, with waits, instead of telling the inspector to
+  // reload mid-inspection. Only a failure that retrying cannot cure, or one that survives the retries, is reported.
+  const sleep = deps.sleep ?? realSleep;
+  for (let attempt = 0; attempt < CONVERGE_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) await sleep(CONVERGE_WAITS_MS[attempt - 1] ?? 5000);
+    const sync = await deps.api.send({ method: 'POST', path: apiPath(id, 'collab', 'restructure') });
+    // 501 is collaboration switched off (a single client): nothing to converge. Anything else that is not a success,
+    // including a step that could not be completed at all, leaves live sessions on the old structure.
+    if (sync.kind !== 'problem' && (isSuccess(sync.status) || sync.status === 501)) return { ok: true };
+    if (!convergeRetryable(sync)) return failure(MESSAGES.syncNotConverged);
+  }
+  return failure(MESSAGES.syncNotConverged);
 }
 
 async function saveStructureTemplate(deps: OnlineDeps, cmd: Extract<FieldCommand, { type: 'save-structure-template' }>): Promise<CommandResult<unknown>> {

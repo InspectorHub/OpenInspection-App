@@ -10,8 +10,9 @@ const problem = (p: ApiProblem): ApiOutcome => ({ kind: 'problem', problem: p })
 
 async function send(cmd: FieldCommand, answers: ApiOutcome[] = [], key?: string) {
   const api = scriptedApi(...answers);
-  const result = await executeOnline({ api, signedAtMs: () => 777 }, 'i1', cmd as OnlineCommand, key);
-  return { api, result };
+  const sleeps: number[] = [];
+  const result = await executeOnline({ api, signedAtMs: () => 777, sleep: (ms) => (sleeps.push(ms), Promise.resolve()) }, 'i1', cmd as OnlineCommand, key);
+  return { api, result, sleeps };
 }
 
 const only = (type: FieldCommand['type'], index = 0): FieldCommand => {
@@ -258,16 +259,41 @@ describe('online: structure', () => {
     expect(api.calls).toHaveLength(1);
   });
 
-  it('a refused convergence is told; collab switched off (501) is tolerated', async () => {
-    expect((await send(only('restructure'), [reply(200), reply(403)])).result).toEqual({ ok: false, error: MESSAGES.syncNotConverged });
+  it('a refused convergence is told, without a retry; collab switched off (501) is tolerated', async () => {
+    const refused = await send(only('restructure'), [reply(200), reply(403)]);
+    expect(refused.result).toEqual({ ok: false, error: MESSAGES.syncNotConverged });
+    expect(refused.api.calls).toHaveLength(2);
+    expect(refused.sleeps).toEqual([]);
     expect((await send(only('restructure'), [reply(200), reply(501)])).result).toEqual({ ok: true });
   });
 
-  it('a convergence step that could not be completed at all says so, whatever stopped it', async () => {
-    for (const kind of ['offline', 'unknown', 'auth', 'upgrade', 'locked'] as const) {
-      expect((await send(only('restructure'), [reply(200), problem(kind)])).result, kind).toEqual({ ok: false, error: MESSAGES.syncNotConverged });
+  it('a convergence step that could not be completed at all says so, whatever stopped it — unless it was transient', async () => {
+    // A sign-in, a lock or an old app cannot be retried into working.
+    for (const kind of ['auth', 'upgrade', 'locked'] as const) {
+      const failed = await send(only('restructure'), [reply(200), problem(kind)]);
+      expect(failed.result, kind).toEqual({ ok: false, error: MESSAGES.syncNotConverged });
+      expect(failed.api.calls).toHaveLength(2);
+      expect(failed.sleeps).toEqual([]);
+    }
+    // No answer at all is tried again in place, with a wait, and a later answer converges.
+    for (const kind of ['offline', 'unknown'] as const) {
+      const retried = await send(only('restructure'), [reply(200), problem(kind)]);
+      expect(retried.result, kind).toEqual({ ok: true });
+      expect(retried.api.calls).toHaveLength(3);
+      expect(retried.sleeps).toEqual([2000]);
     }
     expect((await send(only('restructure'), [reply(200), reply(200)])).result).toEqual({ ok: true });
+  });
+
+  it('a transient server error is tried again, and one that survives the retries is told', async () => {
+    const retried = await send(only('restructure'), [reply(200), reply(503)]);
+    expect(retried.result).toEqual({ ok: true });
+    expect(retried.api.calls).toHaveLength(3);
+    expect(retried.sleeps).toEqual([2000]);
+    const failed = await send(only('restructure'), [reply(200), problem('unknown'), reply(500), problem('offline')]);
+    expect(failed.result).toEqual({ ok: false, error: MESSAGES.syncNotConverged });
+    expect(failed.api.calls).toHaveLength(4);
+    expect(failed.sleeps).toEqual([2000, 5000]);
   });
 
   it('a snapshot the server refused is a failure, not a silent success', async () => {
