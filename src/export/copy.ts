@@ -19,6 +19,13 @@ export const INCLUDE_QUARANTINED_LABEL = 'Include inspections that were removed 
 export const CHECKING_TEXT = 'Checking which inspections are still on your list…';
 export const WORKING_TEXT = 'Preparing the export…';
 
+/** The build as it moves: inspections first, then the photos, each against the plan's totals. */
+export function buildProgressText(progress: { inspectionsPacked: number; inspectionsTotal: number; photosPacked: number; photosTotal: number }): string {
+  const inspections = `Packed ${String(progress.inspectionsPacked)} of ${String(progress.inspectionsTotal)} ${progress.inspectionsTotal === 1 ? 'inspection' : 'inspections'}`;
+  if (progress.photosTotal === 0) return `${inspections}…`;
+  return `${inspections} · ${String(progress.photosPacked)} of ${String(progress.photosTotal)} ${progress.photosTotal === 1 ? 'photo' : 'photos'}…`;
+}
+
 export const UNCONFIRMED_NOTICE = 'We could not confirm these inspections still exist, so the receiving office may refuse some of them.';
 
 export const NOTHING_TO_EXPORT = 'There is nothing to export.';

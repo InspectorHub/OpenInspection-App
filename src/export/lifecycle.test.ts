@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { installStrictGlobals, restoreGlobals } from '../test-support/strict-globals';
-import { leftOutNotes, preflightLeftOutNotes, summaryText } from './copy';
+import { buildProgressText, leftOutNotes, preflightLeftOutNotes, summaryText } from './copy';
 import { createExporter, type ExportDone, type ExporterDeps } from './exporter';
 import { EXPORT_RETAIN_MS, exportFileName } from './format';
 import { RECONCILE_WAIT_MS, reconcileGateFor } from './reconcile-gate';
@@ -182,6 +182,13 @@ describe('what the person is told about the file', () => {
     const resultNotes = leftOutNotes(done({ omitted: { videos: 1, photoEdits: 1, skippedWrites: 0, failedWrites: 0, creationRefused: 0, alreadyOnServer: 0, reportIdUnknown: 0 } }));
     expect(resultNotes).toContain('Recorded video clips cannot be exported. 1 inspection has clips that stay on this device.');
     expect(resultNotes).toContain('Photo crops and annotations cannot be exported. 1 inspection has some that stay on this device.');
+  });
+
+  it('the build progress names inspections and photos packed so far, against the plan totals', () => {
+    expect(buildProgressText({ inspectionsPacked: 1, inspectionsTotal: 3, photosPacked: 0, photosTotal: 80 })).toBe('Packed 1 of 3 inspections · 0 of 80 photos…');
+    expect(buildProgressText({ inspectionsPacked: 3, inspectionsTotal: 3, photosPacked: 24, photosTotal: 80 })).toBe('Packed 3 of 3 inspections · 24 of 80 photos…');
+    expect(buildProgressText({ inspectionsPacked: 1, inspectionsTotal: 1, photosPacked: 1, photosTotal: 1 })).toBe('Packed 1 of 1 inspection · 1 of 1 photo…');
+    expect(buildProgressText({ inspectionsPacked: 2, inspectionsTotal: 2, photosPacked: 0, photosTotal: 0 })).toBe('Packed 2 of 2 inspections…');
   });
 });
 

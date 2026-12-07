@@ -5,7 +5,7 @@ import type { TimerPort } from '../collab/timers';
 import type { Clock } from '../platform/clock';
 import type { Db } from '../platform/db';
 import type { Files } from '../platform/files';
-import { buildPackage } from './build-package';
+import { buildPackage, type BuildProgress } from './build-package';
 import { collectPlan, type ExportIdentity, type OmittedCounts } from './collect';
 import { PACKAGE_ID_PATTERN, exportFileName } from './format';
 import type { ReconcileGate } from './reconcile-gate';
@@ -62,7 +62,11 @@ export interface RunOptions {
   confirmed: boolean;
   /** The `ids` of that preflight: inspections that are no longer exportable when the archive is built are counted, not hidden. */
   expected?: readonly string[] | undefined;
+  /** Called as inspections and photos are packed, so the person sees the build move instead of a bare busy state. */
+  onProgress?: (progress: BuildProgress) => void;
 }
+
+export type { BuildProgress };
 
 export type ExportFailure = 'not_signed_in' | 'invalid_account' | 'build_failed' | 'share_failed';
 
@@ -150,7 +154,7 @@ export function createExporter(deps: ExporterDeps): Exporter {
     const changedSincePrepare = (options.expected ?? []).filter((id) => !taken.has(id)).length;
     if (plan.inspections.length === 0) return changedSincePrepare > 0 ? { kind: 'nothing', changedSincePrepare } : { kind: 'nothing' };
 
-    const built = buildPackage(plan, { db: deps.db, files: deps.files, exportedAt: new Date(startedAt).toISOString() });
+    const built = buildPackage(plan, { db: deps.db, files: deps.files, exportedAt: new Date(startedAt).toISOString(), ...(options.onProgress === undefined ? {} : { onProgress: options.onProgress }) });
     let shared: Awaited<ReturnType<typeof writeAndShare>>;
     try {
       shared = await writeAndShare({ files: deps.files, sharer: deps.sharer, platform: deps.platform, timers: deps.timers }, exportFileName(startedAt), built.chunks);

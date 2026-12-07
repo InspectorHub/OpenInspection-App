@@ -176,7 +176,7 @@ describe('pressing Export twice in one frame', () => {
     const dialog = await ready();
     await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Export' }));
     await inSheet;
-    expect(within(dialog).getByText('Preparing the export…')).toHaveAttribute('role', 'status');
+    expect(within(dialog).getByText('Packed 2 of 2 inspections · 2 of 2 photos…')).toHaveAttribute('role', 'status');
     expect(within(dialog).getByRole('button', { name: 'Export' })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await act(async () => {
@@ -212,6 +212,18 @@ describe('what the person is told afterwards', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Export' }));
     const result = await screen.findByRole('dialog');
     expect(within(result).getByText(UNCONFIRMED)).toBeInTheDocument();
+  });
+
+  it('the unconfirmed warning is first on the result, before the counts', async () => {
+    const world = await createExportWorld();
+    await threeWithOneQuarantined(world);
+    view(world, { reconcile: () => Promise.resolve(false) });
+    await ready();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Export' }));
+    const result = await screen.findByRole('dialog');
+    const text = result.textContent ?? '';
+    expect(text.indexOf(UNCONFIRMED)).toBeGreaterThan(-1);
+    expect(text.indexOf(UNCONFIRMED)).toBeLessThan(text.indexOf('2 inspections, 2 photos'));
   });
 
   it('a cancelled share says so, and that the file was deleted', async () => {
