@@ -7,7 +7,8 @@ import { createAndroidAuthSession } from '../auth/auth-session';
 import { createHeldAuthSession, createWorld, type HeldAuthSession, type World } from '../app/test-support/world';
 import { AUTH_ERROR_CODES, AUTH_ERROR_MESSAGES, AuthError } from '../auth/errors';
 import type { SignInResult } from '../auth/pkce-login';
-import { SignIn } from './SignIn';
+import { createManualTimers } from '../collab/test-support/manual-timers';
+import { formatSignInCountdown, SignIn } from './SignIn';
 
 afterEach(cleanup);
 
@@ -208,6 +209,55 @@ describe('SignIn errors', () => {
   it('a clean start shows no error', async () => {
     await renderSignIn();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('SignIn expiry countdown', () => {
+  async function renderWaiting() {
+    const timers = createManualTimers();
+    const world = await createWorld({ authSession: (server) => createHeldAuthSession(server) });
+    render(<SignIn services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} timers={timers} />);
+    return { world, timers };
+  }
+
+  it('shows a live countdown from 10:00 while waiting, and names the two failure modes', async () => {
+    const { world, timers } = await renderWaiting();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByTestId('sign-in-countdown')).toHaveTextContent('Sign-in expires in 10:00');
+    expect(screen.getByText(/sign-in page is closed/i)).toBeInTheDocument();
+    expect(screen.getByText(/app is closed before it finishes/i)).toBeInTheDocument();
+    act(() => {
+      world.clock.advance(65_000);
+      timers.fireWithDelay(1000);
+    });
+    expect(screen.getByTestId('sign-in-countdown')).toHaveTextContent('Sign-in expires in 8:55');
+  });
+
+  it('the countdown goes away when the sign-in is cancelled', async () => {
+    await renderWaiting();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByTestId('sign-in-countdown')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(screen.queryByTestId('sign-in-countdown')).toBeNull();
+  });
+
+  it('an expired sign-in says the page may have been closed or the app was closed', async () => {
+    const { world } = await renderSignIn();
+    vi.spyOn(world.services.flow, 'signIn').mockRejectedValue(new AuthError('sign_in_expired'));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/sign-in page may have been closed/i);
+    expect(alert).toHaveTextContent(/app was closed before it finished/i);
+  });
+
+  it('formats the countdown', () => {
+    expect(formatSignInCountdown(600_000)).toBe('10:00');
+    expect(formatSignInCountdown(599_500)).toBe('10:00');
+    expect(formatSignInCountdown(59_000)).toBe('0:59');
+    expect(formatSignInCountdown(0)).toBe('0:00');
+    expect(formatSignInCountdown(-5_000)).toBe('0:00');
   });
 });
 

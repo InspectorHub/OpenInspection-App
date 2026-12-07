@@ -59,7 +59,7 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   callback_invalid: 'The sign-in response could not be verified.',
   sign_in_denied: 'Sign-in was not approved.',
   sign_in_cancelled: 'Sign-in was cancelled.',
-  sign_in_expired: 'The sign-in took too long. Please try again.',
+  sign_in_expired: 'The sign-in took too long — the sign-in page may have been closed, or the app was closed before it finished. Please try again.',
   sign_in_in_progress: 'A sign-in is already in progress.',
   sign_in_failed: 'Sign-in failed. Please try again.',
   scope_mismatch: 'The server granted different access than the app asked for.',

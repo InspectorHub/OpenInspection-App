@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { CompatNotice } from '../app/compat-notice';
 import type { AppServices } from '../app/compose';
+import { PENDING_LOGIN_TTL_MS } from '../auth/auth-session';
 import { isAuthError, type IdentityMismatch } from '../auth/errors';
 import type { SignInResult } from '../auth/pkce-login';
+import { realTimers, type TimerPort } from '../collab/timers';
 import { BuildExpiry } from './BuildExpiry';
 import { IdentityMismatchPanel } from './IdentityMismatchPanel';
 import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
@@ -22,9 +24,17 @@ export interface SignInProps {
   onWiping?(wiping: boolean): void;
   /** Present when this screen was reached from the lock screen: returns to it, with the lock evaluated again. */
   onBack?(): void;
+  /** The timers behind the sign-in countdown. Defaults to the real ones. */
+  timers?: TimerPort;
 }
 
-export function SignIn({ services, origin, relogin, notices, onSignedIn, onChangeServer, onWiping, onBack }: SignInProps) {
+/** "10:00", "9:59", "0:00": whole seconds left, never below zero. */
+export function formatSignInCountdown(msRemaining: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(msRemaining / 1000));
+  return `${String(Math.floor(totalSeconds / 60))}:${String(totalSeconds % 60).padStart(2, '0')}`;
+}
+
+export function SignIn({ services, origin, relogin, notices, onSignedIn, onChangeServer, onWiping, onBack, timers = realTimers }: SignInProps) {
   const { flow } = services;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +42,10 @@ export function SignIn({ services, origin, relogin, notices, onSignedIn, onChang
   const [mismatch, setMismatch] = useState<IdentityMismatch | null>(null);
   const [cleared, setCleared] = useState(false);
   const [browserClosed, setBrowserClosed] = useState(false);
+  /** When the waiting sign-in expires (the login session's own time limit); null while idle. */
+  const [deadline, setDeadline] = useState<number | null>(null);
+  /** The clock reading the countdown was last rendered from; re-read once a second while waiting. */
+  const [nowMs, setNowMs] = useState(() => services.clock.now());
   const latch = useActionLatch();
 
   // The same Back as the button: reached from the lock screen, back returns to it. While a login page is open the press is
@@ -48,17 +62,29 @@ export function SignIn({ services, origin, relogin, notices, onSignedIn, onChang
     return flow.onBrowserClosed(() => setBrowserClosed(true));
   }, [busy, flow]);
 
+  // The countdown ticks once a second while a sign-in is waiting, from the same clock the app
+  // reads everywhere else. No live region: a value that changes every second would spam a screen reader.
+  useEffect(() => {
+    if (deadline === null) return undefined;
+    const handle = timers.setTimeout(() => setNowMs(services.clock.now()), 1000);
+    return () => timers.clearTimeout(handle);
+  }, [deadline, nowMs, services.clock, timers]);
+
   async function signIn(): Promise<void> {
     setError(null);
     setMismatch(null);
     setBrowserClosed(false);
+    setDeadline(services.clock.now() + PENDING_LOGIN_TTL_MS);
     setBusy(true);
     try {
-      onSignedIn(await flow.signIn(origin));
+      const result = await flow.signIn(origin);
+      setDeadline(null);
+      onSignedIn(result);
     } catch (err) {
       // A cancel is the person's own choice: back to the button, with nothing to explain.
       if (isAuthError(err) && err.code === 'identity_mismatch' && err.mismatch) setMismatch(err.mismatch);
       else if (!(isAuthError(err) && err.code === 'sign_in_cancelled')) setError(messageFor(err));
+      setDeadline(null);
       setBusy(false);
     }
   }
@@ -97,6 +123,17 @@ export function SignIn({ services, origin, relogin, notices, onSignedIn, onChang
         />
       )}
       {busy && browserClosed && <Notice tone="info">The sign-in page was closed. If you did not finish signing in, tap Cancel and try again.</Notice>}
+      {busy && deadline !== null && (
+        <>
+          <p data-testid="sign-in-countdown" className="text-base font-semibold text-ih-fg-1">
+            Sign-in expires in {formatSignInCountdown(deadline - nowMs)}
+          </p>
+          <Body>
+            Finish signing in on the page that just opened, and keep this app open until it completes. If the sign-in page is closed, or this app is closed
+            before it finishes, the sign-in can&apos;t complete — tap Cancel and try again.
+          </Body>
+        </>
+      )}
       <div className="flex flex-col gap-3">
         {busy ? (
           <>
