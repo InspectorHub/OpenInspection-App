@@ -3,7 +3,7 @@
   "info": {
     "title": "OpenInspection Native Contract",
     "version": "native-contract",
-    "x-source-sha256": "877f9ba1a6765a716be3f652c0fb03b2909d2c95147b7c13b73d530bdf172a5f"
+    "x-source-sha256": "f9d9de514ab71e03bf4850691bcaf4c42ec259ef9d217c08cbd0c10d9edf563f"
   },
   "paths": {
     "/api/inspections": {
@@ -92,6 +92,237 @@
           },
           "400": {
             "description": "The inspection is cancelled. Bring it back with POST /{id}/uncancel first (#81)."
+          }
+        }
+      }
+    },
+    "/api/inspections/{id}/pca-narrative": {
+      "patch": {
+        "operationId": "patchInspectionPcaNarrative",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Inspection id whose PCA narrative is patched"
+            },
+            "required": true,
+            "description": "Inspection id whose PCA narrative is patched",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "transmittalLetter": {
+                    "type": "string",
+                    "description": "Transmittal Letter narrative block"
+                  },
+                  "summaryGeneralDescription": {
+                    "type": "string",
+                    "description": "Executive Summary 1.1 General Description block"
+                  },
+                  "summaryPhysicalCondition": {
+                    "type": "string",
+                    "description": "Executive Summary 1.2 General Physical Condition block"
+                  },
+                  "summaryRecommendations": {
+                    "type": "string",
+                    "description": "Executive Summary 1.5 Recommendations block"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "description": "Introduction 2.1 Purpose narrative block"
+                  },
+                  "scopeOfWork": {
+                    "type": "string",
+                    "description": "Introduction 2.2 Scope of Work block (methodology folds in)"
+                  },
+                  "limitationsExceptions": {
+                    "type": "string",
+                    "description": "Introduction 2.3 Limitations and Exceptions block"
+                  },
+                  "reconnaissance": {
+                    "type": "string",
+                    "description": "Introduction 2.4 General Property Reconnaissance block"
+                  },
+                  "additionalConsiderations": {
+                    "type": "string",
+                    "description": "Additional Considerations narrative block"
+                  },
+                  "userReliance": {
+                    "type": "string",
+                    "description": "Reliance §4.2.1 — parties entitled to rely on the report"
+                  },
+                  "pointInTime": {
+                    "type": "string",
+                    "description": "Reliance §4.2.3 — point-in-time assessment limitation"
+                  },
+                  "siteSpecific": {
+                    "type": "string",
+                    "description": "Reliance §4.2.4 — site-specific scope limitation"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved narrative"
+          }
+        }
+      }
+    },
+    "/api/inspections/{id}/property-facts": {
+      "patch": {
+        "operationId": "patchInspectionPropertyFact",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Id of the inspection whose property facts are changed."
+            },
+            "required": true,
+            "description": "Id of the inspection whose property facts are changed.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropertyFactsWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/api/inspections/{id}/inspector-signature": {
+      "post": {
+        "operationId": "createInspectionInspectorSignature",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Inspection id."
+            },
+            "required": true,
+            "description": "Inspection id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectorSignature"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved"
+          }
+        }
+      }
+    },
+    "/api/inspections/{id}/statutory-details": {
+      "patch": {
+        "operationId": "updateInspectionStatutoryDetails",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Inspection ID"
+            },
+            "required": true,
+            "description": "Inspection ID",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inspectorSignatureDate": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+                    "description": "The day the inspector signed — NOT the day of the visit. Empty clears it."
+                  },
+                  "employeePrintedName": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 120,
+                    "description": "The second signer FL OIR-B1-1802 page 5 prints. Empty clears it. Up to 120 characters."
+                  },
+                  "ownerName": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 120,
+                    "description": "The property OWNER, who is frequently not the client. Empty clears it. Up to 120 characters."
+                  },
+                  "ownerEmail": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 200,
+                    "description": "The owner's email. Empty clears it. Up to 200 characters."
+                  },
+                  "ownerMailingAddress": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 300,
+                    "description": "Where the owner receives post, which may not be the property. Empty clears it. Up to 300 characters."
+                  },
+                  "ownerHomePhone": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 40,
+                    "description": "The owner's home number. The form prints three separate boxes. Up to 40 characters."
+                  },
+                  "ownerWorkPhone": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 40,
+                    "description": "The owner's work number. Up to 40 characters."
+                  },
+                  "ownerCellPhone": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 40,
+                    "description": "The owner's mobile number. Up to 40 characters."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded, and the whole record comes back"
+          },
+          "404": {
+            "description": "No such inspection, or its template declares no statutory form"
           }
         }
       }
@@ -340,6 +571,204 @@
                                 "additionalProperties": false,
                                 "description": "Where the item was imported from; null or absent for items authored in the editor."
                               },
+                              "richStash": {
+                                "type": "object",
+                                "properties": {
+                                  "ratingOptions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard."
+                                  },
+                                  "ratingCustom": {
+                                    "type": "object",
+                                    "properties": {
+                                      "defectOptions": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Words in this item ratingOptions that count as defect."
+                                      },
+                                      "pendingDefectReview": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Backfill-guessed defect words not yet confirmed or unchecked, one per word."
+                                      },
+                                      "orderDeviationConfirmed": {
+                                        "type": "boolean",
+                                        "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                      },
+                                      "abbreviations": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Explicit per-item rating override of this item, stashed with its words."
+                                  },
+                                  "tabs": {
+                                    "type": "object",
+                                    "properties": {
+                                      "information": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned information comments offered on the Information tab of the item: general statements about what was observed."
+                                      },
+                                      "limitations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection."
+                                      },
+                                      "defects": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned defect entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading naming the defect, shown above its comment in the editor and report."
+                                            },
+                                            "category": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary."
+                                            },
+                                            "location": {
+                                              "type": "string",
+                                              "description": "Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text narrative describing the defect, inserted into the report when the entry is included."
+                                            },
+                                            "photos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "description": "Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the defect is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "category",
+                                            "location",
+                                            "comment",
+                                            "photos",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos."
+                                      }
+                                    },
+                                    "required": [
+                                      "information",
+                                      "limitations",
+                                      "defects"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Information, Limitations and Defects canned-comment tabs of this item."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich."
+                              },
                               "parentId": {
                                 "type": "string",
                                 "nullable": true,
@@ -384,6 +813,14 @@
                                   "orderDeviationConfirmed": {
                                     "type": "boolean",
                                     "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                  },
+                                  "abbreviations": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
                                   }
                                 },
                                 "additionalProperties": false,
@@ -696,6 +1133,204 @@
                                 "additionalProperties": false,
                                 "description": "Where the item was imported from; null or absent for items authored in the editor."
                               },
+                              "richStash": {
+                                "type": "object",
+                                "properties": {
+                                  "ratingOptions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard."
+                                  },
+                                  "ratingCustom": {
+                                    "type": "object",
+                                    "properties": {
+                                      "defectOptions": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Words in this item ratingOptions that count as defect."
+                                      },
+                                      "pendingDefectReview": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Backfill-guessed defect words not yet confirmed or unchecked, one per word."
+                                      },
+                                      "orderDeviationConfirmed": {
+                                        "type": "boolean",
+                                        "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                      },
+                                      "abbreviations": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Explicit per-item rating override of this item, stashed with its words."
+                                  },
+                                  "tabs": {
+                                    "type": "object",
+                                    "properties": {
+                                      "information": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned information comments offered on the Information tab of the item: general statements about what was observed."
+                                      },
+                                      "limitations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection."
+                                      },
+                                      "defects": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned defect entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading naming the defect, shown above its comment in the editor and report."
+                                            },
+                                            "category": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary."
+                                            },
+                                            "location": {
+                                              "type": "string",
+                                              "description": "Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text narrative describing the defect, inserted into the report when the entry is included."
+                                            },
+                                            "photos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "description": "Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the defect is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "category",
+                                            "location",
+                                            "comment",
+                                            "photos",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos."
+                                      }
+                                    },
+                                    "required": [
+                                      "information",
+                                      "limitations",
+                                      "defects"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Information, Limitations and Defects canned-comment tabs of this item."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich."
+                              },
                               "parentId": {
                                 "type": "string",
                                 "nullable": true,
@@ -908,6 +1543,204 @@
                                 "additionalProperties": false,
                                 "description": "Where the item was imported from; null or absent for items authored in the editor."
                               },
+                              "richStash": {
+                                "type": "object",
+                                "properties": {
+                                  "ratingOptions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard."
+                                  },
+                                  "ratingCustom": {
+                                    "type": "object",
+                                    "properties": {
+                                      "defectOptions": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Words in this item ratingOptions that count as defect."
+                                      },
+                                      "pendingDefectReview": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Backfill-guessed defect words not yet confirmed or unchecked, one per word."
+                                      },
+                                      "orderDeviationConfirmed": {
+                                        "type": "boolean",
+                                        "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                      },
+                                      "abbreviations": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Explicit per-item rating override of this item, stashed with its words."
+                                  },
+                                  "tabs": {
+                                    "type": "object",
+                                    "properties": {
+                                      "information": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned information comments offered on the Information tab of the item: general statements about what was observed."
+                                      },
+                                      "limitations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection."
+                                      },
+                                      "defects": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned defect entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading naming the defect, shown above its comment in the editor and report."
+                                            },
+                                            "category": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary."
+                                            },
+                                            "location": {
+                                              "type": "string",
+                                              "description": "Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text narrative describing the defect, inserted into the report when the entry is included."
+                                            },
+                                            "photos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "description": "Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the defect is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "category",
+                                            "location",
+                                            "comment",
+                                            "photos",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos."
+                                      }
+                                    },
+                                    "required": [
+                                      "information",
+                                      "limitations",
+                                      "defects"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Information, Limitations and Defects canned-comment tabs of this item."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich."
+                              },
                               "parentId": {
                                 "type": "string",
                                 "nullable": true,
@@ -1077,6 +1910,204 @@
                                 ],
                                 "additionalProperties": false,
                                 "description": "Where the item was imported from; null or absent for items authored in the editor."
+                              },
+                              "richStash": {
+                                "type": "object",
+                                "properties": {
+                                  "ratingOptions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard."
+                                  },
+                                  "ratingCustom": {
+                                    "type": "object",
+                                    "properties": {
+                                      "defectOptions": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Words in this item ratingOptions that count as defect."
+                                      },
+                                      "pendingDefectReview": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Backfill-guessed defect words not yet confirmed or unchecked, one per word."
+                                      },
+                                      "orderDeviationConfirmed": {
+                                        "type": "boolean",
+                                        "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                      },
+                                      "abbreviations": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Explicit per-item rating override of this item, stashed with its words."
+                                  },
+                                  "tabs": {
+                                    "type": "object",
+                                    "properties": {
+                                      "information": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned information comments offered on the Information tab of the item: general statements about what was observed."
+                                      },
+                                      "limitations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection."
+                                      },
+                                      "defects": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned defect entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading naming the defect, shown above its comment in the editor and report."
+                                            },
+                                            "category": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary."
+                                            },
+                                            "location": {
+                                              "type": "string",
+                                              "description": "Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text narrative describing the defect, inserted into the report when the entry is included."
+                                            },
+                                            "photos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "description": "Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the defect is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "category",
+                                            "location",
+                                            "comment",
+                                            "photos",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos."
+                                      }
+                                    },
+                                    "required": [
+                                      "information",
+                                      "limitations",
+                                      "defects"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Information, Limitations and Defects canned-comment tabs of this item."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich."
                               },
                               "parentId": {
                                 "type": "string",
@@ -1290,6 +2321,204 @@
                                 "additionalProperties": false,
                                 "description": "Where the item was imported from; null or absent for items authored in the editor."
                               },
+                              "richStash": {
+                                "type": "object",
+                                "properties": {
+                                  "ratingOptions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard."
+                                  },
+                                  "ratingCustom": {
+                                    "type": "object",
+                                    "properties": {
+                                      "defectOptions": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Words in this item ratingOptions that count as defect."
+                                      },
+                                      "pendingDefectReview": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Backfill-guessed defect words not yet confirmed or unchecked, one per word."
+                                      },
+                                      "orderDeviationConfirmed": {
+                                        "type": "boolean",
+                                        "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                      },
+                                      "abbreviations": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Explicit per-item rating override of this item, stashed with its words."
+                                  },
+                                  "tabs": {
+                                    "type": "object",
+                                    "properties": {
+                                      "information": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned information comments offered on the Information tab of the item: general statements about what was observed."
+                                      },
+                                      "limitations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection."
+                                      },
+                                      "defects": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned defect entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading naming the defect, shown above its comment in the editor and report."
+                                            },
+                                            "category": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary."
+                                            },
+                                            "location": {
+                                              "type": "string",
+                                              "description": "Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text narrative describing the defect, inserted into the report when the entry is included."
+                                            },
+                                            "photos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "description": "Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the defect is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "category",
+                                            "location",
+                                            "comment",
+                                            "photos",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos."
+                                      }
+                                    },
+                                    "required": [
+                                      "information",
+                                      "limitations",
+                                      "defects"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Information, Limitations and Defects canned-comment tabs of this item."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich."
+                              },
                               "parentId": {
                                 "type": "string",
                                 "nullable": true,
@@ -1501,6 +2730,204 @@
                                 ],
                                 "additionalProperties": false,
                                 "description": "Where the item was imported from; null or absent for items authored in the editor."
+                              },
+                              "richStash": {
+                                "type": "object",
+                                "properties": {
+                                  "ratingOptions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard."
+                                  },
+                                  "ratingCustom": {
+                                    "type": "object",
+                                    "properties": {
+                                      "defectOptions": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Words in this item ratingOptions that count as defect."
+                                      },
+                                      "pendingDefectReview": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Backfill-guessed defect words not yet confirmed or unchecked, one per word."
+                                      },
+                                      "orderDeviationConfirmed": {
+                                        "type": "boolean",
+                                        "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                      },
+                                      "abbreviations": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Explicit per-item rating override of this item, stashed with its words."
+                                  },
+                                  "tabs": {
+                                    "type": "object",
+                                    "properties": {
+                                      "information": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned information comments offered on the Information tab of the item: general statements about what was observed."
+                                      },
+                                      "limitations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection."
+                                      },
+                                      "defects": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned defect entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading naming the defect, shown above its comment in the editor and report."
+                                            },
+                                            "category": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary."
+                                            },
+                                            "location": {
+                                              "type": "string",
+                                              "description": "Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text narrative describing the defect, inserted into the report when the entry is included."
+                                            },
+                                            "photos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "description": "Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the defect is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "category",
+                                            "location",
+                                            "comment",
+                                            "photos",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos."
+                                      }
+                                    },
+                                    "required": [
+                                      "information",
+                                      "limitations",
+                                      "defects"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Information, Limitations and Defects canned-comment tabs of this item."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich."
                               },
                               "parentId": {
                                 "type": "string",
@@ -1714,6 +3141,204 @@
                                 "additionalProperties": false,
                                 "description": "Where the item was imported from; null or absent for items authored in the editor."
                               },
+                              "richStash": {
+                                "type": "object",
+                                "properties": {
+                                  "ratingOptions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard."
+                                  },
+                                  "ratingCustom": {
+                                    "type": "object",
+                                    "properties": {
+                                      "defectOptions": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Words in this item ratingOptions that count as defect."
+                                      },
+                                      "pendingDefectReview": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Backfill-guessed defect words not yet confirmed or unchecked, one per word."
+                                      },
+                                      "orderDeviationConfirmed": {
+                                        "type": "boolean",
+                                        "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                      },
+                                      "abbreviations": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Explicit per-item rating override of this item, stashed with its words."
+                                  },
+                                  "tabs": {
+                                    "type": "object",
+                                    "properties": {
+                                      "information": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned information comments offered on the Information tab of the item: general statements about what was observed."
+                                      },
+                                      "limitations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection."
+                                      },
+                                      "defects": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned defect entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading naming the defect, shown above its comment in the editor and report."
+                                            },
+                                            "category": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary."
+                                            },
+                                            "location": {
+                                              "type": "string",
+                                              "description": "Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text narrative describing the defect, inserted into the report when the entry is included."
+                                            },
+                                            "photos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "description": "Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the defect is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "category",
+                                            "location",
+                                            "comment",
+                                            "photos",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos."
+                                      }
+                                    },
+                                    "required": [
+                                      "information",
+                                      "limitations",
+                                      "defects"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Information, Limitations and Defects canned-comment tabs of this item."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich."
+                              },
                               "parentId": {
                                 "type": "string",
                                 "nullable": true,
@@ -1926,6 +3551,204 @@
                                 "additionalProperties": false,
                                 "description": "Where the item was imported from; null or absent for items authored in the editor."
                               },
+                              "richStash": {
+                                "type": "object",
+                                "properties": {
+                                  "ratingOptions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard."
+                                  },
+                                  "ratingCustom": {
+                                    "type": "object",
+                                    "properties": {
+                                      "defectOptions": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Words in this item ratingOptions that count as defect."
+                                      },
+                                      "pendingDefectReview": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Backfill-guessed defect words not yet confirmed or unchecked, one per word."
+                                      },
+                                      "orderDeviationConfirmed": {
+                                        "type": "boolean",
+                                        "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                      },
+                                      "abbreviations": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Explicit per-item rating override of this item, stashed with its words."
+                                  },
+                                  "tabs": {
+                                    "type": "object",
+                                    "properties": {
+                                      "information": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned information comments offered on the Information tab of the item: general statements about what was observed."
+                                      },
+                                      "limitations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection."
+                                      },
+                                      "defects": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned defect entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading naming the defect, shown above its comment in the editor and report."
+                                            },
+                                            "category": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary."
+                                            },
+                                            "location": {
+                                              "type": "string",
+                                              "description": "Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text narrative describing the defect, inserted into the report when the entry is included."
+                                            },
+                                            "photos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "description": "Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the defect is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "category",
+                                            "location",
+                                            "comment",
+                                            "photos",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos."
+                                      }
+                                    },
+                                    "required": [
+                                      "information",
+                                      "limitations",
+                                      "defects"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Information, Limitations and Defects canned-comment tabs of this item."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich."
+                              },
                               "parentId": {
                                 "type": "string",
                                 "nullable": true,
@@ -2095,6 +3918,204 @@
                                 ],
                                 "additionalProperties": false,
                                 "description": "Where the item was imported from; null or absent for items authored in the editor."
+                              },
+                              "richStash": {
+                                "type": "object",
+                                "properties": {
+                                  "ratingOptions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "description": "Rating words of this item, stashed only when the item is custom-marked (ratingCustom present); an unmarked item derives its words from the template standard."
+                                  },
+                                  "ratingCustom": {
+                                    "type": "object",
+                                    "properties": {
+                                      "defectOptions": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Words in this item ratingOptions that count as defect."
+                                      },
+                                      "pendingDefectReview": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Backfill-guessed defect words not yet confirmed or unchecked, one per word."
+                                      },
+                                      "orderDeviationConfirmed": {
+                                        "type": "boolean",
+                                        "description": "The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again."
+                                      },
+                                      "abbreviations": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "description": "Owner-edited abbreviations, word to abbreviation. Only deviations from the derived default (same-label inheritance, else the first-3-letters default) are stored, so inheritance stays live when the standard changes."
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "description": "Explicit per-item rating override of this item, stashed with its words."
+                                  },
+                                  "tabs": {
+                                    "type": "object",
+                                    "properties": {
+                                      "information": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned information comments offered on the Information tab of the item: general statements about what was observed."
+                                      },
+                                      "limitations": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned information or limitation entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading shown above the comment text in the editor."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the entry is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "comment",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned limitation comments offered on the Limitations tab of the item: conditions that restricted the inspection."
+                                      },
+                                      "defects": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Stable id of the canned defect entry within the template; an inspection records which entries are included by this id."
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Short heading naming the defect, shown above its comment in the editor and report."
+                                            },
+                                            "category": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "Defect category the entry belongs to: the id of one of the company defect categories, or a legacy seed name. The category decides whether the defect appears in the report summary."
+                                            },
+                                            "location": {
+                                              "type": "string",
+                                              "description": "Free-text location of the defect in the property, for example the northeast corner; empty in a template and filled in by the inspector."
+                                            },
+                                            "comment": {
+                                              "type": "string",
+                                              "description": "Plain-text narrative describing the defect, inserted into the report when the entry is included."
+                                            },
+                                            "photos": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "description": "Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead."
+                                            },
+                                            "default": {
+                                              "type": "boolean",
+                                              "description": "When true the defect is included automatically on new inspections; when false the inspector must switch it on."
+                                            },
+                                            "abbrev": {
+                                              "type": "string",
+                                              "maxLength": 12,
+                                              "description": "Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "category",
+                                            "location",
+                                            "comment",
+                                            "photos",
+                                            "default"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "description": "Canned defect entries offered on the Defects tab of the item; each carries a category, location, comment and photos."
+                                      }
+                                    },
+                                    "required": [
+                                      "information",
+                                      "limitations",
+                                      "defects"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Information, Limitations and Defects canned-comment tabs of this item."
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Rich-item data preserved across a type switch away from rich: the canned-comment tabs, and for a custom-marked item its own rating words and override marker. Restored when the type switches back to rich."
                               },
                               "parentId": {
                                 "type": "string",
@@ -2342,6 +4363,14 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "Commercial subtype id; only meaningful when propertyType = commercial"
+              },
+              "ncSummary": {
+                "type": "boolean",
+                "description": "True when reports from this template carry the NC summary page first (G.S. 143-151.58(a1)). Absent or false means no summary page."
+              },
+              "summaryPage": {
+                "type": "boolean",
+                "description": "True when reports from this template carry the generic summary page first. Absent or false means no summary page."
               }
             },
             "required": [
@@ -2550,6 +4579,151 @@
           "templateId"
         ],
         "description": "Inspection details; an optional client-generated id makes a repeated create return the existing inspection"
+      },
+      "InspectorSignature": {
+        "type": "object",
+        "properties": {
+          "signatureBase64": {
+            "type": "string",
+            "minLength": 100,
+            "maxLength": 500000,
+            "description": "Signature image encoded as base64 text. 100-500000 characters."
+          },
+          "signedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "description": "When the inspector signed, as a Unix timestamp in milliseconds. Integer, greater than 0."
+          }
+        },
+        "required": [
+          "signatureBase64",
+          "signedAt"
+        ],
+        "description": "The signature image and the time the inspector signed."
+      },
+      "PropertyFacts": {
+        "type": "object",
+        "properties": {
+          "yearBuilt": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1800,
+            "maximum": 2100,
+            "example": 1990,
+            "description": "Year the building was built. Integer between 1800 and 2100."
+          },
+          "sqft": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1000000,
+            "example": 1800,
+            "description": "Building floor area in square feet. Integer between 0 and 1000000."
+          },
+          "foundationType": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "basement",
+              "slab",
+              "crawlspace",
+              "other",
+              null
+            ],
+            "example": "basement",
+            "description": "Type of foundation under the building, shown in the Property Facts strip. One of: basement, slab, crawlspace, other."
+          },
+          "lotSize": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50,
+            "example": "0.25 acres",
+            "description": "Size of the lot as free text including its unit, for example 0.25 acres or 10,000 sqft; it is stored without parsing. Up to 50 characters."
+          },
+          "bedrooms": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 50,
+            "example": 3,
+            "description": "Number of bedrooms in the building. Integer between 0 and 50."
+          },
+          "bathrooms": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 50,
+            "example": 2.5,
+            "description": "Number of bathrooms in the building; half baths are written as .5. Between 0 and 50."
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "example": "Suite 200",
+            "description": "Unit / suite designation for the subject property (maps to the inspections.unit column). Null on properties with no unit. Up to 120 characters."
+          },
+          "county": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "example": "Travis County",
+            "description": "County the subject property sits in (maps to the inspections.county column). Autofilled at intake; editable in the Property Facts strip. Up to 120 characters."
+          },
+          "reportTier": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "light_commercial",
+              "full_pca",
+              null
+            ],
+            "example": "light_commercial",
+            "description": "Commercial report tier: light_commercial or full_pca. Null falls back to the resolver default."
+          },
+          "commercialSubtype": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64,
+            "example": "office",
+            "description": "Commercial subtype id (platform id or org-custom). Only meaningful when propertyType = commercial. Up to 64 characters."
+          }
+        },
+        "description": "Response payload"
+      },
+      "PropertyFactsWrite": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PropertyFacts"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "metadata": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "nullable": true
+                    }
+                  ]
+                },
+                "description": "Non-dedicated commercial subtype-preset fields, merged into the property_facts JSON envelope. null clears a key."
+              }
+            }
+          }
+        ],
+        "description": "Property Facts strip fields plus a metadata envelope for non-dedicated commercial subtype-preset fields."
       },
       "UpdateInspection": {
         "type": "object",

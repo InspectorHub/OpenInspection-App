@@ -131,6 +131,17 @@ const stringList =
   (value) =>
     Array.isArray(value) && value.length <= maxItems ? value.map((entry: unknown) => item(entry)) : invalid();
 
+/** A metadata value: a string, a finite number, a boolean, or null to clear the key. */
+const metadataValue: Field = (value) =>
+  typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean' || value === null ? value : invalid();
+
+/** A metadata envelope: a record of metadata values. Anything else is not a metadata envelope. */
+const metadataRecord: Field = (value) => {
+  if (!isRecord(value)) invalid();
+  for (const entry of Object.values(value)) metadataValue(entry);
+  return value;
+};
+
 /** Keeps only the listed keys; a listed key present with `undefined` counts as absent. */
 function shape(fields: Readonly<Record<string, Field>>, required: readonly string[]): (input: unknown) => Record<string, unknown> {
   return (input) => {
@@ -273,7 +284,201 @@ export const INSPECTION_COMPLETE: CommandDef = {
   sample: { inspectionId: 'local-1' },
 };
 
-export const DEFAULT_REGISTRY: CommandRegistry = [INSPECTION_CREATE, INSPECTION_UPDATE, INSPECTION_COMPLETE];
+/**
+ * The narrative blocks the PCA report prints (`PATCH /api/inspections/{id}/pca-narrative`). One block per queued row: the editor
+ * command carries a single key and value, and the server replaces that block (last-writer-wins), so repeating the row is harmless.
+ * The per-key bound is the payload cap in another form: a block past it would fail the cap anyway.
+ */
+export const PCA_NARRATIVE_KEYS: readonly string[] = [
+  'transmittalLetter',
+  'summaryGeneralDescription',
+  'summaryPhysicalCondition',
+  'summaryRecommendations',
+  'purpose',
+  'scopeOfWork',
+  'limitationsExceptions',
+  'reconnaissance',
+  'additionalConsiderations',
+  'userReliance',
+  'pointInTime',
+  'siteSpecific',
+];
+
+const parsePcaNarrative = (input: unknown): Record<string, unknown> => {
+  if (!isRecord(input)) return invalid();
+  const ref = parseInspectionRef(input);
+  const key = oneOf(PCA_NARRATIVE_KEYS)(input.key);
+  const value = str(0, 16384)(input.value);
+  return { inspectionId: ref.inspectionId, key, value };
+};
+
+export const INSPECTION_PCA_NARRATIVE: CommandDef = {
+  op: 'inspection.pca-narrative',
+  method: 'PATCH',
+  pathTemplate: '/api/inspections/{id}/pca-narrative',
+  scope: 'inspection',
+  idempotency: 'safe_to_repeat',
+  // The server's version guard exempts only the three first-version writes (create, update, complete): a build below the minimum gets
+  // 426 here, and the queue halts until the app is updated rather than retrying a call the server will keep refusing.
+  neverBlock: false,
+  registryVersion: 1,
+  parse: parsePcaNarrative,
+  inspectionIdOf: (payload) => idFrom(payload, 'inspectionId'),
+  body: (payload) => ({ [String(payload.key)]: payload.value }),
+  sample: { inspectionId: 'local-1', key: 'purpose', value: 'A walk-through survey.' },
+};
+
+/**
+ * The Property Facts strip (`PATCH /api/inspections/{id}/property-facts`). The bounds are the server's `PropertyFacts` schema, not the
+ * settings list: the two routes validate the same fields differently (the facts strip allows 50 bedrooms where the settings sheet
+ * allows 1000, and 1,000,000 sqft where the sheet allows 10,000,000). `metadata` carries the non-dedicated commercial subtype-preset
+ * fields the strip merges into the property_facts envelope.
+ */
+const propertyFactsFields: Readonly<Record<string, Field>> = {
+  yearBuilt: nullable(int(1800, 2100)),
+  sqft: nullable(int(0, 1000000)),
+  foundationType: nullable(oneOf(['basement', 'slab', 'crawlspace', 'other'])),
+  lotSize: nullable(str(0, 50)),
+  bedrooms: nullable(int(0, 50)),
+  bathrooms: nullable(num(0, 50)),
+  unit: nullable(str(0, 120)),
+  county: nullable(str(0, 120)),
+  reportTier: nullable(oneOf(['light_commercial', 'full_pca'])),
+  commercialSubtype: nullable(str(0, 64)),
+  metadata: metadataRecord,
+};
+
+/** The keys `inspection.property-facts` keeps. A caller checks its keys against this list first: a change with a key outside it must never reach the registry, which would drop the key without a word. */
+export const PROPERTY_FACTS_FIELD_NAMES: readonly string[] = Object.keys(propertyFactsFields);
+
+const parsePropertyFacts = (input: unknown): Record<string, unknown> => {
+  if (!isRecord(input)) return invalid();
+  const ref = parseInspectionRef(input);
+  const facts = shape(propertyFactsFields, [])(input.facts);
+  if (Object.keys(facts).length === 0) return invalid();
+  return { inspectionId: ref.inspectionId, facts };
+};
+
+export const INSPECTION_PROPERTY_FACTS: CommandDef = {
+  op: 'inspection.property-facts',
+  method: 'PATCH',
+  pathTemplate: '/api/inspections/{id}/property-facts',
+  scope: 'inspection',
+  idempotency: 'safe_to_repeat',
+  // See the pca-narrative note: this route is not one the server's version guard exempts.
+  neverBlock: false,
+  registryVersion: 1,
+  parse: parsePropertyFacts,
+  inspectionIdOf: (payload) => idFrom(payload, 'inspectionId'),
+  body: (payload) => payload.facts,
+  sample: { inspectionId: 'local-1', facts: { yearBuilt: 1990 } },
+};
+
+/**
+ * The inspector's signature (`POST /api/inspections/{id}/inspector-signature`). The signature is stamped at enqueue, not at replay:
+ * `signedAt` is when the inspector signed, and a replay a day later must not move it. The base64 image runs to 500,000 characters on
+ * the server's schema, so this command carries its own cap, like the create's snapshot cap.
+ */
+const parseInspectorSignature = (input: unknown): Record<string, unknown> => {
+  if (!isRecord(input)) return invalid();
+  const ref = parseInspectionRef(input);
+  const signatureBase64 = str(100, 500000)(input.signatureBase64);
+  const signedAt = int(1, Number.MAX_SAFE_INTEGER)(input.signedAt);
+  return { inspectionId: ref.inspectionId, signatureBase64, signedAt };
+};
+
+export const INSPECTION_SIGNATURE: CommandDef = {
+  op: 'inspection.inspector-signature',
+  method: 'POST',
+  pathTemplate: '/api/inspections/{id}/inspector-signature',
+  scope: 'inspection',
+  idempotency: 'safe_to_repeat',
+  // See the pca-narrative note: this route is not one the server's version guard exempts.
+  neverBlock: false,
+  registryVersion: 1,
+  maxPayloadBytes: 524288,
+  parse: parseInspectorSignature,
+  inspectionIdOf: (payload) => idFrom(payload, 'inspectionId'),
+  body: (payload) => ({ signatureBase64: payload.signatureBase64, signedAt: payload.signedAt }),
+  sample: { inspectionId: 'local-1', signatureBase64: 'x'.repeat(100), signedAt: 1780000000000 },
+};
+
+/**
+ * The statutory form's details (`PATCH /api/inspections/{id}/statutory-details`). The bounds are the server's schema: names and
+ * addresses to their lengths, the signature day as a civil date or empty to clear it.
+ */
+const statutoryDetailsFields: Readonly<Record<string, Field>> = {
+  inspectorSignatureDate: nullable((value) => (value === '' ? '' : civilDate(value))),
+  employeePrintedName: nullable(str(0, 120)),
+  ownerName: nullable(str(0, 120)),
+  ownerEmail: nullable(str(0, 200)),
+  ownerMailingAddress: nullable(str(0, 300)),
+  ownerHomePhone: nullable(str(0, 40)),
+  ownerWorkPhone: nullable(str(0, 40)),
+  ownerCellPhone: nullable(str(0, 40)),
+};
+
+/** The keys `inspection.statutory-details` keeps; see the property-facts note above. */
+export const STATUTORY_DETAILS_FIELD_NAMES: readonly string[] = Object.keys(statutoryDetailsFields);
+
+const parseStatutoryDetails = (input: unknown): Record<string, unknown> => {
+  if (!isRecord(input)) return invalid();
+  const ref = parseInspectionRef(input);
+  const details = shape(statutoryDetailsFields, [])(input.details);
+  if (Object.keys(details).length === 0) return invalid();
+  return { inspectionId: ref.inspectionId, details };
+};
+
+export const INSPECTION_STATUTORY_DETAILS: CommandDef = {
+  op: 'inspection.statutory-details',
+  method: 'PATCH',
+  pathTemplate: '/api/inspections/{id}/statutory-details',
+  scope: 'inspection',
+  idempotency: 'safe_to_repeat',
+  // See the pca-narrative note: this route is not one the server's version guard exempts.
+  neverBlock: false,
+  registryVersion: 1,
+  parse: parseStatutoryDetails,
+  inspectionIdOf: (payload) => idFrom(payload, 'inspectionId'),
+  body: (payload) => payload.details,
+  sample: { inspectionId: 'local-1', details: { ownerName: 'Pat Example' } },
+};
+
+/**
+ * The report cover (`PATCH /api/inspections/{id}`, the same route as `inspection.update` with a different body). The cover is the R2 key
+ * of a photo belonging to this inspection; null clears it. The route is one the server's version guard exempts, so this never blocks.
+ */
+const parseCover = (input: unknown): Record<string, unknown> => {
+  if (!isRecord(input)) return invalid();
+  const ref = parseInspectionRef(input);
+  const coverPhotoId = nullable(str(1, 512))(input.coverPhotoId);
+  return { inspectionId: ref.inspectionId, coverPhotoId };
+};
+
+export const INSPECTION_COVER: CommandDef = {
+  op: 'inspection.cover',
+  method: 'PATCH',
+  pathTemplate: '/api/inspections/{id}',
+  scope: 'inspection',
+  idempotency: 'safe_to_repeat',
+  neverBlock: true,
+  registryVersion: 1,
+  parse: parseCover,
+  inspectionIdOf: (payload) => idFrom(payload, 'inspectionId'),
+  body: (payload) => ({ coverPhotoId: payload.coverPhotoId }),
+  sample: { inspectionId: 'local-1', coverPhotoId: 'tenant/i1/item_uuid.jpg' },
+};
+
+export const DEFAULT_REGISTRY: CommandRegistry = [
+  INSPECTION_CREATE,
+  INSPECTION_UPDATE,
+  INSPECTION_COMPLETE,
+  INSPECTION_PCA_NARRATIVE,
+  INSPECTION_PROPERTY_FACTS,
+  INSPECTION_SIGNATURE,
+  INSPECTION_STATUTORY_DETAILS,
+  INSPECTION_COVER,
+];
 
 export function findCommand(registry: CommandRegistry, op: string): CommandDef | null {
   return registry.find((def) => def.op === op) ?? null;

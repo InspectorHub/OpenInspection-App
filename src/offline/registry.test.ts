@@ -4,7 +4,12 @@ import {
   ALLOWED_GLOBAL_OPS,
   DEFAULT_REGISTRY,
   INSPECTION_COMPLETE,
+  INSPECTION_COVER,
   INSPECTION_CREATE,
+  INSPECTION_PCA_NARRATIVE,
+  INSPECTION_PROPERTY_FACTS,
+  INSPECTION_SIGNATURE,
+  INSPECTION_STATUTORY_DETAILS,
   INSPECTION_UPDATE,
   MAX_PAYLOAD_BYTES,
   UPDATE_FIELD_NAMES,
@@ -41,17 +46,24 @@ function codeOf(fn: () => unknown): string {
 }
 
 describe('the registry lists exactly the first-version commands', () => {
-  it('has the three NEVER_BLOCK inspection commands, each at registry version 1', () => {
+  it('has the eight inspection commands, each at registry version 1, each safe to repeat', () => {
     expect(DEFAULT_REGISTRY.map((d) => `${d.method} ${d.pathTemplate} ${d.op}`)).toEqual([
       'POST /api/inspections inspection.create',
       'PATCH /api/inspections/{id} inspection.update',
       'POST /api/inspections/{id}/complete inspection.complete',
+      'PATCH /api/inspections/{id}/pca-narrative inspection.pca-narrative',
+      'PATCH /api/inspections/{id}/property-facts inspection.property-facts',
+      'POST /api/inspections/{id}/inspector-signature inspection.inspector-signature',
+      'PATCH /api/inspections/{id}/statutory-details inspection.statutory-details',
+      'PATCH /api/inspections/{id} inspection.cover',
     ]);
     for (const def of DEFAULT_REGISTRY) {
       expect(def.registryVersion).toBe(1);
-      expect(def.neverBlock).toBe(true);
       expect(def.idempotency).toBe('safe_to_repeat');
     }
+    // Only the three first-version writes and the cover, which shares the update route, are exempt from the server's version guard: the
+    // other four routes answer 426 to a build below the minimum, and the queue halts on that instead of retrying.
+    expect(DEFAULT_REGISTRY.filter((d) => d.neverBlock).map((d) => d.op)).toEqual(['inspection.create', 'inspection.update', 'inspection.complete', 'inspection.cover']);
     expect(new Set(DEFAULT_REGISTRY.map((d) => d.op)).size).toBe(DEFAULT_REGISTRY.length);
   });
 
@@ -377,6 +389,8 @@ describe('the replay url is built from the template and the validated id only', 
     expect(pathFor(INSPECTION_UPDATE, 'abc_-9')).toBe('/api/inspections/abc_-9');
     expect(pathFor(INSPECTION_COMPLETE, 'abc_-9')).toBe('/api/inspections/abc_-9/complete');
     expect(pathFor(INSPECTION_CREATE, 'abc_-9')).toBe('/api/inspections');
+    expect(pathFor(INSPECTION_PCA_NARRATIVE, 'abc_-9')).toBe('/api/inspections/abc_-9/pca-narrative');
+    expect(pathFor(INSPECTION_COVER, 'abc_-9')).toBe('/api/inspections/abc_-9');
   });
 
   it.each(['../admin', 'a/b', 'a?x=1', 'a#b', '%2e%2e', 'a b', '', 'a\n'])('refuses to build a path for the id %j', (id) => {
@@ -385,5 +399,151 @@ describe('the replay url is built from the template and the validated id only', 
 
   it('refuses a null id for a route that needs one', () => {
     expect(codeOf(() => pathFor(INSPECTION_COMPLETE, null))).toBe('invalid_inspection_id');
+  });
+});
+
+describe('the five queued editor writes', () => {
+  it('pca-narrative carries one named block, and the body is that block alone', () => {
+    const parsed = INSPECTION_PCA_NARRATIVE.parse({ inspectionId: 'a', key: 'purpose', value: 'New purpose.' });
+    expect(parsed).toEqual({ inspectionId: 'a', key: 'purpose', value: 'New purpose.' });
+    expect(INSPECTION_PCA_NARRATIVE.body(parsed)).toEqual({ purpose: 'New purpose.' });
+    expect(codeOf(() => INSPECTION_PCA_NARRATIVE.parse({ inspectionId: 'a', key: '', value: 'x' }))).toBe('invalid_payload');
+    expect(codeOf(() => INSPECTION_PCA_NARRATIVE.parse({ inspectionId: 'a', key: 'nope', value: 'x' }))).toBe('invalid_payload');
+    expect(codeOf(() => INSPECTION_PCA_NARRATIVE.parse({ inspectionId: 'a', value: 'x' }))).toBe('invalid_payload');
+  });
+
+  it('property-facts keeps the server bounds, which differ from the settings list, and drops unknown keys', () => {
+    const parsed = INSPECTION_PROPERTY_FACTS.parse({
+      inspectionId: 'a',
+      facts: { yearBuilt: 1990, sqft: 1800, foundationType: 'slab', lotSize: '0.25 acres', bedrooms: 3, bathrooms: 2.5, unit: 'Suite 200', county: 'Travis County', reportTier: 'full_pca', commercialSubtype: 'office', metadata: { preset: 'x' } },
+    });
+    expect(INSPECTION_PROPERTY_FACTS.body(parsed)).toEqual({
+      yearBuilt: 1990,
+      sqft: 1800,
+      foundationType: 'slab',
+      lotSize: '0.25 acres',
+      bedrooms: 3,
+      bathrooms: 2.5,
+      unit: 'Suite 200',
+      county: 'Travis County',
+      reportTier: 'full_pca',
+      commercialSubtype: 'office',
+      metadata: { preset: 'x' },
+    });
+    expect(codeOf(() => INSPECTION_PROPERTY_FACTS.parse({ inspectionId: 'a', facts: {} }))).toBe('invalid_payload');
+    expect(codeOf(() => INSPECTION_PROPERTY_FACTS.parse({ inspectionId: 'a', facts: { nope: 1 } }))).toBe('invalid_payload');
+  });
+
+  it.each([
+    ['yearBuilt', 1799],
+    ['yearBuilt', 2101],
+    ['sqft', -1],
+    ['sqft', 1000001],
+    ['bedrooms', 51],
+    ['bathrooms', 51],
+    ['foundationType', 'raft'],
+    ['reportTier', 'full'],
+    ['lotSize', 'x'.repeat(51)],
+    ['commercialSubtype', 'x'.repeat(65)],
+    ['metadata', { preset: { nested: true } }],
+    ['metadata', 'preset'],
+  ])('property-facts refuses %s = %j', (key, value) => {
+    expect(codeOf(() => INSPECTION_PROPERTY_FACTS.parse({ inspectionId: 'a', facts: { [key]: value } }))).toBe('invalid_payload');
+  });
+
+  it('the signature carries its base64 and the time it was signed, and the body is those two alone', () => {
+    const parsed = INSPECTION_SIGNATURE.parse({ inspectionId: 'a', signatureBase64: 'x'.repeat(200), signedAt: 1780000000000 });
+    expect(parsed).toEqual({ inspectionId: 'a', signatureBase64: 'x'.repeat(200), signedAt: 1780000000000 });
+    expect(INSPECTION_SIGNATURE.body(parsed)).toEqual({ signatureBase64: 'x'.repeat(200), signedAt: 1780000000000 });
+    expect(codeOf(() => INSPECTION_SIGNATURE.parse({ inspectionId: 'a', signatureBase64: 'x'.repeat(99), signedAt: 1 }))).toBe('invalid_payload');
+    expect(codeOf(() => INSPECTION_SIGNATURE.parse({ inspectionId: 'a', signatureBase64: 'x'.repeat(100), signedAt: 0 }))).toBe('invalid_payload');
+    expect(codeOf(() => INSPECTION_SIGNATURE.parse({ inspectionId: 'a', signatureBase64: 'x'.repeat(100) }))).toBe('invalid_payload');
+  });
+
+  it('a realistic signature passes the signature cap the 16KB form-field cap would refuse', () => {
+    const big = { inspectionId: 'a', signatureBase64: 'x'.repeat(100000), signedAt: 1780000000000 };
+    expect(validateCommand(DEFAULT_REGISTRY, 'inspection.inspector-signature', big, counter()).payload).toEqual(big);
+    expect(codeOf(() => validateCommand(DEFAULT_REGISTRY, 'inspection.inspector-signature', { ...big, signatureBase64: 'x'.repeat(500001) }, counter()))).toBe('invalid_payload');
+  });
+
+  it('statutory-details keeps its lengths and the signature day as a civil date or empty, and drops unknown keys', () => {
+    const parsed = INSPECTION_STATUTORY_DETAILS.parse({
+      inspectionId: 'a',
+      details: { inspectorSignatureDate: '2026-10-25', employeePrintedName: 'Sam', ownerName: 'Pat Example', ownerEmail: 'pat@example.com', ownerMailingAddress: '12 Test Street', ownerHomePhone: '555-1', ownerWorkPhone: '555-2', ownerCellPhone: '555-3' },
+    });
+    expect(INSPECTION_STATUTORY_DETAILS.body(parsed)).toEqual({
+      inspectorSignatureDate: '2026-10-25',
+      employeePrintedName: 'Sam',
+      ownerName: 'Pat Example',
+      ownerEmail: 'pat@example.com',
+      ownerMailingAddress: '12 Test Street',
+      ownerHomePhone: '555-1',
+      ownerWorkPhone: '555-2',
+      ownerCellPhone: '555-3',
+    });
+    expect(INSPECTION_STATUTORY_DETAILS.parse({ inspectionId: 'a', details: { inspectorSignatureDate: '' } })).toEqual({ inspectionId: 'a', details: { inspectorSignatureDate: '' } });
+    expect(codeOf(() => INSPECTION_STATUTORY_DETAILS.parse({ inspectionId: 'a', details: {} }))).toBe('invalid_payload');
+    expect(codeOf(() => INSPECTION_STATUTORY_DETAILS.parse({ inspectionId: 'a', details: { inspectorSignatureDate: '10/25/2026' } }))).toBe('invalid_payload');
+    expect(codeOf(() => INSPECTION_STATUTORY_DETAILS.parse({ inspectionId: 'a', details: { ownerName: 'x'.repeat(121) } }))).toBe('invalid_payload');
+    expect(codeOf(() => INSPECTION_STATUTORY_DETAILS.parse({ inspectionId: 'a', details: { nope: 'x' } }))).toBe('invalid_payload');
+  });
+
+  it('the cover carries the photo key, null clears it, and an empty key is refused', () => {
+    expect(INSPECTION_COVER.parse({ inspectionId: 'a', coverPhotoId: 'tenant/i1/item_uuid.jpg' })).toEqual({ inspectionId: 'a', coverPhotoId: 'tenant/i1/item_uuid.jpg' });
+    expect(INSPECTION_COVER.body(INSPECTION_COVER.parse({ inspectionId: 'a', coverPhotoId: null }))).toEqual({ coverPhotoId: null });
+    expect(codeOf(() => INSPECTION_COVER.parse({ inspectionId: 'a', coverPhotoId: '' }))).toBe('invalid_payload');
+    expect(codeOf(() => INSPECTION_COVER.parse({ inspectionId: 'a' }))).toBe('invalid_payload');
+  });
+
+  it('the schema checker understands the exclusive bound the signature schema uses', () => {
+    const operation = snapshot.paths['/api/inspections/{id}/inspector-signature']?.post;
+    const schema = operation?.requestBody?.content['application/json'].schema ?? {};
+    expect(check(snapshot, schema, { signatureBase64: 'x'.repeat(100), signedAt: 1780000000000 })).toEqual([]);
+    expect(check(snapshot, schema, { signatureBase64: 'x'.repeat(100), signedAt: 0 })).not.toEqual([]);
+  });
+
+  it('every field the five parsers let through exists in the server schema for the route', () => {
+    const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+    const propertiesOf = (schema: Record<string, unknown>): Record<string, unknown> => {
+      const out: Record<string, unknown> = {};
+      if (typeof schema.$ref === 'string') {
+        const name = schema.$ref.replace('#/components/schemas/', '');
+        Object.assign(out, propertiesOf(snapshot.components.schemas[name] as Record<string, unknown>));
+      }
+      if (Array.isArray(schema.allOf)) for (const part of schema.allOf) Object.assign(out, propertiesOf(part as Record<string, unknown>));
+      if (isRecord(schema.properties)) Object.assign(out, schema.properties);
+      return out;
+    };
+    const full: Record<string, Record<string, unknown>> = {
+      'inspection.property-facts': { yearBuilt: 1990, sqft: 1, foundationType: 'slab', lotSize: 'x', bedrooms: 1, bathrooms: 1, unit: 'x', county: 'x', reportTier: 'full_pca', commercialSubtype: 'x', metadata: { preset: 'x' } },
+      'inspection.inspector-signature': { signatureBase64: 'x'.repeat(100), signedAt: 1780000000000 },
+      'inspection.statutory-details': { inspectorSignatureDate: '2026-10-25', employeePrintedName: 'x', ownerName: 'x', ownerEmail: 'x', ownerMailingAddress: 'x', ownerHomePhone: 'x', ownerWorkPhone: 'x', ownerCellPhone: 'x' },
+      'inspection.cover': { coverPhotoId: 'tenant/i1/item_uuid.jpg' },
+    };
+    const inputs: Record<string, Record<string, unknown>> = {
+      'inspection.property-facts': { inspectionId: 'local-1', facts: full['inspection.property-facts'] },
+      'inspection.inspector-signature': { inspectionId: 'local-1', ...full['inspection.inspector-signature'] },
+      'inspection.statutory-details': { inspectionId: 'local-1', details: full['inspection.statutory-details'] },
+      'inspection.cover': { inspectionId: 'local-1', ...full['inspection.cover'] },
+    };
+    // A narrative row carries one block, so each of the twelve keys is checked on its own row.
+    const pca = INSPECTION_PCA_NARRATIVE;
+    const pcaOperation = snapshot.paths[pca.pathTemplate]?.[pca.method.toLowerCase()];
+    const pcaSchema = pcaOperation?.requestBody?.content['application/json'].schema ?? {};
+    const pcaProperties = propertiesOf(pcaSchema);
+    for (const key of ['transmittalLetter', 'summaryGeneralDescription', 'summaryPhysicalCondition', 'summaryRecommendations', 'purpose', 'scopeOfWork', 'limitationsExceptions', 'reconnaissance', 'additionalConsiderations', 'userReliance', 'pointInTime', 'siteSpecific']) {
+      const body = pca.body(pca.parse({ inspectionId: 'local-1', key, value: 'a' })) as Record<string, unknown>;
+      expect(Object.keys(pcaProperties), `inspection.pca-narrative ${key}`).toContain(key);
+      expect(check(snapshot, pcaSchema, body), `inspection.pca-narrative ${key}`).toEqual([]);
+    }
+    for (const def of [INSPECTION_PROPERTY_FACTS, INSPECTION_SIGNATURE, INSPECTION_STATUTORY_DETAILS, INSPECTION_COVER]) {
+      const body = def.body(def.parse(inputs[def.op] ?? {})) as Record<string, unknown>;
+      const operation = snapshot.paths[def.pathTemplate]?.[def.method.toLowerCase()];
+      const schema = operation?.requestBody?.content['application/json'].schema ?? {};
+      const properties = propertiesOf(schema);
+      for (const key of Object.keys(body)) expect(Object.keys(properties), `${def.op} ${key}`).toContain(key);
+      // The sample body satisfies the server schema too (the drift loop checks the minimal sample; this checks the full one).
+      expect(check(snapshot, schema, body), def.op).toEqual([]);
+    }
   });
 });

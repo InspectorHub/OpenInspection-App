@@ -13,6 +13,10 @@ const ROUTES = [
   ['/api/inspections', 'post'],
   ['/api/inspections/{id}', 'patch'],
   ['/api/inspections/{id}/complete', 'post'],
+  ['/api/inspections/{id}/pca-narrative', 'patch'],
+  ['/api/inspections/{id}/property-facts', 'patch'],
+  ['/api/inspections/{id}/inspector-signature', 'post'],
+  ['/api/inspections/{id}/statutory-details', 'patch'],
 ];
 
 const source = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? process.env.OPENINSPECTION_CONTRACT;
