@@ -3,7 +3,6 @@ import type { PhotoDiagnostic } from '../app/diagnostics';
 import type { NativeUploader } from '../media/native-uploader';
 import type { MediaStore } from '../media/store';
 import { createBlockedGuard, type IsBlocked } from '../offline/blocked';
-import { readPackageRow } from '../offline/package-targets';
 import type { Account } from '../offline/outbox';
 import type { ClientPlatform } from '../app/compose';
 import type { ReconcilerHandle } from '../app/offline-stack';
@@ -15,6 +14,7 @@ import { httpsHref } from '../platform/https-href';
 import type { TimerPort } from '../collab/timers';
 import type { Api } from './api-client';
 import { createAfterWrite } from './after-write';
+import { createOpenRefresh } from './open-refresh';
 import { wrapCollab } from './collab-wrapper';
 import { createExecutor } from './commands';
 import { fieldPlatformOf } from './field-platform';
@@ -139,10 +139,8 @@ export interface LocalDataSourceDeps {
   decodeImage?: FieldDataSource['media']['decodeImage'];
 }
 
-/** A cached inspection refreshed more recently than this is opened as it is. */
-export const OPEN_REFRESH_MIN_AGE_MS = 60_000;
-/** The longest the editor waits for the refresh that opening it asks for. */
-export const OPEN_REFRESH_MAX_WAIT_MS = 3000;
+/** The open-refresh bounds, kept here so the tests that pin them need not know the module moved. */
+export { OPEN_REFRESH_MAX_WAIT_MS, OPEN_REFRESH_MIN_AGE_MS } from './open-refresh';
 
 /** A host that is not a real one: presence is off, so this address is never opened. */
 const PRESENCE_OFF_ORIGIN = 'wss://presence-off.invalid';
@@ -181,56 +179,20 @@ export function createLocalDataSource(deps: LocalDataSourceDeps): FieldDataSourc
 
   const load = createEditorLoader({ db: stack.db, account: stack.account, isBlocked });
   const afterWrite = createAfterWrite({ refresher: stack.refresher, settle: () => stack.idle(), timers: deps.timers });
-  // The editor opens from the cache, and a cached row can be older than a change made elsewhere (the inspection switched
-  // to per-unit on the web). So the first load of each open refreshes that one inspection when its copy is old and the
-  // device is online, waiting at most a few seconds: a refresh that has not come back by then finishes on its own and
-  // the next open reads it. Every outcome other than "refreshed" opens the cached copy, quietly; the refresher itself
-  // refuses while the app is locked, the account is not signed in, or the inspection is blocked. A refresh that
-  // finishes late and did change the copy says so, with a Reload the inspector taps when ready (never an automatic
-  // reload mid-edit); a late refresh that changed nothing, and one that lands after the editor was left, stay quiet.
-  const afterOpen = createAfterWrite({
+  const refreshOnOpen = createOpenRefresh({
     refresher: stack.refresher,
-    settle: () => stack.idle(),
+    idle: () => stack.idle(),
     timers: deps.timers,
-    timeoutMs: OPEN_REFRESH_MAX_WAIT_MS,
-    onLate: (_inspectionId, refreshed) => {
-      if (!refreshed || deps.isClosed?.() === true) return;
-      say(MESSAGES.openRefreshUpdated, 'info', { durationMs: 15_000, action: { label: 'Reload', run: () => deps.onReload() } });
-    },
+    clock: deps.clock,
+    db: stack.db,
+    network: deps.network,
+    isBlocked,
+    report,
+    say,
+    onReload: () => deps.onReload(),
+    ...(deps.isClosed === undefined ? {} : { isClosed: deps.isClosed }),
+    ...(deps.onCheckingForUpdates === undefined ? {} : { onCheckingForUpdates: deps.onCheckingForUpdates }),
   });
-  const askedOnOpen = new Set<string>();
-  const refreshOnOpen = async (inspectionId: string): Promise<void> => {
-    if (askedOnOpen.has(inspectionId)) return;
-    try {
-      // The connection flag reads "offline" until its first answer arrives (the plugin call is asynchronous, and the flag
-      // gives up on it after a few seconds), so wait for that answer; asking at once would skip the refresh on a slow answer.
-      await deps.network.ready;
-      if (!deps.network.isOnline() || (await isBlocked(inspectionId))) return;
-      const row = await readPackageRow(stack.db, inspectionId);
-      // A copy stamped in the future (the clock moved back) is not "fresh": only an age within [0, min) is.
-      const age = row === null ? 0 : deps.clock.now() - row.refreshed_at;
-      if (row === null || (age >= 0 && age < OPEN_REFRESH_MIN_AGE_MS)) return;
-      // Asked once per open: remembered only when a request is really made, so a skipped check can be made again.
-      if (askedOnOpen.has(inspectionId)) return;
-      askedOnOpen.add(inspectionId);
-      try {
-        deps.onCheckingForUpdates?.(inspectionId, true);
-      } catch (error) {
-        report(error);
-      }
-      try {
-        await afterOpen(inspectionId);
-      } finally {
-        try {
-          deps.onCheckingForUpdates?.(inspectionId, false);
-        } catch (error) {
-          report(error);
-        }
-      }
-    } catch (error) {
-      report(error);
-    }
-  };
   // `canEdit` guards commands, uploads and media saves. It is also the editor's read-only switch: with it false
   // EditorScreen passes `readOnly` to field-ui (no document writes, write controls hidden), and this guard stays as defence in depth.
   const canEdit = (): boolean => {
