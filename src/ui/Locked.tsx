@@ -3,7 +3,7 @@ import type { AppServices } from '../app/compose';
 import { countAtRisk, type AtRisk } from '../offline/at-risk';
 import { clearLocalData } from '../offline/clear-local-data';
 import type { LockReason } from '../offline/lock';
-import { loadTenantName, type LockOutcome } from '../offline/lock-state';
+import { loadTenantName, lastSessionServerTime, type LockOutcome } from '../offline/lock-state';
 import { verifyOnline } from '../offline/verify-online';
 import { countWaitingUploads } from '../offline/waiting';
 import { atRiskLines, COUNT_UNKNOWN } from './ClearLocalDataControl';
@@ -47,6 +47,16 @@ const SECOND_DESCRIPTION = 'These items exist only on this device. Once removed 
 
 const CLOCK_STILL_BEHIND =
   'Your date or time still looks wrong to the app or the server. Correct them in your device settings, then verify again.';
+
+/**
+ * The server answered the verification but gave no date and time to check the clock against, so
+ * verifying cannot re-anchor the reference and cannot unlock the device — whatever the clock says.
+ * Say so plainly instead of repeating "verify again": the only way out is to export the unsent
+ * data and clear local data. (When the server did give a time and it disagreed with the clock, the
+ * clock really is still wrong and CLOCK_STILL_BEHIND applies instead.)
+ */
+const CLOCK_NO_SERVER_TIME =
+  'Verifying could not unlock this device: the server gave no date and time to check the clock against. Correct the date and time in your device settings and try again — or, if they are already right, export your unsent data and clear local data to sign in again.';
 
 function reasonText(reason: LockReason, company: string): string {
   switch (reason) {
@@ -108,7 +118,7 @@ export function Locked({ services, origin, reason, onOutcome, onSignInRequired, 
           onOutcome({ locked: false });
           return;
         case 'locked':
-          if (result.reason === 'clock') setNotice(CLOCK_STILL_BEHIND);
+          if (result.reason === 'clock') setNotice(lastSessionServerTime() === 'none' ? CLOCK_NO_SERVER_TIME : CLOCK_STILL_BEHIND);
           onOutcome({ locked: true, reason: result.reason });
           break;
         case 'sign_in_required':
