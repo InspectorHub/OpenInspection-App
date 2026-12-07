@@ -15,6 +15,7 @@ export const EDITING_AGAIN_TEXT = (version: number | null): string =>
 
 export const EDIT_AND_REPUBLISH_LABEL = 'Edit and republish';
 export const PUBLISH_UPDATE_LABEL = 'Publish update';
+export const CHECK_AGAIN_LABEL = 'Check again';
 export const OFFLINE_REOPEN_TEXT = 'Connect to the internet to edit a published report.';
 
 export interface PublishedReportBannerProps {
@@ -26,6 +27,8 @@ export interface PublishedReportBannerProps {
   busy: boolean;
   /** A sentence about the last attempt to open the report for editing, or null. */
   error: string | null;
+  /** Offered with the stale-cache error: re-runs the reopen and the refresh, in place. Absent for any other error. */
+  onCheckAgain?: (() => void) | undefined;
   onEditAgain(): void;
   onPublish(): void;
 }
@@ -35,7 +38,7 @@ export interface PublishedReportBannerProps {
  * changed until "Edit and republish", which only the server can grant, so it needs a connection. Once it is open again the
  * editor is editable and says that clients still see the last version until the update is published.
  */
-export function PublishedReportBanner({ lock, serverLocked, online, busy, error, onEditAgain, onPublish }: PublishedReportBannerProps) {
+export function PublishedReportBanner({ lock, serverLocked, online, busy, error, onCheckAgain, onEditAgain, onPublish }: PublishedReportBannerProps) {
   const locked = lock.contentLocked || serverLocked;
   if (!locked && !lock.editingAgain) return error === null ? null : <Notice tone="bad">{error}</Notice>;
   return (
@@ -55,7 +58,16 @@ export function PublishedReportBanner({ lock, serverLocked, online, busy, error,
           {PUBLISH_UPDATE_LABEL}
         </Button>
       )}
-      {error !== null && <Notice tone="bad">{error}</Notice>}
+      {error !== null && (
+        <>
+          <Notice tone="bad">{error}</Notice>
+          {onCheckAgain !== undefined && (
+            <Button variant="secondary" busy={busy} onClick={onCheckAgain}>
+              {CHECK_AGAIN_LABEL}
+            </Button>
+          )}
+        </>
+      )}
     </div>
   );
 }

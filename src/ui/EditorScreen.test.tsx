@@ -389,6 +389,24 @@ describe('the editor screen for a report that was published', () => {
     expect(screen.getByTestId('read-only')).toHaveTextContent('true');
   });
 
+
+  it('Check again re-runs the reopen in place, and restarts the editor once the update has arrived', async () => {
+    await cacheLock({ contentLocked: true, publishedVersionNumber: 3 });
+    reopenMock.mockResolvedValueOnce({ ok: true, cacheCurrent: false });
+    reopenMock.mockImplementation(async () => {
+      await cacheLock({ contentLocked: false, editingAgain: true, publishedVersionNumber: 3 });
+      return { ok: true, cacheCurrent: true };
+    });
+    layers.showBanner = true;
+    render(mount());
+    await userEvent.click(await within(await screen.findByTestId('banner-slot')).findByRole('button', { name: 'Edit and republish' }));
+    expect(await within(screen.getByTestId('banner-slot')).findByRole('alert')).toHaveTextContent('has not received the update yet');
+    await userEvent.click(within(screen.getByTestId('banner-slot')).getByRole('button', { name: 'Check again' }));
+    expect(reopenMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByTestId('read-only')).toHaveTextContent('false'));
+    expect(within(screen.getByTestId('banner-slot')).getByText('Editing again. Clients still see version 3 until you publish the update.')).toBeInTheDocument();
+  });
+
   it('a report published while the editor was open (the live document closed) offers the same way back', async () => {
     layers.showBanner = true;
     layers.serverLocked = true;

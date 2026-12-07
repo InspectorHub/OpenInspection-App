@@ -28,7 +28,7 @@ export const MESSAGES = {
   stillSaving: 'The server is still saving your earlier attempt. Check the inspection before trying again; the change may already be there.',
   publishFailed: 'Could not publish the report. Try again.',
   reopenFailed: 'Could not open the report for editing. Try again.',
-  reopenNotCurrent: 'The report was opened for editing, but this device has not received the update yet. Stay connected for a moment and open the inspection again.',
+  reopenNotCurrent: 'The report was opened for editing, but this device has not received the update yet. Stay connected for a moment, then check again.',
   openRefreshUpdated: 'This inspection changed since it was opened. Reload to see the latest.',
   reportPublished: 'This report is published, so the change was refused. Open it with Edit and republish, then send the change again.',
   publishStuckPhotos: 'Some photos on this inspection could not be uploaded and will not upload by themselves, and a report published now would leave them out. Open Needs attention on the work list to retry or discard them, then publish.',

@@ -91,17 +91,22 @@ function ReopenBanner({ lockRef, serverLocked, openPublish, reopen, onReopened, 
   const online = useOnline(network) !== false;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The last attempt opened the report on the server but the device has not received the update yet: offer Check again. */
+  const [stale, setStale] = useState(false);
   const editAgain = (): void => {
     const run = reopen.current;
     if (run === null || busy) return;
     setBusy(true);
     setError(null);
+    setStale(false);
     void run().then(
       (outcome) => {
         setBusy(false);
         if (!outcome.ok) setError(outcome.error);
-        else if (!outcome.cacheCurrent) setError(MESSAGES.reopenNotCurrent);
-        else onReopened();
+        else if (!outcome.cacheCurrent) {
+          setError(MESSAGES.reopenNotCurrent);
+          setStale(true);
+        } else onReopened();
       },
       () => {
         setBusy(false);
@@ -109,7 +114,7 @@ function ReopenBanner({ lockRef, serverLocked, openPublish, reopen, onReopened, 
       },
     );
   };
-  return <PublishedReportBanner lock={lockRef.current} serverLocked={serverLocked} online={online} busy={busy} error={error} onEditAgain={editAgain} onPublish={openPublish} />;
+  return <PublishedReportBanner lock={lockRef.current} serverLocked={serverLocked} online={online} busy={busy} error={error} onCheckAgain={stale ? editAgain : undefined} onEditAgain={editAgain} onPublish={openPublish} />;
 }
 
 const messageOf = (error: unknown): string => (error instanceof EditorLoadError ? error.message : MESSAGES.unavailable);
