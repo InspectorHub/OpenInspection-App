@@ -120,7 +120,7 @@ describe('a server too old: the editor uploader says so instead of pretending th
       kind: 'annotate',
       pendingId: 'a1',
       inspectionId: INSPECTION,
-      blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+      blob: photoRecord('a1', { type: 'image/png' }).blob,
       createdAt: 4,
       meta: { findingKey: '_default:s1:i1', itemId: 'i1', photoIndex: 0, photoKey: 'photo-a', nodesJson: '[]' },
     };

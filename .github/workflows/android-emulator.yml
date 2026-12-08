@@ -69,7 +69,7 @@ jobs:
       - name: Keep the dev-server APK for the golden flows
         run: cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk/app-debug-devserver.apk"
       - name: Restore the Maestro CLI cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 (the SHA the v4 tag pointed to on 2026-11-01)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (the SHA the v6.1.0 tag points to)
         with:
           path: ${{ runner.temp }}/maestro-cli
           key: maestro-cli-${{ runner.os }}-${{ env.MAESTRO_VERSION }}-${{ env.MAESTRO_SHA256 }}

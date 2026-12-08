@@ -271,18 +271,23 @@ test('a missing Windows codec skips only the HEIC while JPEG and PNG in its batc
 test('offline import explains an unsupported file and still stores its valid neighbor', async () => {
   test.setTimeout(120_000);
   await signIn();
-  await page.context().setOffline(true);
-  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
-  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
   await seedEditorPackage();
+  await expect.poll(() => page.evaluate(() => ({
+    online: window.__oiE2EEditorState?.isOnline() ?? null,
+    hasLiveDoc: window.__oiE2EEditorState?.hasLiveDoc() ?? false,
+  }))).toEqual({ online: true, hasLiveDoc: true });
   await page.getByRole('textbox', { name: 'Notes' }).fill('offline import readiness');
+  // The fake engine closes without a first sync; field-ui's 10s backstop then flushes the queued note locally.
   await expect.poll(() => page.evaluate(async () => {
     const rows = await window.oiDesktop.db.query<{ n: number }>(
       'SELECT COUNT(*) AS n FROM ydoc_updates WHERE doc_name = ?',
       ['results-insp-7'],
     );
     return rows[0]?.n ?? 0;
-  })).toBeGreaterThan(0);
+  }), { timeout: 20_000 }).toBeGreaterThan(0);
+  await page.context().setOffline(true);
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
   await expect.poll(() => page.evaluate(() => ({
     online: window.__oiE2EEditorState?.isOnline() ?? null,
     hasLiveDoc: window.__oiE2EEditorState?.hasLiveDoc() ?? false,
@@ -346,11 +351,16 @@ test('offline import explains an unsupported file and still stores its valid nei
   expect(engine.requests.filter((request) => request === 'POST /api/public/uploads/photo')).toHaveLength(0);
 });
 
-test('a spoofed JPEG is rejected before reaching the media store', async () => {
+test('a spoofed JPEG is rejected by the media store without leaving a file', async () => {
   await signIn();
   await seedEditorPackage();
   await page.context().setOffline(true);
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await expect.poll(() => page.evaluate(() => ({
+    online: window.__oiE2EEditorState?.isOnline() ?? null,
+    hasLiveDoc: window.__oiE2EEditorState?.hasLiveDoc() ?? false,
+  }))).toEqual({ online: false, hasLiveDoc: true });
   const libraryPicker = await openLibrary();
   await (await libraryPicker).setFiles([{ name: 'fake.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('MZ payload') }]);
   const rejected = page.getByText(/1 photo could not be added/).waitFor({ state: 'visible', timeout: 15_000 }).then(() => 'rejected');

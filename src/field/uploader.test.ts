@@ -29,7 +29,7 @@ const annotateRecord = (pendingId: string): PendingMediaRecord => ({
   kind: 'annotate',
   pendingId,
   inspectionId: INSPECTION,
-  blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+  blob: photoRecord('annotated-png-fixture', { type: 'image/png' }).blob,
   createdAt: 6,
   meta: { findingKey: '_default:s1:i1', itemId: 'i1', photoIndex: 0, photoKey: 'photo-b', nodesJson: '[]' },
 });
@@ -95,8 +95,10 @@ describe('item photo (the online path)', () => {
     const w = await createUploaderWorld();
     const big = await w.factory(INSPECTION, null).upload(itemPhoto('p1', { blob: jpegBlob(1, MAX_MEDIA_BYTES + 1) }));
     expect(big).toEqual({ ok: false, error: 'TOO_LARGE', permanent: true });
-    const gif = await w.factory(INSPECTION, null).upload(itemPhoto('p2', { blob: jpegBlob(1, 64, 'image/gif') }));
-    expect(gif).toEqual({ ok: false, error: 'UNSUPPORTED_TYPE', permanent: true });
+    const unsupported = await w.factory(INSPECTION, null).upload(itemPhoto('p2', {
+      blob: new Blob([new Uint8Array([0x4d, 0x5a, 0x20, 0x70])], { type: 'image/gif' }),
+    }));
+    expect(unsupported).toEqual({ ok: false, error: 'UNSUPPORTED_TYPE', permanent: true });
     const empty = await w.factory(INSPECTION, null).upload(itemPhoto('p3', { blob: new Blob([], { type: 'image/jpeg' }) }));
     expect(empty).toEqual({ ok: false, error: MESSAGES.photoNotPrepared });
     expect(await w.world.store.listRows()).toEqual([]);

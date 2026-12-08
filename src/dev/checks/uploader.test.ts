@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMediaStore } from '../../media/store';
 import { createDiagRig, rowsFor } from '../test-support';
+import { tinyJpegBytes } from '../jpeg';
 import { diagCounts } from './media-rig';
 import { KILL_PHOTOS, killClean, killResume, killStart } from './uploader-kill';
 import { stopKillSession } from './index';
@@ -57,7 +58,7 @@ describe('uploader-photo', () => {
       pendingId: 'real-photo-1',
       inspectionId: 'insp-1',
       kind: 'photo',
-      blob: new Blob([new Uint8Array([0xff, 0xd8, 1, 2, 3])], { type: 'image/jpeg' }),
+      blob: new Blob([tinyJpegBytes()], { type: 'image/jpeg' }),
       createdAt: 1,
       meta: { targetType: 'item', findingKey: '_default:s1:i1', itemId: 'i1' },
     });
@@ -124,7 +125,7 @@ describe('kill test', () => {
       pendingId: 'real-photo-2',
       inspectionId: 'insp-1',
       kind: 'photo',
-      blob: new Blob([new Uint8Array([0xff, 0xd8, 9])], { type: 'image/jpeg' }),
+      blob: new Blob([tinyJpegBytes()], { type: 'image/jpeg' }),
       createdAt: 1,
       meta: { targetType: 'item', findingKey: '_default:s1:i1', itemId: 'i1' },
     });

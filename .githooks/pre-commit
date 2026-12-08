@@ -1,0 +1,21 @@
+#!/usr/bin/env sh
+set -eu
+
+[ -n "${CI:-}" ] && exit 0
+
+STAGED_WORKFLOWS=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^\.github/workflows/.*\.ya?ml$' || true)
+if [ -z "$STAGED_WORKFLOWS" ]; then
+    exit 0
+fi
+
+if ! command -v actionlint >/dev/null 2>&1; then
+    echo "actionlint is required for workflow changes; install from https://github.com/rhysd/actionlint#install" >&2
+    exit 1
+fi
+
+while IFS= read -r wf; do
+    [ -z "$wf" ] && continue
+    git show ":$wf" | actionlint -stdin-filename "$wf" -shellcheck= - || exit 1
+done <<EOF
+$STAGED_WORKFLOWS
+EOF

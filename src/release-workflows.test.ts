@@ -329,17 +329,17 @@ const EXPECTED_STEPS = {
 /** Per job, the only actions it may use (by owner/repo). A new action fails until this list is edited on purpose. */
 const ALLOWED_USES: Record<string, Record<string, string[]>> = {
   android: {
-    verify: ['actions/checkout', 'actions/setup-node'],
+    verify: ['actions/checkout', 'actions/setup-node', 'actions/setup-go'],
     build: ['actions/checkout', 'actions/setup-node', 'actions/setup-java', 'actions/upload-artifact'],
     sign: ['actions/checkout', 'actions/setup-node', 'actions/download-artifact', 'actions/upload-artifact'],
     release: ['actions/download-artifact', 'softprops/action-gh-release'],
   },
   ios: {
-    verify: ['actions/checkout', 'actions/setup-node'],
+    verify: ['actions/checkout', 'actions/setup-node', 'actions/setup-go'],
     testflight: ['actions/checkout', 'actions/setup-node', 'apple-actions/import-codesign-certs', 'apple-actions/download-provisioning-profiles', 'apple-actions/upload-testflight-build'],
   },
   windows: {
-    verify: ['actions/checkout', 'actions/setup-node', 'actions/upload-artifact'],
+    verify: ['actions/checkout', 'actions/setup-node', 'actions/setup-go', 'actions/upload-artifact'],
     build: ['actions/checkout', 'actions/setup-node', 'actions/upload-artifact'],
     sign: ['actions/checkout', 'actions/setup-node', 'actions/upload-artifact'],
     release: ['actions/download-artifact', 'softprops/action-gh-release'],

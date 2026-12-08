@@ -11,17 +11,31 @@ export const ORIGIN = 'https://oi.example.test';
 export const INSPECTION = 'insp-1';
 export const TENANT = 'tenant-1';
 
-/** A JPEG-looking payload; the content is opaque to everything under test. */
+/** A JPEG-signature payload; the content is opaque to everything under test. */
 export function jpegBytes(seed = 1, length = 64): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(length);
   bytes.fill(seed);
   bytes[0] = 0xff;
   bytes[1] = 0xd8;
+  if (length > 2) bytes[2] = 0xff;
   return bytes;
 }
 
 export function jpegBlob(seed = 1, length = 64, type = 'image/jpeg'): Blob {
   return new Blob([jpegBytes(seed, length)], { type });
+}
+
+function photoBytes(type: string, seed: number): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(64);
+  bytes.fill(seed);
+  if (type === 'image/png') {
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  } else if (type === 'image/heic') {
+    bytes.set([0, 0, 0, 64, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]);
+  } else {
+    return jpegBytes(seed);
+  }
+  return bytes;
 }
 
 export function response(status: number, body?: unknown, extra: Partial<HttpResponse> = {}): HttpResponse {
@@ -251,11 +265,12 @@ export async function createMediaWorld(): Promise<MediaWorld> {
 }
 
 export function photoRecord(pendingId: string, overrides: { inspectionId?: string; createdAt?: number; seed?: number; type?: string } = {}) {
+  const type = overrides.type ?? 'image/jpeg';
   return {
     pendingId,
     inspectionId: overrides.inspectionId ?? INSPECTION,
     kind: 'photo' as const,
-    blob: jpegBlob(overrides.seed ?? 1, 64, overrides.type ?? 'image/jpeg'),
+    blob: new Blob([photoBytes(type, overrides.seed ?? 1)], { type }),
     createdAt: overrides.createdAt ?? 1_000,
     meta: { targetType: 'item' as const, findingKey: '_default:s1:i1', itemId: 'i1' },
   };

@@ -10,7 +10,7 @@ import type { Files } from '../platform/files';
 import { assertMediaState, type MediaState } from '../platform/schema';
 import { isValidMediaId, MediaError } from './errors';
 import { defectTargetOfMeta } from './defect-target';
-import { MAX_MEDIA_BYTES, MAX_VIDEO_BYTES, MEDIA_CONTENT_TYPES, PHOTO_CONTENT_TYPES, VIDEO_CONTENT_TYPES, VIDEO_MAX_SECONDS, type MediaContentType, type VideoContentType } from './media-types';
+import { MAX_MEDIA_BYTES, MAX_VIDEO_BYTES, MEDIA_CONTENT_TYPES, PHOTO_CONTENT_TYPES, VIDEO_CONTENT_TYPES, VIDEO_MAX_SECONDS, sniffMediaKind, type MediaContentType, type VideoContentType } from './media-types';
 
 /** Bytes per piece when a Blob is streamed to disk. */
 export const VIDEO_CHUNK_BYTES = 1024 * 1024;
@@ -396,6 +396,10 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
     }
     if (bytes.length === 0) throw new MediaError('EMPTY');
     if (bytes.length > MAX_MEDIA_BYTES) throw new MediaError('TOO_LARGE');
+    const kind = sniffMediaKind(bytes);
+    // A byte/type mismatch is a failed write, not a policy refusal: the uploader then falls back to one direct upload,
+    // so an online photo still gets the server's decision while an offline one is refused without a row or a file.
+    if (kind === null || contentType !== `image/${kind}`) throw new MediaError('WRITE_FAILED');
 
     const path = mediaPath(rec.pendingId, contentType);
     try {

@@ -96,13 +96,23 @@ describe('media store: put', () => {
     expect(world.files.writeCalls()).toHaveLength(1);
   });
 
+  it('fails the write for photo bytes that do not match the declared image signature', async () => {
+    const world = await createMediaWorld();
+    await expect(world.store.put({
+      ...photoRecord(ID),
+      blob: new Blob([new Uint8Array([0x4d, 0x5a, 0x20, 0x70, 0x61, 0x79, 0x6c, 0x6f, 0x61, 0x64])], { type: 'image/jpeg' }),
+    })).rejects.toMatchObject({ code: 'WRITE_FAILED' });
+    expect(world.files.writeCalls()).toEqual([]);
+    expect(await world.db.query('SELECT * FROM media')).toEqual([]);
+  });
+
   it('refuses an empty or oversized file before writing', async () => {
     const world = await createMediaWorld();
     await expect(world.store.put({ ...photoRecord(ID), blob: new Blob([], { type: 'image/jpeg' }) })).rejects.toMatchObject({ code: 'EMPTY' });
     const big = { ...photoRecord(ID), blob: new Blob([new Uint8Array(MAX_MEDIA_BYTES + 1)], { type: 'image/jpeg' }) };
     await expect(world.store.put(big)).rejects.toMatchObject({ code: 'TOO_LARGE' });
     expect(world.files.writeCalls()).toEqual([]);
-    const exact = { ...photoRecord(ID), blob: new Blob([new Uint8Array(MAX_MEDIA_BYTES)], { type: 'image/jpeg' }) };
+    const exact = { ...photoRecord(ID), blob: new Blob([jpegBytes(1, MAX_MEDIA_BYTES)], { type: 'image/jpeg' }) };
     await expect(world.store.put(exact)).resolves.toBeUndefined();
   });
 
