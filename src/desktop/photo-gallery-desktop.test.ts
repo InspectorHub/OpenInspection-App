@@ -26,6 +26,6 @@ describe('createDesktopGallery', () => {
       await expect(gallery.save(PHOTO, INFO)).resolves.toBe(expected);
     }
     await expect(createDesktopGallery(bridge(() => Promise.reject(new Error('boom')))).save(PHOTO, INFO)).resolves.toBe('failed');
-    await expect(createDesktopGallery(bridge(() => Promise.reject('text'))).save(PHOTO, INFO)).resolves.toBe('failed'); // eslint-disable-line @typescript-eslint/prefer-promise-reject-errors
+    await expect(createDesktopGallery(bridge(() => Promise.reject('text'))).save(PHOTO, INFO)).resolves.toBe('failed');
   });
 });

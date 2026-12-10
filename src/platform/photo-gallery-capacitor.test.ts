@@ -106,9 +106,9 @@ describe('createCapacitorGallery on Android', () => {
 
   it('a plugin that rejects with something that is not an Error is still a value, not a throw', async () => {
     const media = fakeMedia().media;
-    media.savePhoto = () => Promise.reject({ message: 'Access to photos not allowed by user' }); // eslint-disable-line @typescript-eslint/prefer-promise-reject-errors
+    media.savePhoto = () => Promise.reject({ message: 'Access to photos not allowed by user' });
     expect(await createCapacitorGallery({ platform: 'android', media }).save(JPEG, INFO)).toBe('denied');
-    media.savePhoto = () => Promise.reject('plain text'); // eslint-disable-line @typescript-eslint/prefer-promise-reject-errors
+    media.savePhoto = () => Promise.reject('plain text');
     expect(await createCapacitorGallery({ platform: 'android', media }).save(JPEG, INFO)).toBe('failed');
   });
 

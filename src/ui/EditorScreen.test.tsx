@@ -43,6 +43,7 @@ vi.mock('@inspectorhub/field-ui', async (importOriginal) => {
           <p data-testid="human-check">{slots.humanCheck ?? 'unset'}</p>
           <div data-testid="status-slot">{layers.showStatusSlot ? slots.renderStatus?.() : null}</div>
           <div data-testid="banner-slot">{layers.showBanner ? slots.renderPublishBanner?.({ openPublish: openPublishMock as () => void, locked: layers.serverLocked }) : null}</div>
+          <button type="button" data-testid="view-waiting-uploads" onClick={() => slots.viewWaitingUploads?.()}>view waiting uploads</button>
           <button type="button" onClick={() => source.exit()}>
             leave
           </button>
@@ -161,6 +162,16 @@ describe('the editor screen link state', () => {
 });
 
 describe('the editor screen', () => {
+  // #51 — the field-ui publish-refused dialog calls this slot; it must leave the editor for the work
+  // list, where the Needs attention summary already lives.
+  it('provides a viewWaitingUploads slot that exits the editor', async () => {
+    const onExit = vi.fn();
+    const user = userEvent.setup();
+    render(mount({ onExit }));
+    await screen.findByTestId('address');
+    await user.click(screen.getByTestId('view-waiting-uploads'));
+    expect(onExit).toHaveBeenCalledOnce();
+  });
   it('opens the cached inspection in the editor, for android, with the human check opted out explicitly', async () => {
     render(mount());
     expect(await screen.findByTestId('address')).toHaveTextContent('1 Main St');

@@ -57,7 +57,10 @@ export function OpenFailed({ reason }: { reason?: OpenReason }) {
     return (
       <Screen>
         <Heading>InspectorHub could not open</Heading>
-        <Body>The app could not open its storage on this device. Close the app and open it again. Your data has not been changed.</Body>
+        <Body>The app could not open its storage on this device. Your data has not been changed. Try again before closing the app.</Body>
+        {/* #34 — a dead end with only "close and reopen" text gave the person no way forward.
+            A reload re-runs boot() on every platform, and is harmless if the transient failure has cleared. */}
+        <Button onClick={() => window.location.reload()}>Try again</Button>
       </Screen>
     );
   }

@@ -196,12 +196,12 @@ describe('ServerTooOld', () => {
 describe('TestflightExpiry', () => {
   it('says when the test build expires and what to do', () => {
     render(<TestflightExpiry notice={{ expiresAt: Date.UTC(2027, 0, 3, 12), expired: false }} locale="en-US" />);
-    expect(screen.getByRole('status')).toHaveTextContent('Test build expires on January 3, 2027. Connect to the internet to update.');
+    expect(screen.getByRole('status')).toHaveTextContent('Test build expires on January 3, 2027. Open TestFlight and connect to the internet to update.');
   });
 
   it('after the expiry it says the build has expired', () => {
     render(<TestflightExpiry notice={{ expiresAt: Date.UTC(2027, 0, 3, 12), expired: true }} locale="en-US" />);
-    expect(screen.getByRole('status')).toHaveTextContent('Test build expired on January 3, 2027. Connect to the internet to update.');
+    expect(screen.getByRole('status')).toHaveTextContent('Test build expired on January 3, 2027. Open TestFlight and connect to the internet to update.');
   });
 });
 
@@ -397,7 +397,7 @@ describe('ClientNotices: the test-build expiry', () => {
   it('76 days after the build the warning shows, with the date formatted for the person', async () => {
     const world = await createSignedInWorld();
     await ios(world, BUILT_MS + 76 * DAY);
-    expect(await screen.findByRole('status')).toHaveTextContent('Test build expires on December 30, 2026. Connect to the internet to update.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Test build expires on December 30, 2026. Open TestFlight and connect to the internet to update.');
   });
 
   it('75 days after the build it does not show (control beside the case above)', async () => {

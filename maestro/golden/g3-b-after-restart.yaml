@@ -16,8 +16,9 @@ appId: io.inspectorhub.app
     timeout: 30000
 - tapOn: "ITEMS"
 - tapOn: "A Roof cover"
+# field-ui 0.14 renders the chip as "1 photo waiting" (was "1 photo"); match the count prefix.
 - extendedWaitUntil:
-    visible: "1 photo"
+    visible: "1 photo.*"
     timeout: 30000
 # Still not uploaded: the engine is off.
 - assertVisible: "UPLOADING"

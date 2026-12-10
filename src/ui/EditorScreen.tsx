@@ -156,6 +156,10 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
       renderPublishBanner: ({ openPublish, locked }) => (
         <ReopenBanner lockRef={lockRef} serverLocked={locked} openPublish={openPublish} reopen={reopen} onReopened={() => restart.current()} network={network} />
       ),
+      // #51 — the publish-refused dialog's "View waiting uploads" action leaves the editor for the work
+      // list, where the Needs attention summary and its Review button already live (WorkList.tsx:257).
+      // Read through a ref so the slot keeps its identity when the exit handler changes.
+      viewWaitingUploads: () => leave.current(),
     }),
     [stack, inspectionId, network, timers],
   );

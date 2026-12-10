@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { PendingMediaRecord } from '@inspectorhub/field-ui';
 import { INSPECTION, jpegBlob, photoRecord } from '../media/test-support/fakes';
 import { MESSAGES } from './messages';
+import { accountKey } from '../offline/outbox';
+import { GLOBAL_PACKAGE_ID } from '../offline/resource-cache';
 import { PHOTO_PLACEHOLDER_URL, createMemoryPhotoIndex } from './photo-urls';
 import { world } from './test-support/data-source-world';
+import { ALICE } from './test-support/seed-package';
 import { seedPhotos } from './test-support/doc-seed';
 
 const FINDING = '_default:s1:i1';
@@ -122,5 +125,40 @@ describe('the copy for the gallery', () => {
   it('control: a source built without one uploads as before', async () => {
     const w = await world();
     expect((await w.source.media.uploader(INSPECTION, new Y.Doc()).upload(photoRecord('p1'))).ok).toBe(true);
+  });
+});
+
+describe('#52 — save-back capability is read at command time', () => {
+  const BACK = { type: 'save-structure-template' as const, mode: 'back' as const, templateId: 'tpl-1', snapshot: { schemaVersion: 2 as const, sections: [] } };
+
+  const putContext = async (db: Awaited<ReturnType<typeof world>>['db'], templateEdit: boolean | 'absent') => {
+    const user: Record<string, unknown> = { role: 'inspector' };
+    if (templateEdit !== 'absent') user.capabilities = { templateEdit };
+    const body = JSON.stringify({ success: true, data: { user, branding: { tenantSlug: 'acme' } } });
+    await db.run('INSERT OR REPLACE INTO resource_cache (account_key, key, etag, body, fetched_at, package_id) VALUES (?, ?, NULL, ?, 1, ?)', [accountKey(ALICE), '/api/session/context', body, GLOBAL_PACKAGE_ID]);
+  };
+
+  it('fails closed with no cached context, and never calls the server', async () => {
+    const w = await world();
+    const result = await w.source.execute(INSPECTION, BACK);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/not allowed/i);
+    expect(w.api.calls).toEqual([]);
+  });
+
+  it('re-reads the cache on each command: a just-granted capability is honoured without remounting', async () => {
+    const w = await world();
+    await putContext(w.db, false);
+    expect((await w.source.execute(INSPECTION, BACK)).ok).toBe(false);
+    expect(w.api.calls).toEqual([]);
+    // A later refresh grants the capability. The SAME data source must now pass the gate.
+    await putContext(w.db, true);
+    await w.source.execute(INSPECTION, BACK);
+    expect(w.api.calls.length).toBeGreaterThan(0); // reached the online path (GET source template)
+    // And a later revocation must take effect again.
+    await putContext(w.db, false);
+    w.api.calls.length = 0;
+    expect((await w.source.execute(INSPECTION, BACK)).ok).toBe(false);
+    expect(w.api.calls).toEqual([]);
   });
 });

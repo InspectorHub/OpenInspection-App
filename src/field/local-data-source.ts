@@ -1,4 +1,5 @@
 import type { CollabConnector, CommandData, CommandResult, ExecuteOptions, FieldCommand, FieldDataSource, NotifyOptions, NotifyVariant, SessionInfo } from '@inspectorhub/field-ui';
+import { loadTemplateEdit } from './session-info';
 import type { PhotoDiagnostic } from '../app/diagnostics';
 import type { NativeUploader } from '../media/native-uploader';
 import type { MediaStore } from '../media/store';
@@ -83,6 +84,12 @@ export interface LocalDataSourceDeps {
   registry: EditorRegistry;
   /** The signed-in user's session snapshot (`loadSessionInfo`). */
   session: SessionInfo;
+  /**
+   * #52 — override for the command-time templateEdit check. Production omits it, so each command re-reads
+   * the cached session context (a mounted snapshot would wrongly refuse a just-granted capability for up
+   * to the globals refresh interval). Tests may pin it for deterministic refusal/allow cases.
+   */
+  templateEdit?: () => Promise<boolean>;
   /** The stored, canonical server origin. */
   origin: string;
   /**
@@ -204,6 +211,9 @@ export function createLocalDataSource(deps: LocalDataSourceDeps): FieldDataSourc
     }
   };
   const runCommand = createExecutor({
+    // #52 — read at command time, not at editor mount: a stale snapshot would refuse a person whose
+    // templateEdit was just granted. loadTemplateEdit fails closed when the cache is missing/unreadable.
+    templateEdit: deps.templateEdit ?? (() => loadTemplateEdit(stack.db, stack.account)),
     isBlocked,
     isOnline: () => deps.network.isOnline(),
     enqueue: (op, input) => stack.enqueue(op, input),

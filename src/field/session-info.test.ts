@@ -4,7 +4,7 @@ import type { Db } from '../platform/db';
 import { createSqlJsDb } from '../platform/db-sqljs';
 import { migrate } from '../platform/schema';
 import { GLOBAL_PACKAGE_ID } from '../offline/resource-cache';
-import { loadSessionInfo, sessionInfoFrom } from './session-info';
+import { loadSessionInfo, loadTemplateEdit, sessionInfoFrom } from './session-info';
 import { ALICE, BOB, envelope } from './test-support/seed-package';
 
 const CONTEXT = {
@@ -86,7 +86,7 @@ describe('session info from the cache', () => {
   });
 
   const put = (account: typeof ALICE, body: string) =>
-    db.run('INSERT INTO resource_cache (account_key, key, etag, body, fetched_at, package_id) VALUES (?, ?, NULL, ?, 1, ?)', [accountKey(account), '/api/session/context', body, GLOBAL_PACKAGE_ID]);
+    db.run('INSERT OR REPLACE INTO resource_cache (account_key, key, etag, body, fetched_at, package_id) VALUES (?, ?, NULL, ?, 1, ?)', [accountKey(account), '/api/session/context', body, GLOBAL_PACKAGE_ID]);
 
   it('reads this account cached context, not another account', async () => {
     await put(BOB, envelope({ ...CONTEXT, user: { ...CONTEXT.user, role: 'owner' } }));
@@ -98,5 +98,21 @@ describe('session info from the cache', () => {
   it('a body that is not JSON gives the fallbacks', async () => {
     await put(ALICE, '{not json');
     expect(await loadSessionInfo(db, ALICE)).toMatchObject({ role: '', timeZone: 'UTC', collabEditing: true });
+  });
+
+  // #52 — the local gate must read the resolved capability, not infer it from the role.
+  it('reads templateEdit from the cached capabilities', async () => {
+    await put(ALICE, envelope({ ...CONTEXT, user: { ...CONTEXT.user, capabilities: { templateEdit: true } } }));
+    expect(await loadTemplateEdit(db, ALICE)).toBe(true);
+    await put(ALICE, envelope({ ...CONTEXT, user: { ...CONTEXT.user, capabilities: { templateEdit: false } } }));
+    expect(await loadTemplateEdit(db, ALICE)).toBe(false);
+  });
+
+  it('fails closed when the capability is absent or the cache is unreadable', async () => {
+    expect(await loadTemplateEdit(db, ALICE)).toBe(false);
+    await put(ALICE, envelope(CONTEXT)); // no capabilities at all (older server)
+    expect(await loadTemplateEdit(db, ALICE)).toBe(false);
+    await put(ALICE, '{not json');
+    expect(await loadTemplateEdit(db, ALICE)).toBe(false);
   });
 });
