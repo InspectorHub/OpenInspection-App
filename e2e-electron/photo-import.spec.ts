@@ -194,6 +194,9 @@ test('imports valid photos and reports an unsupported neighbor in the same libra
     await page.screenshot({ path: `.superpowers/sdd/plan-d2-windows-electron/photo-import-success-${theme}-1280.png`, animations: 'disabled' });
   }
   await page.setViewportSize({ width: 600, height: 800 });
+  // field-ui 0.14 remembers the last photo source in sessionStorage and skips the chooser on the next add
+  // tile. The earlier library import set it, so clear it to exercise (and screenshot) the chooser here.
+  await page.evaluate(() => sessionStorage.removeItem('oi:photo-source'));
   await page.getByRole('button', { name: 'Add photo', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Add media' })).toBeVisible();
   for (const theme of ['light', 'dark'] as const) {
