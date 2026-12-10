@@ -78,8 +78,9 @@ appId: io.inspectorhub.app
       - extendedWaitUntil:
           visible: "UPLOADING"
           timeout: 15000
+# field-ui 0.14 renders the chip as "1 photo waiting" (was "1 photo"); match the count prefix.
 - extendedWaitUntil:
-    visible: "1 photo"
+    visible: "1 photo.*"
     timeout: 90000
 - extendedWaitUntil:
     visible: "Can't reach the server"
