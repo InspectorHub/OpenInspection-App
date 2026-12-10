@@ -17,7 +17,7 @@ import { openNetworkFlag } from '../field/network-flag';
 import { reopenReport, type ReopenOutcome } from '../field/reopen-report';
 import { createPhotoCache, type PhotoCache } from '../field/photo-cache';
 import { createUploadedCopyReader } from '../field/photo-urls';
-import { loadSessionInfo, loadTemplateEdit } from '../field/session-info';
+import { loadSessionInfo } from '../field/session-info';
 import type { Network } from '../platform/network';
 import { createGalleryCopier } from '../field/gallery-copy';
 import { retryAllFailed } from '../offline/retry-failed';
@@ -223,8 +223,6 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
           network: flag,
           registry,
           session,
-          // #52 — resolved from the cached session context so the local gate matches the server's PUT check.
-          templateEdit: await loadTemplateEdit(stack.db, stack.account),
           origin,
           canEdit: ports.canEdit,
           onDiagnostic: (code) => {

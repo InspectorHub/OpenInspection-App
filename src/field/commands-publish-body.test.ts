@@ -17,7 +17,7 @@ const clock = createManualClock(1000);
 
 function deps(): CommandDeps {
   return {
-    templateEdit: true,
+    templateEdit: () => Promise.resolve(true),
     isBlocked: createBlockedGuard(db),
     isOnline: () => true,
     enqueue: (op, input) => enqueue({ db, clock }, op, input, { account: ALICE }),

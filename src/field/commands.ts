@@ -36,12 +36,14 @@ import { sanitizeSettingsPatch } from './settings-patch';
  */
 export interface CommandDeps {
   /**
-   * #52 — whether this sign-in may change an existing company template. The server already gates the
-   * PUT with `templateEdit`; the device must refuse `save-structure-template` back mode with the same
-   * answer so a button that cannot succeed is not offered as if it could. Pass the resolved capability
-   * from the cached session context; never infer it from role alone (per-user overrides exist).
+   * #52 — whether this sign-in may change an existing company template, read at COMMAND TIME. The
+   * server already gates the PUT with `templateEdit`; the device must refuse `save-structure-template`
+   * back mode with the same answer. A snapshot taken when the editor mounted would keep using a stale
+   * answer for a whole session (globals refresh on a 5-minute cadence), wrongly refusing a person who
+   * was just granted the capability. Read the cached session context on every command instead; never
+   * infer from role alone (per-user overrides exist) and fail closed when unreadable.
    */
-  templateEdit: boolean;
+  templateEdit(): Promise<boolean>;
   isBlocked: IsBlocked;
   /** Link state, synchronously (`NetworkFlag.isOnline`). */
   isOnline(): boolean;
@@ -216,7 +218,7 @@ async function decide(deps: CommandDeps, inspectionId: string, cmd: FieldCommand
   // #52 — "save back to source" overwrites the shared company template. The server refuses the PUT
   // without templateEdit; refuse here with the same sentence instead of letting the device report a
   // confusing network failure after the modal already promised the change.
-  if (cmd.type === 'save-structure-template' && cmd.mode === 'back' && !deps.templateEdit) return failure(MESSAGES.forbidden);
+  if (cmd.type === 'save-structure-template' && cmd.mode === 'back' && !(await deps.templateEdit())) return failure(MESSAGES.forbidden);
   if (!isLocalId(inspectionId)) return failure(MESSAGES.unavailable);
   if (await deps.isBlocked(inspectionId)) return blockedResult();
   try {

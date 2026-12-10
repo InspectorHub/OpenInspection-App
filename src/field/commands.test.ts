@@ -24,7 +24,7 @@ const clock = createManualClock(1000);
 function deps(over: Partial<CommandDeps> = {}): CommandDeps {
   const load = createEditorLoader({ db, account: ALICE, isBlocked: createBlockedGuard(db) });
   return {
-    templateEdit: true,
+    templateEdit: () => Promise.resolve(true),
     isBlocked: createBlockedGuard(db),
     isOnline: () => online,
     enqueue: (op, input) => enqueue({ db, clock }, op, input, { account: ALICE }),
@@ -374,7 +374,7 @@ describe('#52 — save back to the source template', () => {
   it('refuses back mode without templateEdit, before any request', async () => {
     online = true;
     const apiSend = vi.spyOn(api, 'send');
-    const result = await createExecutor(deps({ templateEdit: false }))('i1', {
+    const result = await createExecutor(deps({ templateEdit: () => Promise.resolve(false) }))('i1', {
       type: 'save-structure-template', mode: 'back', templateId: 'tpl-1', snapshot: { schemaVersion: 2, sections: [] },
     });
     expect(result.ok).toBe(false);
@@ -385,7 +385,7 @@ describe('#52 — save back to the source template', () => {
   it('control: with templateEdit the command still goes online', async () => {
     online = true;
     // The source template must be readable for the gate to reach the online path.
-    const result = await createExecutor(deps({ templateEdit: true }))('i1', {
+    const result = await createExecutor(deps({ templateEdit: () => Promise.resolve(true) }))('i1', {
       type: 'save-structure-template', mode: 'back', templateId: 'not-a-real-template', snapshot: { schemaVersion: 2, sections: [] },
     });
     // Without a real source template the online handler refuses — but it got past the capability gate.
