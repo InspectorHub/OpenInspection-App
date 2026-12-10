@@ -13,7 +13,7 @@ afterEach(cleanup);
 const DAY = 86_400_000;
 const BUILT = '2026-10-01T12:00:00.000Z';
 const BUILT_MS = Date.parse(BUILT);
-const WARNING = /Test build expires on .*Connect to the internet to update\./;
+const WARNING = /Test build expires on .*Open TestFlight and connect to the internet to update./;
 
 function services(world: World, platform: 'ios' | 'android', age: number): AppServices {
   world.clock.set(BUILT_MS + age * DAY);

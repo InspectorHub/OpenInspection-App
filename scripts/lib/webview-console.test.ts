@@ -145,7 +145,7 @@ else if (a.startsWith('forward tcp:0')) process.stdout.write('${String(port)}\\n
  */
 describe('the page diagnostic, run in a stand-in page', () => {
   interface Page {
-    ctx: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- a stand-in for the browser's global object
+    ctx: Record<string, any>;
     logs: string[];
     listeners: Map<string, Array<(event: unknown) => void>>;
     toBlobCalls: unknown[][];
@@ -171,7 +171,7 @@ describe('the page diagnostic, run in a stand-in page', () => {
         return 'original-return';
       }
     }
-    const ctx: Record<string, any> = { // eslint-disable-line @typescript-eslint/no-explicit-any -- the stand-in page
+    const ctx: Record<string, any> = {
       console: { info: (...parts: unknown[]) => logs.push(parts.join(' ')) },
       document: { visibilityState: 'visible', addEventListener: add },
       performance: { now: () => 1000 },

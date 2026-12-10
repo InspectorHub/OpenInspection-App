@@ -1522,10 +1522,6 @@ export interface components {
                     id: string;
                     /** @description Section heading shown in the editor navigation and as the section title in the report; a heading, not a paragraph. 1-120 characters. */
                     title: string;
-                    /** @description Optional icon key stored with the section. */
-                    icon?: string;
-                    /** @description Optional short code or numeral identifying the section, kept with the section when the template is saved. */
-                    identifier?: string;
                     /** @description Ordered checklist items of the section; an item with a parentId nests under another item of the same section, and array order is the display order. */
                     items: ({
                         /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
@@ -1534,10 +1530,6 @@ export interface components {
                         label: string;
                         /** @description Optional longer text saying what the item covers. */
                         description?: string;
-                        /** @description Optional icon key stored with the item. */
-                        icon?: string;
-                        /** @description Optional display number shown before the item label, such as 01. */
-                        number?: string;
                         /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                         required?: boolean;
                         /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -1723,10 +1715,6 @@ export interface components {
                         label: string;
                         /** @description Optional longer text saying what the item covers. */
                         description?: string;
-                        /** @description Optional icon key stored with the item. */
-                        icon?: string;
-                        /** @description Optional display number shown before the item label, such as 01. */
-                        number?: string;
                         /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                         required?: boolean;
                         /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -1866,10 +1854,6 @@ export interface components {
                         label: string;
                         /** @description Optional longer text saying what the item covers. */
                         description?: string;
-                        /** @description Optional icon key stored with the item. */
-                        icon?: string;
-                        /** @description Optional display number shown before the item label, such as 01. */
-                        number?: string;
                         /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                         required?: boolean;
                         /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -1992,10 +1976,6 @@ export interface components {
                         label: string;
                         /** @description Optional longer text saying what the item covers. */
                         description?: string;
-                        /** @description Optional icon key stored with the item. */
-                        icon?: string;
-                        /** @description Optional display number shown before the item label, such as 01. */
-                        number?: string;
                         /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                         required?: boolean;
                         /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -2135,10 +2115,6 @@ export interface components {
                         label: string;
                         /** @description Optional longer text saying what the item covers. */
                         description?: string;
-                        /** @description Optional icon key stored with the item. */
-                        icon?: string;
-                        /** @description Optional display number shown before the item label, such as 01. */
-                        number?: string;
                         /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                         required?: boolean;
                         /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -2278,10 +2254,6 @@ export interface components {
                         label: string;
                         /** @description Optional longer text saying what the item covers. */
                         description?: string;
-                        /** @description Optional icon key stored with the item. */
-                        icon?: string;
-                        /** @description Optional display number shown before the item label, such as 01. */
-                        number?: string;
                         /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                         required?: boolean;
                         /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -2421,10 +2393,6 @@ export interface components {
                         label: string;
                         /** @description Optional longer text saying what the item covers. */
                         description?: string;
-                        /** @description Optional icon key stored with the item. */
-                        icon?: string;
-                        /** @description Optional display number shown before the item label, such as 01. */
-                        number?: string;
                         /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                         required?: boolean;
                         /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -2564,10 +2532,6 @@ export interface components {
                         label: string;
                         /** @description Optional longer text saying what the item covers. */
                         description?: string;
-                        /** @description Optional icon key stored with the item. */
-                        icon?: string;
-                        /** @description Optional display number shown before the item label, such as 01. */
-                        number?: string;
                         /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                         required?: boolean;
                         /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -2690,10 +2654,6 @@ export interface components {
                         label: string;
                         /** @description Optional longer text saying what the item covers. */
                         description?: string;
-                        /** @description Optional icon key stored with the item. */
-                        icon?: string;
-                        /** @description Optional display number shown before the item label, such as 01. */
-                        number?: string;
                         /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                         required?: boolean;
                         /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -2838,18 +2798,6 @@ export interface components {
                         /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                         externalId: string;
                     } | null;
-                    /** @description Property-type / commercial-subtype gating for this section */
-                    applicableTo?: {
-                        /** @description Property types this section applies to; empty = all */
-                        propertyTypes?: ("single-family" | "multi-unit" | "commercial")[];
-                        /** @description Commercial subtype ids this section applies to; empty = all commercial */
-                        commercialSubtypes?: string[];
-                    };
-                    /**
-                     * @description common (once) or unit (repeats per unit)
-                     * @enum {string}
-                     */
-                    defaultScope?: "common" | "unit";
                 }[];
                 /** @description Rating levels embedded in this template; inspections copy them when created, so later edits do not change existing inspections. */
                 ratingSystem?: {
@@ -5258,10 +5206,6 @@ export interface operations {
                             id: string;
                             /** @description Section heading shown in the editor navigation and as the section title in the report; a heading, not a paragraph. 1-120 characters. */
                             title: string;
-                            /** @description Optional icon key stored with the section. */
-                            icon?: string;
-                            /** @description Optional short code or numeral identifying the section, kept with the section when the template is saved. */
-                            identifier?: string;
                             /** @description Ordered checklist items of the section; an item with a parentId nests under another item of the same section, and array order is the display order. */
                             items: ({
                                 /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
@@ -5270,10 +5214,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -5459,10 +5399,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -5602,10 +5538,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -5728,10 +5660,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -5871,10 +5799,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -6014,10 +5938,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -6157,10 +6077,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -6300,10 +6216,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -6426,10 +6338,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -6574,18 +6482,6 @@ export interface operations {
                                 /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                 externalId: string;
                             } | null;
-                            /** @description Property-type / commercial-subtype gating for this section */
-                            applicableTo?: {
-                                /** @description Property types this section applies to; empty = all */
-                                propertyTypes?: ("single-family" | "multi-unit" | "commercial")[];
-                                /** @description Commercial subtype ids this section applies to; empty = all commercial */
-                                commercialSubtypes?: string[];
-                            };
-                            /**
-                             * @description common (once) or unit (repeats per unit)
-                             * @enum {string}
-                             */
-                            defaultScope?: "common" | "unit";
                         }[];
                         /** @description Rating levels embedded in this template; inspections copy them when created, so later edits do not change existing inspections. */
                         ratingSystem?: {
@@ -6765,10 +6661,6 @@ export interface operations {
                             id: string;
                             /** @description Section heading shown in the editor navigation and as the section title in the report; a heading, not a paragraph. 1-120 characters. */
                             title: string;
-                            /** @description Optional icon key stored with the section. */
-                            icon?: string;
-                            /** @description Optional short code or numeral identifying the section, kept with the section when the template is saved. */
-                            identifier?: string;
                             /** @description Ordered checklist items of the section; an item with a parentId nests under another item of the same section, and array order is the display order. */
                             items: ({
                                 /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
@@ -6777,10 +6669,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -6966,10 +6854,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -7109,10 +6993,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -7235,10 +7115,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -7378,10 +7254,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -7521,10 +7393,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -7664,10 +7532,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -7807,10 +7671,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -7933,10 +7793,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -8081,18 +7937,6 @@ export interface operations {
                                 /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                 externalId: string;
                             } | null;
-                            /** @description Property-type / commercial-subtype gating for this section */
-                            applicableTo?: {
-                                /** @description Property types this section applies to; empty = all */
-                                propertyTypes?: ("single-family" | "multi-unit" | "commercial")[];
-                                /** @description Commercial subtype ids this section applies to; empty = all commercial */
-                                commercialSubtypes?: string[];
-                            };
-                            /**
-                             * @description common (once) or unit (repeats per unit)
-                             * @enum {string}
-                             */
-                            defaultScope?: "common" | "unit";
                         }[];
                         /** @description Rating levels embedded in this template; inspections copy them when created, so later edits do not change existing inspections. */
                         ratingSystem?: {
@@ -10838,10 +10682,6 @@ export interface operations {
                             id: string;
                             /** @description Section heading shown in the editor navigation and as the section title in the report; a heading, not a paragraph. 1-120 characters. */
                             title: string;
-                            /** @description Optional icon key stored with the section. */
-                            icon?: string;
-                            /** @description Optional short code or numeral identifying the section, kept with the section when the template is saved. */
-                            identifier?: string;
                             /** @description Ordered checklist items of the section; an item with a parentId nests under another item of the same section, and array order is the display order. */
                             items: ({
                                 /** @description Stable id of the item within its section; inspection results are recorded against it, so it should not change once inspections use the template. */
@@ -10850,10 +10690,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -11039,10 +10875,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -11182,10 +11014,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -11308,10 +11136,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -11451,10 +11275,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -11594,10 +11414,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -11737,10 +11553,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -11880,10 +11692,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -12006,10 +11814,6 @@ export interface operations {
                                 label: string;
                                 /** @description Optional longer text saying what the item covers. */
                                 description?: string;
-                                /** @description Optional icon key stored with the item. */
-                                icon?: string;
-                                /** @description Optional display number shown before the item label, such as 01. */
-                                number?: string;
                                 /** @description Shows a Required badge on the item to mark it as one the inspector must complete. */
                                 required?: boolean;
                                 /** @description Shows a Safety badge on the item to mark it as a safety concern. */
@@ -12154,18 +11958,6 @@ export interface operations {
                                 /** @description Identifier of this record in the platform it was imported from, kept so the origin can be traced. */
                                 externalId: string;
                             } | null;
-                            /** @description Property-type / commercial-subtype gating for this section */
-                            applicableTo?: {
-                                /** @description Property types this section applies to; empty = all */
-                                propertyTypes?: ("single-family" | "multi-unit" | "commercial")[];
-                                /** @description Commercial subtype ids this section applies to; empty = all commercial */
-                                commercialSubtypes?: string[];
-                            };
-                            /**
-                             * @description common (once) or unit (repeats per unit)
-                             * @enum {string}
-                             */
-                            defaultScope?: "common" | "unit";
                         }[];
                         /** @description Rating levels embedded in this template; inspections copy them when created, so later edits do not change existing inspections. */
                         ratingSystem?: {

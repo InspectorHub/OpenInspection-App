@@ -127,7 +127,7 @@ function extractDefault(source) {
         const literal = source.slice(source.indexOf('{', m.index), i + 1);
         try {
           // The literal is plain JS object syntax (string/number/array literals).
-          return new Function(`return (${literal});`)(); // eslint-disable-line no-new-func
+          return new Function(`return (${literal});`)();
         } catch {
           return { __unparseable: literal };
         }
