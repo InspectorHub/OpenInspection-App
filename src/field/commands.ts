@@ -35,6 +35,13 @@ import { sanitizeSettingsPatch } from './settings-patch';
  * A blocked inspection answers the blocked sentence and no request is made for it.
  */
 export interface CommandDeps {
+  /**
+   * #52 — whether this sign-in may change an existing company template. The server already gates the
+   * PUT with `templateEdit`; the device must refuse `save-structure-template` back mode with the same
+   * answer so a button that cannot succeed is not offered as if it could. Pass the resolved capability
+   * from the cached session context; never infer it from role alone (per-user overrides exist).
+   */
+  templateEdit: boolean;
   isBlocked: IsBlocked;
   /** Link state, synchronously (`NetworkFlag.isOnline`). */
   isOnline(): boolean;
@@ -206,6 +213,10 @@ export function createExecutor(deps: CommandDeps): <C extends FieldCommand>(insp
 }
 
 async function decide(deps: CommandDeps, inspectionId: string, cmd: FieldCommand, opts: ExecuteOptions | undefined): Promise<CommandResult<unknown>> {
+  // #52 — "save back to source" overwrites the shared company template. The server refuses the PUT
+  // without templateEdit; refuse here with the same sentence instead of letting the device report a
+  // confusing network failure after the modal already promised the change.
+  if (cmd.type === 'save-structure-template' && cmd.mode === 'back' && !deps.templateEdit) return failure(MESSAGES.forbidden);
   if (!isLocalId(inspectionId)) return failure(MESSAGES.unavailable);
   if (await deps.isBlocked(inspectionId)) return blockedResult();
   try {

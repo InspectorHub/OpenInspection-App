@@ -44,6 +44,27 @@ export function sessionInfoFrom(context: unknown): SessionInfo {
   };
 }
 
+/**
+ * #52 — whether this sign-in may change an existing company template. The resolved capability lives in the
+ * cached `/api/session/context` (`user.capabilities.templateEdit`), the same answer the server gates the PUT
+ * with. A missing, old or unreadable context fails closed: refusing a write is safer than offering one the
+ * server will reject. Never derive this from the role alone — per-user overrides can remove the bit.
+ */
+export async function loadTemplateEdit(db: Db, account: Account): Promise<boolean> {
+  try {
+    const cached = await readCached(db, accountKey(account), '/api/session/context');
+    if (cached === null) return false;
+    const parsed: unknown = JSON.parse(cached.body);
+    const root: Rec = isRec(parsed) ? parsed : {};
+    const data: Rec = isRec(root.data) ? root.data : {};
+    const user: Rec = isRec(data.user) ? data.user : {};
+    const caps: Rec = isRec(user.capabilities) ? user.capabilities : {};
+    return caps.templateEdit === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Reads this account's cached context. A missing or unreadable one gives the fallbacks. */
 export async function loadSessionInfo(db: Db, account: Account): Promise<SessionInfo> {
   let data: unknown;

@@ -83,6 +83,11 @@ export interface LocalDataSourceDeps {
   registry: EditorRegistry;
   /** The signed-in user's session snapshot (`loadSessionInfo`). */
   session: SessionInfo;
+  /**
+   * #52 — whether this sign-in may change an existing template, from the resolved `templateEdit` capability
+   * in the cached session context. Omitted or false refuses `save-structure-template` back mode locally.
+   */
+  templateEdit?: boolean;
   /** The stored, canonical server origin. */
   origin: string;
   /**
@@ -204,6 +209,8 @@ export function createLocalDataSource(deps: LocalDataSourceDeps): FieldDataSourc
     }
   };
   const runCommand = createExecutor({
+    // #52 — fail-closed from the cached session context; never from role alone (per-user overrides exist).
+    templateEdit: deps.templateEdit === true,
     isBlocked,
     isOnline: () => deps.network.isOnline(),
     enqueue: (op, input) => stack.enqueue(op, input),

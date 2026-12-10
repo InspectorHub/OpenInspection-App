@@ -23,6 +23,7 @@ const clock = createManualClock(1000);
 function deps(over: Partial<CommandDeps> = {}): CommandDeps {
   const load = createEditorLoader({ db, account: ALICE, isBlocked: createBlockedGuard(db) });
   return {
+    templateEdit: true,
     isBlocked: createBlockedGuard(db),
     isOnline: () => online,
     enqueue: (op, input) => enqueue({ db, clock }, op, input, { account: ALICE }),
