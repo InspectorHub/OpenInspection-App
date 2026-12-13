@@ -4926,6 +4926,35 @@ export interface operations {
                             tenantId: string;
                             /** @description Role of the signed-in user */
                             role: string;
+                            /** @description Resolved capability set for this user: role defaults with their own overrides applied */
+                            capabilities: {
+                                /** @description May publish and unpublish reports. */
+                                publish: boolean;
+                                /** @description May book, reassign and act on other inspectors' inspections. */
+                                scheduleOthers: boolean;
+                                /** @description May see and set the money on an individual inspection: its price, deposit, service lines and cancellation fee. */
+                                inspectionFees: boolean;
+                                /** @description May see and manage company-wide money: invoices and payments, service prices and pay rules, pay splits, earnings, Stripe, QuickBooks and the fee policies. */
+                                companyFinance: boolean;
+                                /** @description May create, edit and archive contacts and role profiles. */
+                                manageContacts: boolean;
+                                /** @description May read the per-inspection Outbox, including recipient addresses. */
+                                viewCommunication: boolean;
+                                /** @description May create new inspection templates. */
+                                templateCreate: boolean;
+                                /** @description May change an existing inspection template, including through a template migration. */
+                                templateEdit: boolean;
+                                /** @description May delete an inspection template, directly or as part of a migration. */
+                                templateDelete: boolean;
+                                /** @description May bring a template in from an export of another inspection product or the content marketplace. */
+                                templateImport: boolean;
+                                /** @description May permanently delete an inspection, its report data and its media. */
+                                deleteInspection: boolean;
+                                /** @description May write report content: results, media, units, statutory and compliance inputs and cost items. */
+                                editReports: boolean;
+                                /** @description May see every inspection in the company. When off, only inspections assigned to this person are visible. */
+                                viewAllInspections: boolean;
+                            };
                             /** @description Days the device may stay offline before locking */
                             offlineMaxDays: number;
                             /** @description Display name the company set for itself, trimmed and cut to 200 characters, or null when it has none. Never replaced by a default name. A missing key means an older server */

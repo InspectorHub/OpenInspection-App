@@ -194,7 +194,11 @@ export async function startRendererEngine(options: RendererEngineOptions = {}): 
       return;
     }
     if (request.method === 'GET' && route === '/api/client/session') {
-      json(contract<'/api/client/session', 'get'>()({ success: true, data: { userId: 'renderer-user', tenantId: 'renderer-tenant', role: 'inspector', offlineMaxDays: 30, tenantName: null, serverNowMs: Date.now() } }));
+      json(contract<'/api/client/session', 'get'>()({ success: true, data: {
+        userId: 'renderer-user', tenantId: 'renderer-tenant', role: 'inspector',
+        capabilities: { publish: true, scheduleOthers: false, inspectionFees: false, companyFinance: false, manageContacts: false, viewCommunication: false, templateCreate: false, templateEdit: false, templateDelete: false, templateImport: false, deleteInspection: false, editReports: true, viewAllInspections: false },
+        offlineMaxDays: 30, tenantName: null, serverNowMs: Date.now(),
+      } }));
       return;
     }
     if (request.method === 'GET' && route === '/api/session/context') {
