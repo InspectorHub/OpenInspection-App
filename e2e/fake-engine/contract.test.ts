@@ -155,8 +155,9 @@ describe.skipIf(SOURCE === undefined && !REQUIRED)('the fake engine against the 
   it('control: a body that breaks the contract IS reported (the check can fail)', () => {
     const declared = contract.paths['/api/client/session'].get.responses['200'].content['application/json'].schema;
     const validate = ajv.compile({ ...declared, components: contract.components });
-    expect(validate({ success: true, data: { userId: 'u', tenantId: 't', role: 'inspector', offlineMaxDays: 30, serverNowMs: 1 } })).toBe(false); // tenantName is required
-    expect(validate({ success: true, data: { userId: 'u', tenantId: 't', role: 'inspector', offlineMaxDays: 'thirty', tenantName: null, serverNowMs: 1 } })).toBe(false);
-    expect(validate({ success: true, data: { userId: 'u', tenantId: 't', role: 'inspector', offlineMaxDays: 30, tenantName: null, serverNowMs: 1 } })).toBe(true);
+    const capabilities = { publish: true, scheduleOthers: false, inspectionFees: false, companyFinance: false, manageContacts: false, viewCommunication: false, templateCreate: false, templateEdit: false, templateDelete: false, templateImport: false, deleteInspection: false, editReports: true, viewAllInspections: false };
+    expect(validate({ success: true, data: { userId: 'u', tenantId: 't', role: 'inspector', offlineMaxDays: 30, tenantName: null, serverNowMs: 1 } })).toBe(false); // capabilities is required
+    expect(validate({ success: true, data: { userId: 'u', tenantId: 't', role: 'inspector', capabilities, offlineMaxDays: 'thirty', tenantName: null, serverNowMs: 1 } })).toBe(false);
+    expect(validate({ success: true, data: { userId: 'u', tenantId: 't', role: 'inspector', capabilities, offlineMaxDays: 30, tenantName: null, serverNowMs: 1 } })).toBe(true);
   });
 });
