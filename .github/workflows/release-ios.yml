@@ -192,7 +192,7 @@ jobs:
           fi
           echo "ok: the IPA exists, contains the privacy manifest, is signed by Apple Distribution and declares its encryption use"
       - name: Upload to TestFlight
-        uses: apple-actions/upload-testflight-build@acf1166e95edc302069b74b258a788004fe39a08 # v5.7.0
+        uses: apple-actions/upload-testflight-build@665328adbecbc3ad929d3da710696d928b8a7ba9 # v5.9.0
         with:
           app-path: ${{ runner.temp }}/export/App.ipa
           app-type: ios
