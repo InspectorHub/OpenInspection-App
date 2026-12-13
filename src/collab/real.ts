@@ -28,7 +28,11 @@ export const realSocketFactory: SocketFactory = (url, handlers) => {
   const port: CollabSocket = {
     isOpen: () => socket.readyState === OPEN,
     send: (data) => {
-      socket.send(data);
+      // WebSocket.send requires an ArrayBuffer-backed view in TS6; copy so a
+      // SharedArrayBuffer-backed Uint8Array can never be handed to the socket.
+      const bytes = new Uint8Array(data.byteLength);
+      bytes.set(data);
+      socket.send(bytes);
     },
     close: () => {
       socket.close();

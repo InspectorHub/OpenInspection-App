@@ -142,6 +142,11 @@ export function listPackage(
     try {
         unzipSync(zip, { filter: note as UnzipFileFilter });
     } catch {
+        // fflate 0.8.4 validates the central directory before invoking the
+        // filter, so it can reject a ZIP64 sentinel with a generic error. Our
+        // own parser reports the specific refusal reason in that case.
+        const directory = readDirectory(zip);
+        if (!directory.ok) return directory;
         return { ok: false, reason: 'not a valid zip archive' };
     }
     if (refusal) return { ok: false, reason: refusal };
