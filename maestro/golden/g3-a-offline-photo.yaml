@@ -46,6 +46,11 @@ appId: io.inspectorhub.app
     visible: "Add media"
     timeout: 10000
 - tapOn: "Add from library"
+# Wait for the picker itself before branching on which picker it is: the branch conditions below are instant checks, and a
+# slow simulator would otherwise fall into the "Recent" branch on a picker that has no such label.
+- extendedWaitUntil:
+    visible: "Photo taken on.*|Recent"
+    timeout: 30000
 # The system photo picker (Android 13+). The script pushed the fixture to /sdcard/Pictures and waited until the media index listed it BEFORE
 # this flow started (Maestro's own addMedia put the file in just before the picker opened, and on API 34 the picker then said "No photos or
 # videos": CI run 41415156795), so the one tile is ours.

@@ -87,8 +87,6 @@ run_maestro_flow() {
 # fail() must exist before the library is read (it stops the script when GNU timeout is missing).
 # shellcheck source=lib/ios-simulator.sh
 . "$HERE/lib/ios-simulator.sh"
-# shellcheck source=lib/simctl-screenshot.sh
-. "$HERE/lib/simctl-screenshot.sh"
 
 UDID=""
 on_error() {

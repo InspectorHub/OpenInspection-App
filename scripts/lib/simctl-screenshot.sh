@@ -6,8 +6,10 @@
 # prints the available displays on stderr as:
 #     --display=3  LCD-1 (primary-1) 2007x2853
 #     --display=1  LCD (primary) 1398x2034
-# Try the plain form first (single-display devices); on that specific failure retry
-# on the primary display parsed from that error.
+# The app renders on the plain "(primary)" display (1398x2034 is 466x678pt at 3x, the
+# hierarchy bounds); "(primary-1)" is the other screen and screenshots black. Try the
+# plain form first (single-display devices); on that specific failure retry on the
+# primary display parsed from that error.
 #
 # Source this file and call `simctl_screenshot <udid> <output.png>`, or run it directly
 # with the same two arguments.
@@ -27,10 +29,11 @@ simctl_screenshot() {
     return 1
   fi
 
-  # Prefer the display marked "(primary-1)", else the plain "(primary)", else the first.
-  display_id="$(printf '%s\n' "$err" | sed -n 's/^ *--display=\([0-9][0-9]*\).*(primary-1).*/\1/p' | head -1)"
+  # Prefer the plain "(primary)" display the app renders on, else "(primary-1)", else the first.
+  # The "(primary)" pattern cannot match a "(primary-1)" line: the closing paren must follow "primary".
+  display_id="$(printf '%s\n' "$err" | sed -n 's/^ *--display=\([0-9][0-9]*\).*(primary).*/\1/p' | head -1)"
   if [ -z "$display_id" ]; then
-    display_id="$(printf '%s\n' "$err" | sed -n 's/^ *--display=\([0-9][0-9]*\).*(primary).*/\1/p' | head -1)"
+    display_id="$(printf '%s\n' "$err" | sed -n 's/^ *--display=\([0-9][0-9]*\).*(primary-1).*/\1/p' | head -1)"
   fi
   if [ -z "$display_id" ]; then
     display_id="$(printf '%s\n' "$err" | sed -n 's/^ *--display=\([0-9][0-9]*\).*/\1/p' | head -1)"
