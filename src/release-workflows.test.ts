@@ -421,7 +421,7 @@ describe.each([
   it('every job has a timeout and runs on a hosted runner, and each ref has its own concurrency group that never cancels a release', () => {
     for (const j of Object.values(wf.jobs)) {
       expect(typeof j['timeout-minutes']).toBe('number');
-      expect(j['runs-on']).toMatch(/^(ubuntu-latest|macos-26|windows-latest)$/);
+      expect(j['runs-on']).toMatch(/^(ubuntu-latest|macos-26|xcode-27|windows-latest)$/);
     }
     expect(wf.concurrency?.group).toContain('${{ github.ref }}');
     expect(wf.concurrency?.['cancel-in-progress']).toBe(false);
@@ -655,8 +655,8 @@ describe('release-ios specifics', () => {
     expect(iosGating(wf)).toEqual([]);
   });
 
-  it('is written to the plan: macos-26, an environment, xcodebuild archive and export, the App Store Connect export method, encryption declared', () => {
-    expect(testflight['runs-on']).toBe('macos-26');
+  it('is written to the plan: xcode-27, an environment, xcodebuild archive and export, the App Store Connect export method, encryption declared', () => {
+    expect(testflight['runs-on']).toBe('xcode-27');
     expect(testflight.needs).toBe('verify');
     // Archive and export are xcodebuild calls (Capacitor's build command is no longer used); the export method lives in the options template.
     const archive = step(testflight, 'Archive the app').run ?? '';
@@ -1229,8 +1229,8 @@ describe('CI iOS simulator job', () => {
   const runs = (sim?.steps ?? []).map((s) => s.run ?? '');
   const smokeScript = readFileSync(join(ROOT, 'scripts', 'ios-simulator-smoke.sh'), 'utf8');
 
-  it('compiles the iOS project for the simulator on macOS 26 without code signing', () => {
-    expect(sim?.['runs-on']).toBe('macos-26');
+  it('compiles the iOS project for the simulator on xcode-27 without code signing', () => {
+    expect(sim?.['runs-on']).toBe('xcode-27');
     const build = runs.find((r) => r.includes('xcodebuild') && r.includes('iphonesimulator') && !r.includes('-version'));
     expect(build).toBeDefined();
     // Ad-hoc ("-") signing, never a real identity: an UNSIGNED simulator app has no entitlements, so the Keychain refuses

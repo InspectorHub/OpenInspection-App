@@ -63,7 +63,7 @@ jobs:
         run: npm run api:types:check -- "$ENGINE_CONTRACT_URL"
 
   ios-sync:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
@@ -77,7 +77,7 @@ jobs:
 
   ios-simulator:
     name: ios-simulator (${{ matrix.device }})
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -244,7 +244,7 @@ jobs:
   # simulator by scripts/ios-simulator-published.sh. See docs/ios-published-flow.md.
   ios-simulator-published:
     name: ios-simulator-published (iphone)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     continue-on-error: true
     env:
