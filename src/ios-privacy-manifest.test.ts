@@ -48,11 +48,13 @@ function manifestProblems(plist: Map<string, PlistValue>, used: Map<string, stri
 
 /** The native source roots: the app's own Swift plus the iOS sources of every plugin the SPM package links. */
 function nativeRoots(): string[] {
-  const plugins = [...spmPackage.matchAll(/path:\s*"\.\.\/\.\.\/\.\.\/(node_modules\/[^"]+)"/g)].map((m) => m[1] ?? '');
-  // Capacitor 9 links its core from node_modules too, but its Swift sources live under
-  // Capacitor/ (not ios/) — every other linked plugin keeps the ios/ layout.
-  const sources = (p: string) => join(ROOT, p, p === 'node_modules/@capacitor/ios' ? 'Capacitor' : 'ios');
-  return [join(ROOT, 'ios', 'App', 'App'), ...plugins.map(sources)];
+  const plugins = [...spmPackage.matchAll(/path:\s*"\.\.\/\.\.\/\.\.\/(node_modules\/[^"]+)"/g)]
+    .map((m) => m[1] ?? '')
+    // Capacitor 9 links its core via a local path too, but the core is not a plugin:
+    // this test has always scanned only the app plus linked plugins (in Capacitor 8
+    // the core was a remote URL and never appeared here). Keep that scope.
+    .filter((p) => p !== 'node_modules/@capacitor/ios');
+  return [join(ROOT, 'ios', 'App', 'App'), ...plugins.map((p) => join(ROOT, p, 'ios'))];
 }
 
 /** Files in the Resources build phase that belongs to the target named App (not just the first such phase in the file). */
