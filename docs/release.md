@@ -1,7 +1,7 @@
 # Releasing the native app
 
-This page is the release checklist for the Android app (and, once its prerequisites are in place, the iOS app). Releases are cut from
-git tags; two workflows do the building:
+This page is the release checklist for the Android, iOS and Windows apps. Releases are cut from git tags; three workflows do the
+building:
 
 | Workflow | Runs on | Produces |
 |---|---|---|
@@ -9,15 +9,16 @@ git tags; two workflows do the building:
 | `.github/workflows/release-ios.yml` | a pushed tag `vX.Y.Z`, or a manual run on a tag | a signed build uploaded to TestFlight |
 | `.github/workflows/release-windows.yml` | a pushed tag `vX.Y.Z`, or a manual run | on a tag: a Windows installer and a **draft** GitHub Release; a manual run: an unsigned unpacked app artifact |
 
-> **The iOS workflow has not uploaded a build to TestFlight.** The `v0.1.0` tag run passed its verification job, then waited at the
-> protected TestFlight environment. It needs an Apple developer account and the items listed under "iOS: what the workflow cannot do
-> for you" below. Treat the first upload as a trial, and expect to adjust it.
+> **iOS is available through invite-only TestFlight, but this repository's iOS workflow upload is still unverified.** The existence of
+> TestFlight distribution does not prove that `.github/workflows/release-ios.yml` can sign and upload a build: no successful workflow
+> upload is recorded here. Treat the first workflow upload as a trial, and expect to adjust it. The prerequisites are listed under
+> "iOS: what the workflow cannot do for you" below.
 
 > **Do not cut a release before the editor package that understands the `kept` upload answer is adopted** (`@inspectorhub/field-ui`
 > 0.3.0 or later in `package.json`). An older editor treats that answer as a failure, so a photo the server has already kept would be
 > reported as lost. Check the dependency before tagging.
 
-The current dependency is `@inspectorhub/field-ui` 0.6.2, which meets that prerequisite. Check it again when tagging a later version.
+The current dependency is `@inspectorhub/field-ui` ~0.14.1, which meets that prerequisite. Check it again when tagging a later version.
 
 ## First tag run (`v0.1.0`, 2026-10-29)
 
@@ -30,8 +31,8 @@ the offline record before publishing.
 The iOS `verify` job passed, but `testflight` is waiting for its protected environment. No Apple signing or upload was approved or
 performed because the Apple credentials and variables are not configured.
 
-Keep the Android draft unpublished until the large-package tag-pull fairness correction is included in a later patch release. A
-120-inspection test showed that the 400-request ceiling could repeatedly leave the same inspections without a tag read.
+That first Android draft was a historical checkpoint, not the current release state. The current published release is `v0.1.2`
+(2026-11-21), with the signed Android APK and Windows x64 installer attached to the GitHub Release.
 
 ## The version
 
@@ -45,7 +46,7 @@ Keep the Android draft unpublished until the large-package tag-pull fairness cor
   build when the committed project drifts. The iOS workflow runs the script itself and sets the build number
   (`CURRENT_PROJECT_VERSION`) to the run number times 100 plus the run attempt, so it never repeats across runs or re-runs. Run the script and commit the result whenever you bump the version.
 
-The first external version is `0.1.0`. Use semantic versioning: a breaking change in what the app needs from the server, or
+The current published version is `0.1.2`. Use semantic versioning: a breaking change in what the app needs from the server, or
 in the data it keeps on the device, is a major version.
 
 ### The version and the server's policy
@@ -81,14 +82,18 @@ See "Trying the version states on a device" in `docs/development.md` for how to 
    ```
 
    The tag must equal `v` plus the `package.json` version exactly. The workflow fails in its first job when it does not.
-5. Each workflow runs the same checks as CI (type check, tests, build, release-bundle check, API types check). The Android
-   workflow then builds an unsigned APK, and only after that waits for approval of its environment (see below) and signs. Review the
-   tagged commit's diff **before** you approve: the approval screen does not show it.
-6. Android: open the draft Release, read the job summary for the signing certificate fingerprint, compare it with the one you keep
-   on record, write the release notes, and publish by hand. The workflow never publishes.
+5. Each workflow runs its verification checks. Android builds an unsigned APK before waiting for approval of the
+   `android-release` environment and signing it. Windows builds an unsigned unpacked package before the pushed-tag `sign` job enters
+   the `windows-release` environment, optionally signs it, builds the x64 NSIS installer, and creates `SHA256SUMS-windows`. iOS
+   enters `ios-release` only for a tag. Review the tagged commit's diff **before** you approve any environment: the approval screen
+   does not show it.
+6. Android and Windows each attach their assets to a draft GitHub Release. Open the draft, compare the Android signing certificate
+   fingerprint and both checksum files (`SHA256SUMS` and `SHA256SUMS-windows`) with the job summaries, write the release notes, and
+   publish by hand. The workflows never publish the Release.
 7. A manual run (`workflow_dispatch`) from a **branch** is a pipeline check. Android builds an unsigned APK and keeps it as a
    workflow artifact for 7 days; it never enters the `android-release` environment, never reads a secret, and never signs or creates a
-   Release. iOS refuses a manual run that is not on a tag. A manual run on a tag ref does sign (after approval) and keeps the signed
+   Release. Windows produces an unsigned unpacked artifact and likewise does not enter `windows-release`, sign, or create a Release.
+   iOS refuses a manual run that is not on a tag. A manual Android run on a tag ref does sign (after approval) and keeps the signed
    files for 30 days, but still creates no Release: only a pushed tag does.
 
 ### Pre-release versions
@@ -103,8 +108,10 @@ number as an update. Either test candidates on throwaway installs only, or bump 
 - [ ] `@inspectorhub/field-ui` is 0.3.0 or later.
 - [ ] Version bumped in `package.json`; `sync-ios-version` run; tag equals `vX.Y.Z`.
 - [ ] No server minimum was raised above an installable version (see above).
-- [ ] CI green; every job of each release workflow runs green (Android: verify, build, sign, release; iOS: verify, testflight).
-- [ ] Checksums published: `SHA256SUMS` is attached to the Release, and the signing certificate fingerprint is in the notes.
+- [ ] CI green; every job of each release workflow runs green (Android: verify, build, sign, release; Windows: verify, build,
+      sign, release; iOS: verify, testflight).
+- [ ] Checksums published: `SHA256SUMS` and `SHA256SUMS-windows` are attached to the Release, and the Android signing certificate
+      fingerprint is in the notes.
 - [ ] The release signing key still has **two offline backups** (see below).
 - [ ] iOS: the encryption compliance code is recorded in `Info.plist` (see below).
 - [ ] iOS: the TestFlight build is still inside its 90-day window and the 60-day release cadence is kept (see below).
@@ -113,9 +120,10 @@ number as an update. Either test candidates on throwaway installs only, or bump 
 
 - The workflow runs `chmod +x ./gradlew` before calling the wrapper, because the file is committed without the executable bit and a
   Linux runner would otherwise answer "Permission denied".
-- The signing job uses one pinned build-tools version (`BUILD_TOOLS_VERSION` in the workflow, 36.0.0, the version the project is
-  compiled against). It installs it with `sdkmanager` when the runner image lacks it, and stops with a clear message when it still
-  cannot find `apksigner`. Raise the pin deliberately, together with the compile SDK.
+- The signing job uses one pinned build-tools version (`BUILD_TOOLS_VERSION` in the workflow, 36.0.0) for `zipalign`, `apksigner`
+  and `aapt2`. That pin is separate from the compile SDK: `android/variables.gradle` currently sets `compileSdkVersion` and
+  `targetSdkVersion` to 37. The workflow installs build-tools 36.0.0 with `sdkmanager` when the runner image lacks it, and stops with
+  a clear message when it still cannot find `apksigner`. Raise either version deliberately and re-check the other.
 - The signing step runs `zipalign -c -P 16 4` as a **check only**. The maintainer's local unsigned build passed this check
   before signing. If the unsigned APK is ever misaligned, the check fails the job instead of shipping a misaligned file (signing with `apksigner` must come after
   alignment, so the workflow cannot align afterwards).
@@ -136,15 +144,14 @@ fingerprint never changes for a given signing key; if it differs from earlier re
 
 ## What the owner configures in GitHub
 
-Check this configuration before each release. As of 2026-10-28, GitHub has both environments restricted to `v*` tags, a required
-maintainer reviewer with self-review allowed, a `v*` tag ruleset, and the four Android environment secret names below. The iOS
-environment has no secrets or variables yet, so TestFlight signing and upload cannot run. Secret values and offline keystore backups
-cannot be verified from the repository API.
+Check this configuration before each release. The Android, iOS and Windows workflows name the `android-release`, `ios-release` and
+`windows-release` environments respectively. Invite-only TestFlight distribution exists, but that alone does not verify this
+repository's iOS workflow signing/upload path. Secret values and offline keystore backups cannot be verified from the repository API.
 
 All three items below are **required**, not suggestions. The workflows only gate who can reach a secret by naming an environment,
 so the settings are the actual protection.
 
-1. **Environments** (Settings, Environments): create `android-release` and `ios-release`, each with:
+1. **Environments** (Settings, Environments): create `android-release`, `ios-release` and `windows-release`, each with:
    - **Deployment branches and tags** limited to the `v*` tag pattern only (no branches). A run from a branch can then never enter the
      environment.
    - **Required reviewers** who are not the person who pushes the tag, with **Prevent self-review** switched on. While the project has a
@@ -264,7 +271,7 @@ depend on it, which leaves a month of slack; a new tag is all it takes. External
 
 ### What the `testflight` job does, in order
 
-The job runs only for a tag, in the `ios-release` environment, on `macos-26`.
+The job runs only for a tag, in the `ios-release` environment, on the `xcode-27` runner.
 
 1. **Preflight.** `scripts/ios-release-preflight.mjs` runs first, before `npm ci` and before any certificate is imported. It reads the six
    names in the table above and fails the job, with one `::error::` line per problem, when any is unset or empty, has leading or trailing
@@ -274,7 +281,7 @@ The job runs only for a tag, in the `ios-release` environment, on `macos-26`.
    it knows no Apple rule. The values reach the step only through `env:`; no `run:` block in the workflow mentions a secret, and
    `src/release-workflows.test.ts` checks both.
 2. `npm ci`, `npm run build`, the version and build number (see "The version"), `npx cap sync ios`.
-3. **Xcode.** The job prints `xcodebuild -version` and fails unless the major version is 26 or higher.
+3. **Xcode.** The job prints `xcodebuild -version` and fails unless the major version is 27 or higher.
 4. The encryption compliance warning, then the certificate import and the provisioning profile download.
 5. **ExportOptions.plist.** `ios/ExportOptions.plist` is a template that names the export method (`app-store-connect`), manual signing and
    the bundle id, with placeholders for the team id and the profile name. The job copies it to the runner's temporary directory and fills the
@@ -290,9 +297,9 @@ The job runs only for a tag, in the `ios-release` environment, on `macos-26`.
 
 ### What was assumed and is unverified
 
-The workflow cannot sign yet: it needs the Apple account items above, and no run has passed the preflight. `release-ios.yml` follows the plan
-text and the action documentation, but nothing in it has run on a runner. The following are specifically untested; fix what the first run shows
-and tighten this page:
+Invite-only TestFlight distribution exists, but this workflow's signing and upload path remains unverified: no successful
+`release-ios.yml` upload is recorded here. `release-ios.yml` follows the plan text and the action documentation. The following are
+specifically untested in that workflow; fix what the first successful run shows and tighten this page:
 
 - The spelling and effect of the `xcodebuild archive` and `-exportArchive` arguments, and that the `App` scheme archives with the settings
   given on the command line.
@@ -302,7 +309,8 @@ and tighten this page:
 - That the export writes `App.ipa` into the export directory (the check and the upload both read that exact name).
 - That the `codesign -dvv` output contains an `Authority=Apple Distribution` line for an App Store export.
 - The upload step's wait for TestFlight processing.
-- The CI simulator job and `scripts/ios-simulator-smoke.sh` (see `docs/development.md`): passed on an iPhone and an iPad simulator in CI run 41269612566. That is a simulator result only; no signed build has run on a physical device through this repository's workflows.
+- The CI simulator jobs and `scripts/ios-simulator-smoke.sh` (see `docs/development.md`) run on the `xcode-27` runner after the
+  Capacitor 9 migration. Those are simulator results only; they do not verify a signed workflow upload to TestFlight.
 - The `openssl` steps for the certificate (above).
 
 ## If a release is wrong

@@ -7,7 +7,7 @@ import { scenarios, startRendererEngine, type RendererEngine } from './engine';
 /**
  * Does the fake engine answer the way the real engine's CONTRACT says? The contract is `contracts/native-contract.openapi.json` in the
  * engine repo (generated from its routes, and kept current by its own gates). The fake's answers are checked two ways:
- *  - at compile time, by `contract<...>()` in engine.ts against src/api/schema.d.ts (the SHAPE of 19 routes);
+ *  - at compile time, by `contract<...>()` in engine.ts against src/api/schema.d.ts (the SHAPE of 21 routes);
  *  - here, at run time, against the contract's own JSON schemas (the VALUES: a required field left out, a null where the contract says
  *    absent, a string where it says a number), for the routes below.
  * The contract is not committed in this repo (it is 800 KB and lives in the engine). Point OPENINSPECTION_CONTRACT at a copy or a URL:

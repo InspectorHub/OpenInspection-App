@@ -1,12 +1,29 @@
 # OpenInspection App
 
-The offline-first native client for [OpenInspection](https://github.com/InspectorHub/OpenInspection): a Capacitor app for Android and iOS, with a Windows pilot built on Electron. Inspectors capture data in the field without a network and sync when one is available.
+The offline-first native client for [OpenInspection](https://github.com/InspectorHub/OpenInspection). Android and iOS use Capacitor; Windows uses Electron. Inspectors capture data in the field without a network and sync when one is available.
 
 - App ID: `io.inspectorhub.app`
-- Stack: Vite, React 19, TypeScript, Capacitor 8
+- Stack: Vite, React 19, TypeScript, Capacitor 9
 - API types are generated from the engine's [native contract](https://github.com/InspectorHub/OpenInspection/blob/main/contracts/native-contract.openapi.json)
 
+## Downloads and platforms
+
+The current published release is [v0.1.2](https://github.com/InspectorHub/OpenInspection-App/releases/tag/v0.1.2).
+
+| Platform | Availability | Minimum version |
+|---|---|---|
+| Windows | Download `InspectorHub-Setup-0.1.2.exe` from the release; verify it against `SHA256SUMS-windows` | Windows 10 22H2 or later, x64 |
+| Android | Download `InspectorHub-0.1.2.apk` from the release; verify it against `SHA256SUMS` | Android API 26 |
+| iOS | TestFlight, invite only; there is no public App Store download or IPA in the GitHub release | iOS 16 |
+| macOS / Linux | No packaged desktop build | — |
+
+On first run, the app defaults to the hosted InspectorHub service at `https://app.inspectorhub.io`. You can instead enter the HTTPS address of a self-hosted OpenInspection deployment.
+
+The complete tenant data-package export, restore, and guided move tools are desktop-only and are available in the Windows app under Settings. They are not available in the Android or iOS app.
+
 ## Getting started
+
+Use Node.js 24.24.0 (pinned in `.nvmrc`); `package.json` also allows `^22.22.2`, `^24.15.0`, or `>=26.0.0`.
 
 ```
 npm ci

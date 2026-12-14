@@ -18,11 +18,12 @@ The ordinary release-style bundle is used. The "Allow plain http (development on
 
 Build exactly as `ios-simulator` does (Swift package cache included, but without Capacitor logging: only the `ios-simulator` job may turn that on), install GNU timeout, install Maestro 2.12.0 from its release page with the SHA-256 checked before unpacking (same pin as the Android workflow: move `MAESTRO_VERSION` and `MAESTRO_SHA256` together; macOS has `shasum -a 256`, not `sha256sum`), set up Java 21 for Maestro, generate the certificate, start the engine with `--scenario published` on a free port and check from the host that the certificate verifies (and that the same request without it fails), run the script, upload `ios-simulator-published-evidence`.
 
-### What is not verified until the first CI run
+### Current CI status and remaining limits
 
-- That Xcode 26 simulators trust the certificate added with `simctl keychain add-root-cert` for both the web view's requests and the sign-in browser, and that `localhost` on the simulator reaches the host's loopback (it shares the host network; the engine listens on 127.0.0.1 only).
-- That Maestro 2.12.0 starts its iOS driver on the runner without anything beyond the zip and a JDK.
-- That the sign-in works end to end: the Browser plugin opens the sign-in page, the engine redirects to `io.inspectorhub.app://oauth/callback`, and iOS hands it to the app without a prompt Maestro cannot see (a system sheet raised outside the app is the likeliest failure).
+The `ios-simulator-published (iphone)` job runs on the `xcode-27` runner and has passed on current `main` after the Capacitor 9
+migration. That verifies the simulator flow, including the trusted local certificate, Maestro driver, sign-in redirect, publish
+behaviour and engine-side notice check. It does not verify a physical iPhone, a signed release build, or the release workflow's
+TestFlight upload.
 - (Observed in CI: `simctl keychain add-root-cert` refuses a shut-down simulator on this Xcode (`Unable to lookup in current state: Shutdown`), so the script boots first and adds the root then. A tap on the blank area of the pre-filled address did not replace it; the flow now taps the last character and erases the default URL. The 2026-11-06 G5 attempts reached the app with the correct server address, but the first compatibility request intermittently timed out on the simulator; sign-in retries that safe, read-only connection check once. A prior run also showed Maestro timing out on the "Work list" heading after sign-in had succeeded, so the flow waits for its primary "Download today's work" action instead. Repeated published-flow runs then lost the XCUITest `deviceInfo` transport; a single retry is limited to that specific driver failure and is guarded by an engine-state check so a partially completed publish is never duplicated.)
 - That `hideKeyboard` dismisses the keyboard over the summary field, and that the accessible names the Android flows use ("Open 77 Test Photo Lane", "A Roof cover") are what Maestro sees on iOS.
 - A simulator that was used before keeps secure-store items across an uninstall (keychain); on a reused machine, erase the simulator first. A fresh CI runner needs nothing.

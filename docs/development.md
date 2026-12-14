@@ -6,7 +6,7 @@ This page covers the local setup for Android and Windows (Electron), and what is
 
 | Tool | Version | Note |
 |---|---|---|
-| Node.js | 24 (pinned in .nvmrc) | engines also allow ^22.22.2 |
+| Node.js | 24.24.0 (pinned in .nvmrc) | engines also allow ^22.22.2, ^24.15.0, or >=26.0.0 |
 | JDK | 21 | Used only through `scripts/dev-env.ps1`; your global `JAVA_HOME` is not changed |
 | Maestro | 2.11+ | End-to-end flows; unzip the release to a directory of your choice and put its `bin` on PATH (`dev-env.ps1` does this when `MAESTRO_HOME` is set) |
 | Android SDK | platform 37, build-tools, platform-tools | Command-line tools are enough; Android Studio is optional |
@@ -54,7 +54,7 @@ npx cap run android --live-reload --host localhost --port 5173
 
 When you are done, stop the dev servers first, then run `adb reverse --remove-all`.
 
-`capacitor.config.ts` must never contain `server.url`; live reload exists only as command-line flags. CI checks this.
+`capacitor.config.ts` must not contain a committed `server.url` for normal or release builds. The one exception is the Android emulator CI job: it sets `OI_EMULATOR_DEV_SERVER=http://localhost:5173` for its second `cap sync`, and the config then emits exactly that loopback dev-server URL. Any other value leaves `server` unset. Live reload on a real device exists only as command-line flags. CI checks this boundary.
 
 ### Huawei / Honor (EMUI) devices
 
@@ -66,7 +66,7 @@ When you are done, stop the dev servers first, then run `adb reverse --remove-al
 
 ## Windows (Electron)
 
-The Windows pilot runs the same `src/` app as Android in an Electron shell. Use Node.js `^22.22.2`, `^24.15.0`, or `>=26.0.0` (see `package.json`); on Windows, install the dependencies from the repository root with `npm ci`.
+The Windows app runs the same `src/` app as Android in an Electron shell. Use Node.js `^22.22.2`, `^24.15.0`, or `>=26.0.0` (see `package.json`); on Windows, install the dependencies from the repository root with `npm ci`.
 
 ```
 npm run dev:electron
@@ -280,11 +280,7 @@ The macOS builds in this repository run on the `xcode-27` GitHub runner, and bot
 | `ios-simulator` | `.github/workflows/ci.yml` | One job per device (iPhone, iPad). Compiles the Debug configuration for the simulator, signed ad hoc (`CODE_SIGN_IDENTITY=-`), then runs `scripts/ios-simulator-smoke.sh` and keeps its screenshots and console capture for 7 days. It uses no secret. |
 | `testflight` | `.github/workflows/release-ios.yml` | The signed release build. See `docs/release.md`. |
 
-**Status (before the Capacitor 9 migration).** Both legs passed in CI run 41269612566 (iPhone 16e and an iPad, Xcode 26 on `macos-26`), and the evidence was read, not just the
-green mark: the app's console showed the database secret stored, the database created and migrated to schema version 3, and no error line;
-the screenshots show the "Choose your server" screen (the iPad one in the tablet layout); both data directories carried the backup
-attribute. That is a simulator result. It says nothing about a signed build on a physical device, TestFlight, or anything that needs a real
-server or account.
+**Status after the Capacitor 9 migration.** The iPhone and iPad simulator jobs run on the `xcode-27` runner and passed on current `main` after the migration. The earlier pre-migration evidence was read, not just the green mark: the app's console showed the database secret stored, the database created and migrated, and no error line; the screenshots showed the "Choose your server" screen; both data directories carried the backup attribute. Simulator success still says nothing about the signed release workflow uploading to TestFlight. Invite-only TestFlight distribution exists, but that workflow upload path remains unverified.
 
 The smoke script (`scripts/ios-simulator-smoke.sh`, `SMOKE_DEVICES=iphone|ipad|both`, default both) checks, per device: that `Info.plist` and
 `PrivacyInfo.xcprivacy` pass `plutil -lint` and the manifest is inside the built app; that the app installs, launches and is running; that
@@ -456,7 +452,7 @@ On the runner, before the emulator starts: the fake engine on `127.0.0.1:8791` w
 
 G2 starts the app with `adb shell pm clear` and `start_app`, because Maestro's own launch does not bring the app to the front on some phones. `start_app` waits for the first screen and retries if clearing the old task races with launch; the flow has no `launchApp`. Evidence (Maestro report, logcat, screenshots, engine and Vite logs) is uploaded as `android-emulator-evidence`.
 
-**What a green run does not prove yet.** None of the G2 steps had run in CI when this was written; the first run is the real test. Two things in it are a best effort and may need a second attempt: asking Chrome to skip its first-run screen on the emulator image (`chrome-command-line`), and the Maestro flags `--format junit --output ... --debug-output`. If the sign-in hangs in front of Chrome's first-run page, that is the cause.
+**Current CI status.** G2 has run successfully in CI, including on the Capacitor 9 migration branch and current `main` after it merged. A green G2 run proves the controlled sign-in path against the fake engine on the emulator image; it does not prove sign-in against a real hosted or self-hosted server, a physical device, or a release APK.
 
 ### G3 and G4: the photo taken offline, the restart, the upload, the thumbnail
 
@@ -487,11 +483,11 @@ Running it by hand on a machine with a phone attached: set `ANDROID_SERIAL=emula
 
 To run it locally, use the same pattern as G2 and G3: set `ANDROID_SERIAL` to the emulator, start a fresh engine (`node e2e/fake-engine/serve.mjs --host 127.0.0.1 --port 8793 --scenario published --allow-origin http://localhost:5173`; fresh for every run, because its counters are kept), run Vite with `--host 127.0.0.1`, install the dev-server APK, and run `bash scripts/android-emulator-published.sh <dev-server APK> http://localhost:8793 <the control url the engine printed> <output directory>`. `scripts/lib/android-scripts.test.ts` runs the script whole against stand-in `adb`, `maestro` and control server (a passing run, then a wrong start state, wrong publishes after part A, a failing part A and a crash in logcat), and `scripts/lib/report-state.test.ts` covers the engine questions.
 
-What is **not** covered: iOS on the device itself (the same flow runs on the simulator in the `ios-simulator-published` CI job, see `docs/ios-published-flow.md`; it is not a required check and its first runs are the evidence); the real server's behaviour (the fake engine answers the way the contract in `docs/fake-engine-contract.md` says the engine does, so a difference between the two is not seen here); the notice actually being delivered to a client (the engine's job, not the app's); and a report published by someone else while the app is open.
+What is **not** covered: iOS on the device itself (the same flow runs on the simulator in the `ios-simulator-published` CI job, see `docs/ios-published-flow.md`; it is not a required check, although it has passed on current `main` after the Capacitor 9 migration); the real server's behaviour (the fake engine answers the way the contract in `docs/fake-engine-contract.md` says the engine does, so a difference between the two is not seen here); the notice actually being delivered to a client (the engine's job, not the app's); and a report published by someone else while the app is open.
 
 ## Visual layout baselines
 
-`e2e-electron/layout.visual.spec.ts` takes Playwright `toHaveScreenshot` shots of five screens: the work list, the editor, Settings, the export dialog and the blocking pages (database locked, encryption unavailable, unreadable, key lost). Each is taken in light and dark, at 1280 wide and at 480 wide. **It checks layout only**: a block that moved, overflowed or lost its theme. It does not say a screen is right, and it does not replace looking at the app. The app screens run in the real Electron window against the fake engine (the same harness as the other specs); the blocking pages are rendered from `e2e-electron/fixtures/blocking.html` through a Vite dev server in a Chromium page. Three texts that change between runs (the engine's random port, today's date under "Last verified", "Checked ... ago") are rewritten to fixed text before each shot.
+`e2e-electron/layout.visual.spec.ts` takes Playwright `toHaveScreenshot` shots of nine screen states: the work list, the editor, Settings, Settings bottom, the export dialog, and four blocking pages (database locked, encryption unavailable, unreadable, key lost). Each is taken in light and dark, at 1280 wide and at 480 wide, for 36 committed baselines. **It checks layout only**: a block that moved, overflowed or lost its theme. It does not say a screen is right, and it does not replace looking at the app. The app screens run in the real Electron window against the fake engine (the same harness as the other specs); the blocking pages are rendered from `e2e-electron/fixtures/blocking.html` through a Vite dev server in a Chromium page. Three texts that change between runs (the engine's random port, today's date under "Last verified", "Checked ... ago") are rewritten to fixed text before each shot.
 
 The `visual` project in `e2e-electron/playwright.config.ts` runs it; the sharded `ci` project ignores it. Baselines live in `e2e-electron/visual-baselines/<screen>-<theme>-<width>-win32.png`. **They are made on the Windows CI runner and never on a developer machine**, because font rendering differs between machines and a baseline from another machine would fail every run. Do not commit images produced locally.
 
