@@ -52,7 +52,7 @@
     "@capacitor/network": "^8.0.1",
     "@capacitor/preferences": "^8.0.1",
     "@capacitor/share": "^8.0.3",
-    "@capgo/capacitor-file-sharer": "^8.1.16",
+    "@capgo/capacitor-file-sharer": "^9.0.0",
     "@capgo/capacitor-uploader": "^8.3.23",
     "@inspectorhub/data-package": "~0.1.0",
     "@inspectorhub/field-ui": "~0.14.1",
