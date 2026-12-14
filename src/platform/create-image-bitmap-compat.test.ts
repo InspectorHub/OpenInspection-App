@@ -38,6 +38,30 @@ describe('installCreateImageBitmapCompat', () => {
     expect(none).toHaveBeenCalledOnce();
   });
 
+  it('falls back to <img> decoding when both createImageBitmap orientations fail', async () => {
+    const reject = Object.assign(new Error('The source image could not be decoded.'), { name: 'InvalidStateError' });
+    const impl = vi.fn().mockRejectedValue(reject);
+    const win = stubWindow(impl as unknown as typeof window.createImageBitmap);
+    // <img> path: onload fires and createImageBitmap(img) resolves.
+    const Img = vi.fn(function (this: { onload?: () => void; onerror?: () => void; src?: string }) {
+      queueMicrotask(() => this.onload?.());
+      return this;
+    });
+    vi.stubGlobal('Image', Img);
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+    // original(img) after <img> onload: distinguish blob vs img by type.
+    impl.mockImplementation((source: ImageBitmapSource) =>
+      typeof Blob !== 'undefined' && source instanceof Blob ? Promise.reject(reject) : Promise.resolve(fakeBitmap()),
+    );
+
+    installCreateImageBitmapCompat();
+    const blob = new Blob(['x'], { type: 'image/jpeg' });
+    const result = await win.createImageBitmap(blob, { imageOrientation: 'from-image' });
+
+    expect(result.width).toBe(1);
+    expect(Img).toHaveBeenCalledTimes(1);
+  });
+
   it('passes through calls without the from-image option untouched', async () => {
     const plain = vi.fn().mockResolvedValue(fakeBitmap());
     const win = stubWindow(plain as unknown as typeof window.createImageBitmap);
