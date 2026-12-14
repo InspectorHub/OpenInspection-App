@@ -1,0 +1,74 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installCreateImageBitmapCompat } from './create-image-bitmap-compat';
+
+const marker = '__ihBitmapCompatInstalled';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function fakeBitmap(): ImageBitmap {
+  return { width: 1, height: 1, close() {} } as ImageBitmap;
+}
+
+function stubWindow(createImageBitmap: typeof window.createImageBitmap) {
+  const win = { createImageBitmap } as unknown as Window & typeof globalThis;
+  vi.stubGlobal('window', win);
+  delete (win as unknown as Record<string, unknown>)[marker];
+  return win;
+}
+
+describe('installCreateImageBitmapCompat', () => {
+  it('retries with imageOrientation none when from-image fails to decode', async () => {
+    const reject = Object.assign(new Error('The source image could not be decoded.'), { name: 'InvalidStateError' });
+    const fromImage = vi.fn().mockRejectedValue(reject);
+    const none = vi.fn().mockResolvedValue(fakeBitmap());
+    const impl = vi.fn((_image: ImageBitmapSource, options?: ImageBitmapOptions) =>
+      options?.imageOrientation === 'none' ? none() : fromImage(),
+    );
+    const win = stubWindow(impl as unknown as typeof window.createImageBitmap);
+
+    installCreateImageBitmapCompat();
+    const blob = new Blob(['x'], { type: 'image/jpeg' });
+    const result = await win.createImageBitmap(blob, { imageOrientation: 'from-image' });
+
+    expect(result.width).toBe(1);
+    expect(fromImage).toHaveBeenCalledOnce();
+    expect(none).toHaveBeenCalledOnce();
+  });
+
+  it('passes through calls without the from-image option untouched', async () => {
+    const plain = vi.fn().mockResolvedValue(fakeBitmap());
+    const win = stubWindow(plain as unknown as typeof window.createImageBitmap);
+
+    installCreateImageBitmapCompat();
+    const blob = new Blob(['x']);
+    await win.createImageBitmap(blob);
+    await win.createImageBitmap(blob, { imageOrientation: 'none' });
+
+    expect(plain).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not swallow an unrelated from-image error', async () => {
+    const boom = new Error('network went away');
+    const impl = vi.fn().mockRejectedValue(boom);
+    const win = stubWindow(impl as unknown as typeof window.createImageBitmap);
+
+    installCreateImageBitmapCompat();
+    const blob = new Blob(['x']);
+    await expect(win.createImageBitmap(blob, { imageOrientation: 'from-image' })).rejects.toThrow('network went away');
+    expect(impl).toHaveBeenCalledOnce();
+  });
+
+  it('is safe to install twice', () => {
+    const impl = vi.fn().mockResolvedValue(fakeBitmap());
+    const win = stubWindow(impl as unknown as typeof window.createImageBitmap);
+
+    installCreateImageBitmapCompat();
+    const once = win.createImageBitmap;
+    installCreateImageBitmapCompat();
+
+    expect(win.createImageBitmap).toBe(once);
+  });
+});

@@ -10,11 +10,16 @@ import { createCapacitorAppState } from './offline/lock-monitor';
 import { createRealHaptics } from './platform/haptics-capacitor';
 import { setHapticsPort } from './platform/haptics';
 import { createRealNetwork } from './platform/network-capacitor';
+import { installCreateImageBitmapCompat } from './platform/create-image-bitmap-compat';
 import './styles.css';
 import { registerBackButton } from './ui/back-button';
 import { followSystemColorScheme } from './ui/color-scheme';
 import { followKeyboardInset } from './ui/keyboard-inset';
 import { createSystemBarsSync } from './ui/system-bars';
+
+// Install before any photo-processing code runs: some updated Android WebViews reject
+// createImageBitmap(blob, { imageOrientation: 'from-image' }) for a valid JPEG.
+installCreateImageBitmapCompat();
 
 setHapticsPort(createRealHaptics());
 const root = document.getElementById('root');
