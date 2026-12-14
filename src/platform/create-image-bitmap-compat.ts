@@ -20,15 +20,23 @@ export function installCreateImageBitmapCompat(): void {
   if ((window as unknown as Record<string, boolean>)[marker]) return;
   (window as unknown as Record<string, boolean>)[marker] = true;
 
-  window.createImageBitmap = ((image: ImageBitmapSource, options?: ImageBitmapOptions) => {
-    if (!options || options.imageOrientation !== 'from-image') {
-      return original(image, options);
+  window.createImageBitmap = ((...args: Parameters<typeof window.createImageBitmap>) => {
+    // The options object is always the last argument (both the 2-arg and the
+    // 6-arg crop overloads). Everything else is forwarded verbatim.
+    const options = args[args.length - 1];
+    const hasFromImage =
+      options !== null && typeof options === 'object' && (options as ImageBitmapOptions).imageOrientation === 'from-image';
+    if (!hasFromImage) {
+      return original(...args);
     }
-    return original(image, options).catch((error: unknown) => {
+    const fromImageOptions = options as ImageBitmapOptions;
+    return original(...args).catch((error: unknown) => {
       // Only retry for the specific decode failure; let every other error surface.
       const message = error instanceof Error ? error.message : String(error);
       if (!/could not be decoded|InvalidStateError/i.test(message)) throw error;
-      return original(image, { ...options, imageOrientation: 'none' });
+      const retryArgs = [...args] as Parameters<typeof window.createImageBitmap>;
+      retryArgs[retryArgs.length - 1] = { ...fromImageOptions, imageOrientation: 'none' };
+      return original(...retryArgs);
     });
   }) as typeof window.createImageBitmap;
 }

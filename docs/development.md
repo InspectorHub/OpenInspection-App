@@ -325,11 +325,10 @@ with a team of your own; this repository does not document that path.
 
 ### Inspecting the web view
 
-Capacitor 9 builds its iOS source from `node_modules/@capacitor/ios` and checks the `DEBUG` compiler condition directly, so the old
-Capacitor 9 builds its iOS source from `node_modules/@capacitor/ios` and checks the `DEBUG` compiler condition directly, so the old
-(`node_modules/@capacitor/ios/Capacitor/Capacitor/CapacitorBridge.swift`) makes the web view inspectable when it is built with `DEBUG`, so a Debug
-build is inspectable and a Release build is not. Attaching Safari’s Web Inspector to a simulator or a device is standard Safari behaviour and was
-not tried for this page.
+Capacitor 9 builds its iOS source from `node_modules/@capacitor/ios` and checks the `DEBUG` compiler condition directly.
+Capacitor's iOS source (`node_modules/@capacitor/ios/Capacitor/Capacitor/CapacitorBridge.swift`) makes the web view inspectable when it
+is built with `DEBUG`, so a Debug build is inspectable and a Release build is not. Attaching Safari's Web Inspector to a simulator or a
+device is standard Safari behaviour and was not tried for this page.
 
 ### Test-build expiry
 

@@ -61,6 +61,25 @@ describe('installCreateImageBitmapCompat', () => {
     expect(impl).toHaveBeenCalledOnce();
   });
 
+  it('forwards the crop overload unchanged', async () => {
+    const reject = Object.assign(new Error('The source image could not be decoded.'), { name: 'InvalidStateError' });
+    const impl = vi
+      .fn()
+      .mockImplementation((_image: ImageBitmapSource, _sx?: number, _sy?: number, _sw?: number, _sh?: number, options?: ImageBitmapOptions) =>
+        options?.imageOrientation === 'from-image' ? Promise.reject(reject) : Promise.resolve(fakeBitmap()),
+      );
+    const win = stubWindow(impl as unknown as typeof window.createImageBitmap);
+
+    installCreateImageBitmapCompat();
+    const image = {} as ImageBitmap;
+    const result = await win.createImageBitmap(image, 0, 0, 10, 10, { imageOrientation: 'from-image' });
+
+    expect(result.width).toBe(1);
+    expect(impl).toHaveBeenCalledTimes(2);
+    expect(impl.mock.calls[0]!.slice(1, 5)).toEqual([0, 0, 10, 10]);
+    expect(impl.mock.calls[1]![5]).toEqual({ imageOrientation: 'none' });
+  });
+
   it('is safe to install twice', () => {
     const impl = vi.fn().mockResolvedValue(fakeBitmap());
     const win = stubWindow(impl as unknown as typeof window.createImageBitmap);
