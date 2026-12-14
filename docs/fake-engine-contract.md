@@ -1,6 +1,6 @@
 # Keeping the fake engine and the real engine's contract in step
 
-The golden flows (Android G2 to G4), the Electron end-to-end tests and several unit tests talk to a fake engine (`e2e/fake-engine`). It is hand-written, so it can fall behind the real engine. A flow that passes against a fake that no longer matches proves nothing about the real one. This page says what keeps them together and what does not.
+The golden flows (Android G2 to G5 and iOS G5), the Electron end-to-end tests and several unit tests talk to a fake engine (`e2e/fake-engine`). It is hand-written, so it can fall behind the real engine. A flow that passes against a fake that no longer matches proves nothing about the real one. This page says what keeps them together and what does not.
 
 ## The contract
 
@@ -15,8 +15,8 @@ The real engine's contract is the [native contract file](https://github.com/Insp
 | Layer | Where | What it catches | When |
 |---|---|---|---|
 | Generated types | `src/api/schema.d.ts`, `npm run api:types:check` | The app's own client code against a changed contract | CI `verify`, against the engine's `main` |
-| Offline command snapshot | `src/offline/test-support/native-contract.snapshot.json`, `src/offline/registry.test.ts` | A registered offline command whose method, route or payload no longer matches (3 routes) | unit tests |
-| Fake engine, compile time | `contract<'/path', 'get'>()` in `e2e/fake-engine/engine.ts` | The SHAPE of a fake answer against the contract's response type: a field added, renamed or made required fails `npm run typecheck` | typecheck |
+| Offline command snapshot | `src/offline/test-support/native-contract.snapshot.json`, `src/offline/registry.test.ts` | A registered offline command whose method, route or payload no longer matches (8 commands over 7 routes) | unit tests |
+| Fake engine, compile time | `contract<'/path', 'get'>()` in `e2e/fake-engine/engine.ts` | The SHAPE of a fake answer against the contract's response type for 21 routes: a field added, renamed or made required fails `npm run typecheck` | typecheck |
 | Fake engine, run time | `e2e/fake-engine/contract.test.ts` | The VALUES: the fake is started, 18 routes are asked, and each answer is validated with Ajv against the contract's own JSON schema | CI `verify` (required), or by hand |
 
 Run the run-time check by hand with a copy of the contract or its URL:
