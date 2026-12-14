@@ -62,6 +62,28 @@ describe('installCreateImageBitmapCompat', () => {
     expect(Img).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects on a hung <img> decode so callers can fall back to the original file', async () => {
+    vi.useFakeTimers();
+    try {
+      const reject = Object.assign(new Error('The source image could not be decoded.'), { name: 'InvalidStateError' });
+      const impl = vi.fn().mockRejectedValue(reject);
+      const win = stubWindow(impl as unknown as typeof window.createImageBitmap);
+      // An <img> that fires neither onload nor onerror (seen on affected WebViews).
+      vi.stubGlobal('Image', vi.fn(function (this: { onload?: () => void; onerror?: () => void; src?: string }) {
+        return this;
+      }));
+      vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+
+      installCreateImageBitmapCompat();
+      const pending = win.createImageBitmap(new Blob(['x']), { imageOrientation: 'from-image' });
+      const assertion = expect(pending).rejects.toThrow('compat: <img> decode timed out');
+      await vi.advanceTimersByTimeAsync(5000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('passes through calls without the from-image option untouched', async () => {
     const plain = vi.fn().mockResolvedValue(fakeBitmap());
     const win = stubWindow(plain as unknown as typeof window.createImageBitmap);

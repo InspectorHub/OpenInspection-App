@@ -32,14 +32,21 @@ export function installCreateImageBitmapCompat(): void {
     new Promise((resolve, reject) => {
       const url = URL.createObjectURL(blob);
       const img = new Image();
-      img.onload = () => {
+      let settled = false;
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         URL.revokeObjectURL(url);
-        original(img).then(resolve, reject);
+        fn();
       };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error('compat: <img> could not decode the image'));
-      };
+      // On emulators whose WebView cannot decode the blob at all, <img> can fire
+      // neither onload nor onerror. Without a deadline the caller's await hangs
+      // forever and the photo never enters the queue. Reject on timeout so the
+      // photo pipeline's own "use the original file" fallback can run.
+      const timer = setTimeout(() => finish(() => reject(new Error('compat: <img> decode timed out'))), 5000);
+      img.onload = () => finish(() => original(img).then(resolve, reject));
+      img.onerror = () => finish(() => reject(new Error('compat: <img> could not decode the image')));
       img.src = url;
     });
 
