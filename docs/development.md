@@ -6,10 +6,10 @@ This page covers the local setup for Android and Windows (Electron), and what is
 
 | Tool | Version | Note |
 |---|---|---|
-| Node.js | 22+ | Capacitor 8 requires it |
+| Node.js | 24 (pinned in .nvmrc) | engines also allow ^22.22.2 |
 | JDK | 21 | Used only through `scripts/dev-env.ps1`; your global `JAVA_HOME` is not changed |
 | Maestro | 2.11+ | End-to-end flows; unzip the release to a directory of your choice and put its `bin` on PATH (`dev-env.ps1` does this when `MAESTRO_HOME` is set) |
-| Android SDK | platform 36, build-tools 36.0.0, platform-tools | Command-line tools are enough; Android Studio is optional |
+| Android SDK | platform 37, build-tools, platform-tools | Command-line tools are enough; Android Studio is optional |
 
 Set two user-level variables once: `ANDROID_HOME` and `GRADLE_USER_HOME` (Gradle's cache is large; keep it off the system drive).
 
@@ -264,14 +264,14 @@ It rasterises the SVG with Playwright's Chromium and writes `electron/builder/ic
 ## iOS
 
 The iOS project is `ios/App/App.xcodeproj` (scheme `App`, a local Swift package at `ios/App/CapApp-SPM`). Facts read from the project: bundle id
-`io.inspectorhub.app`, deployment target iOS 15.0, iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`), `MARKETING_VERSION` written by
+`io.inspectorhub.app`, deployment target iOS 16.0, iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`), `MARKETING_VERSION` written by
 `scripts/sync-ios-version.mjs`.
 
 ### Where it builds
 
 iOS needs Xcode, which runs on macOS only. A Windows development machine can edit and unit-test the TypeScript but cannot build or run the iOS app.
-The macOS builds in this repository run on the `macos-26` GitHub runner, and both the CI simulator job and the release job fail unless
-`xcodebuild -version` reports a major version of 26 or higher. (Capacitor 8 requires Xcode 26 or newer according to
+The macOS builds in this repository run on the `xcode-27` GitHub runner, and both the CI simulator job and the release job fail unless
+`xcodebuild -version` reports a major version of 27 or higher. (Capacitor 9 requires Xcode 27 or newer according to
 <https://capacitorjs.com/docs/ios>; that page was not re-read for this document.)
 
 | Job | Where | What it does |
@@ -280,7 +280,7 @@ The macOS builds in this repository run on the `macos-26` GitHub runner, and bot
 | `ios-simulator` | `.github/workflows/ci.yml` | One job per device (iPhone, iPad). Compiles the Debug configuration for the simulator, signed ad hoc (`CODE_SIGN_IDENTITY=-`), then runs `scripts/ios-simulator-smoke.sh` and keeps its screenshots and console capture for 7 days. It uses no secret. |
 | `testflight` | `.github/workflows/release-ios.yml` | The signed release build. See `docs/release.md`. |
 
-**Status.** Both legs passed in CI run 41269612566 (iPhone 16e and an iPad, Xcode 26 on `macos-26`), and the evidence was read, not just the
+**Status (before the Capacitor 9 migration).** Both legs passed in CI run 41269612566 (iPhone 16e and an iPad, Xcode 26 on `macos-26`), and the evidence was read, not just the
 green mark: the app's console showed the database secret stored, the database created and migrated to schema version 3, and no error line;
 the screenshots show the "Choose your server" screen (the iPad one in the tablet layout); both data directories carried the backup
 attribute. That is a simulator result. It says nothing about a signed build on a physical device, TestFlight, or anything that needs a real
