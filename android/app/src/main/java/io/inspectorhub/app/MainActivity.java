@@ -1,6 +1,7 @@
 package io.inspectorhub.app;
 
 import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -11,5 +12,6 @@ public class MainActivity extends BridgeActivity {
         // The same call installs the single upload notification and removes notifications a crashed run left behind.
         UploadShade.install(this);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
     }
 }

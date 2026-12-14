@@ -295,7 +295,7 @@ const EXPECTED_STEPS = {
     'run: npm run build',
     'Set the iOS version from package.json and the build number from the run',
     'run: npx cap sync ios',
-    'Require Xcode 26 or newer',
+    'Require Xcode 27 or newer',
     'Warn when the encryption compliance code is not recorded',
     'Import the distribution certificate | apple-actions/import-codesign-certs',
     'Download the App Store provisioning profile | apple-actions/download-provisioning-profiles',
@@ -814,12 +814,12 @@ describe('release-ios: preflight, archive and IPA checks', () => {
   });
 
   it('asserts the Xcode major version before it archives', () => {
-    const at = stepIndex(testflight, 'Require Xcode 26 or newer');
+    const at = stepIndex(testflight, 'Require Xcode 27 or newer');
     expect(at).toBeGreaterThanOrEqual(0);
     expect(at).toBeLessThan(stepIndex(testflight, 'Archive the app'));
     const run = testflight.steps[at]?.run ?? '';
     expect(run).toContain('xcodebuild -version');
-    expect(run).toMatch(/-lt 26|-ge 26/);
+    expect(run).toMatch(/-lt 27|-ge 27/);
     expect(run).toContain('exit 1');
   });
 
@@ -1248,7 +1248,7 @@ describe('CI iOS simulator job', () => {
   });
 
   it('asserts the Xcode major version before it builds', () => {
-    const versionAt = runs.findIndex((r) => r.includes('xcodebuild -version') && /-ge 26|>= ?26/.test(r));
+    const versionAt = runs.findIndex((r) => r.includes('xcodebuild -version') && /-ge 27|>= ?27/.test(r));
     const buildAt = runs.findIndex((r) => r.includes('iphonesimulator'));
     expect(versionAt).toBeGreaterThanOrEqual(0);
     expect(versionAt).toBeLessThan(buildAt);

@@ -95,12 +95,12 @@ jobs:
         env:
           OI_NATIVE_LOGGING: debug
         run: npx cap sync ios
-      - name: Xcode is version 26 or newer
+      - name: Xcode is version 27 or newer
         run: |
           xcodebuild -version
           major="$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')"
           echo "Xcode major version: $major"
-          test "$major" -ge 26
+          test "$major" -ge 27
       - name: Restore the Swift package checkouts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (the SHA the v6.1.0 tag points to)
         with:
@@ -257,7 +257,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       # Maestro is a Java program (17 or newer).
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -265,12 +265,12 @@ jobs:
       - run: npm run build
       # No Capacitor logging here: src/release-workflows.test.ts lets only the ios-simulator job turn it on (it prints plugin calls and callback URLs).
       - run: npx cap sync ios
-      - name: Xcode is version 26 or newer
+      - name: Xcode is version 27 or newer
         run: |
           xcodebuild -version
           major="$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')"
           echo "Xcode major version: $major"
-          test "$major" -ge 26
+          test "$major" -ge 27
       - name: Restore the Swift package checkouts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (the SHA the v6.1.0 tag points to)
         with:
