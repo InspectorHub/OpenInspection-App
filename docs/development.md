@@ -6,7 +6,7 @@ This page covers the local setup for Android and Windows (Electron), and what is
 
 | Tool | Version | Note |
 |---|---|---|
-| Node.js | 24.24.0 (pinned in .nvmrc) | engines also allow ^22.22.2, ^24.15.0, or >=26.0.0 |
+| Node.js | 24.24.0 (pinned in .nvmrc) | engines also allow ^24.15.0 or >=26.0.0 |
 | JDK | 21 | Used only through `scripts/dev-env.ps1`; your global `JAVA_HOME` is not changed |
 | Maestro | 2.11+ | End-to-end flows; unzip the release to a directory of your choice and put its `bin` on PATH (`dev-env.ps1` does this when `MAESTRO_HOME` is set) |
 | Android SDK | platform 37, build-tools, platform-tools | Command-line tools are enough; Android Studio is optional |
@@ -66,7 +66,7 @@ When you are done, stop the dev servers first, then run `adb reverse --remove-al
 
 ## Windows (Electron)
 
-The Windows app runs the same `src/` app as Android in an Electron shell. Use Node.js `^22.22.2`, `^24.15.0`, or `>=26.0.0` (see `package.json`); on Windows, install the dependencies from the repository root with `npm ci`.
+The Windows app runs the same `src/` app as Android in an Electron shell. Use Node.js `^24.15.0` or `>=26.0.0` (see `package.json`); on Windows, install the dependencies from the repository root with `npm ci`.
 
 ```
 npm run dev:electron

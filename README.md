@@ -23,7 +23,7 @@ The complete tenant data-package export, restore, and guided move tools are desk
 
 ## Getting started
 
-Use Node.js 24.24.0 (pinned in `.nvmrc`); `package.json` also allows `^22.22.2`, `^24.15.0`, or `>=26.0.0`.
+Use Node.js 24.24.0 (pinned in `.nvmrc`); `package.json` also allows `^24.15.0` or `>=26.0.0`.
 
 ```
 npm ci
