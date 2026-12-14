@@ -38,6 +38,8 @@ fail() { echo "::error::$*"; return 1; }
 # app_is_running, boot_simulator, launch_app and what they wait for: see the comments in that file (they are tested with a stubbed xcrun).
 # shellcheck source=lib/ios-simulator.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/ios-simulator.sh"
+# shellcheck source=lib/simctl-screenshot.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/simctl-screenshot.sh"
 
 # ---- 1. static checks on the built bundle -------------------------------------------------------
 [ -d "$APP_PATH" ] || fail "no app bundle at $APP_PATH"
@@ -133,7 +135,7 @@ smoke_device() {
   fi
   echo "ok: $label: the app is still running after launch"
 
-  xcrun simctl io "$udid" screenshot "$OUT/${label}.png"
+  simctl_screenshot "$udid" "$OUT/${label}.png"
   [ -s "$OUT/${label}.png" ] || fail "$label: the screenshot is empty"
 
   xcrun simctl openurl "$udid" "$APP_ID:/oauth/callback?code=x&state=y"

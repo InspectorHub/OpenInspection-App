@@ -295,7 +295,7 @@ const EXPECTED_STEPS = {
     'run: npm run build',
     'Set the iOS version from package.json and the build number from the run',
     'run: npx cap sync ios',
-    'Require Xcode 26 or newer',
+    'Require Xcode 27 or newer',
     'Warn when the encryption compliance code is not recorded',
     'Import the distribution certificate | apple-actions/import-codesign-certs',
     'Download the App Store provisioning profile | apple-actions/download-provisioning-profiles',
@@ -421,7 +421,7 @@ describe.each([
   it('every job has a timeout and runs on a hosted runner, and each ref has its own concurrency group that never cancels a release', () => {
     for (const j of Object.values(wf.jobs)) {
       expect(typeof j['timeout-minutes']).toBe('number');
-      expect(j['runs-on']).toMatch(/^(ubuntu-latest|macos-26|windows-latest)$/);
+      expect(j['runs-on']).toMatch(/^(ubuntu-latest|macos-26|xcode-27|windows-latest)$/);
     }
     expect(wf.concurrency?.group).toContain('${{ github.ref }}');
     expect(wf.concurrency?.['cancel-in-progress']).toBe(false);
@@ -655,8 +655,8 @@ describe('release-ios specifics', () => {
     expect(iosGating(wf)).toEqual([]);
   });
 
-  it('is written to the plan: macos-26, an environment, xcodebuild archive and export, the App Store Connect export method, encryption declared', () => {
-    expect(testflight['runs-on']).toBe('macos-26');
+  it('is written to the plan: xcode-27, an environment, xcodebuild archive and export, the App Store Connect export method, encryption declared', () => {
+    expect(testflight['runs-on']).toBe('xcode-27');
     expect(testflight.needs).toBe('verify');
     // Archive and export are xcodebuild calls (Capacitor's build command is no longer used); the export method lives in the options template.
     const archive = step(testflight, 'Archive the app').run ?? '';
@@ -814,12 +814,12 @@ describe('release-ios: preflight, archive and IPA checks', () => {
   });
 
   it('asserts the Xcode major version before it archives', () => {
-    const at = stepIndex(testflight, 'Require Xcode 26 or newer');
+    const at = stepIndex(testflight, 'Require Xcode 27 or newer');
     expect(at).toBeGreaterThanOrEqual(0);
     expect(at).toBeLessThan(stepIndex(testflight, 'Archive the app'));
     const run = testflight.steps[at]?.run ?? '';
     expect(run).toContain('xcodebuild -version');
-    expect(run).toMatch(/-lt 26|-ge 26/);
+    expect(run).toMatch(/-lt 27|-ge 27/);
     expect(run).toContain('exit 1');
   });
 
@@ -1229,8 +1229,8 @@ describe('CI iOS simulator job', () => {
   const runs = (sim?.steps ?? []).map((s) => s.run ?? '');
   const smokeScript = readFileSync(join(ROOT, 'scripts', 'ios-simulator-smoke.sh'), 'utf8');
 
-  it('compiles the iOS project for the simulator on macOS 26 without code signing', () => {
-    expect(sim?.['runs-on']).toBe('macos-26');
+  it('compiles the iOS project for the simulator on xcode-27 without code signing', () => {
+    expect(sim?.['runs-on']).toBe('xcode-27');
     const build = runs.find((r) => r.includes('xcodebuild') && r.includes('iphonesimulator') && !r.includes('-version'));
     expect(build).toBeDefined();
     // Ad-hoc ("-") signing, never a real identity: an UNSIGNED simulator app has no entitlements, so the Keychain refuses
@@ -1248,7 +1248,7 @@ describe('CI iOS simulator job', () => {
   });
 
   it('asserts the Xcode major version before it builds', () => {
-    const versionAt = runs.findIndex((r) => r.includes('xcodebuild -version') && /-ge 26|>= ?26/.test(r));
+    const versionAt = runs.findIndex((r) => r.includes('xcodebuild -version') && /-ge 27|>= ?27/.test(r));
     const buildAt = runs.findIndex((r) => r.includes('iphonesimulator'));
     expect(versionAt).toBeGreaterThanOrEqual(0);
     expect(versionAt).toBeLessThan(buildAt);
@@ -1266,7 +1266,7 @@ describe('CI iOS simulator job', () => {
   });
 
   it('the smoke script checks what the plan promises: manifest, an iPhone and an iPad, URL routing, backup attribute, screenshots', () => {
-    for (const needle of ['plutil -lint', 'PrivacyInfo.xcprivacy', 'iPad', 'simctl openurl', 'com_apple_backup_excludeItem', 'storage open failed', 'nothing was captured', 'simctl io', 'screenshot', 'get_app_container']) {
+    for (const needle of ['plutil -lint', 'PrivacyInfo.xcprivacy', 'iPad', 'simctl openurl', 'com_apple_backup_excludeItem', 'storage open failed', 'nothing was captured', 'simctl-screenshot', 'simctl_screenshot', 'screenshot', 'get_app_container']) {
       expect(smokeScript, needle).toContain(needle);
     }
     // The directories it checks come from the Swift source, not from a second copy.

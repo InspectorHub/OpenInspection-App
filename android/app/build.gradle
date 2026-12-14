@@ -38,12 +38,23 @@ if (project.hasProperty('appVersionCode')) {
     appVersionCodeValue = Math.max(1, derived.intValue())
 }
 
+// Gradle 9.6 deprecated implicit upward lookup of variables; AGP 9 requires
+// these to be declared explicitly where they are used.
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
 android {
     namespace = "io.inspectorhub.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "io.inspectorhub.app"
         minSdkVersion rootProject.ext.minSdkVersion
+        // Explicit, though AGP 9 would default it to compileSdk: a future compileSdk bump must not raise the target
+        // (and its behavior changes) without a deliberate edit here.
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCodeValue
         versionName appVersionName
@@ -57,14 +68,8 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
-    }
-}
-
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
 
@@ -80,7 +85,6 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
 }
 
 apply from: 'capacitor.build.gradle'

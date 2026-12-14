@@ -63,7 +63,7 @@ jobs:
         run: npm run api:types:check -- "$ENGINE_CONTRACT_URL"
 
   ios-sync:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
@@ -77,7 +77,7 @@ jobs:
 
   ios-simulator:
     name: ios-simulator (${{ matrix.device }})
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -95,12 +95,12 @@ jobs:
         env:
           OI_NATIVE_LOGGING: debug
         run: npx cap sync ios
-      - name: Xcode is version 26 or newer
+      - name: Xcode is version 27 or newer
         run: |
           xcodebuild -version
           major="$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')"
           echo "Xcode major version: $major"
-          test "$major" -ge 26
+          test "$major" -ge 27
       - name: Restore the Swift package checkouts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (the SHA the v6.1.0 tag points to)
         with:
@@ -244,12 +244,15 @@ jobs:
   # simulator by scripts/ios-simulator-published.sh. See docs/ios-published-flow.md.
   ios-simulator-published:
     name: ios-simulator-published (iphone)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     continue-on-error: true
     env:
       MAESTRO_VERSION: '2.12.0'
       MAESTRO_SHA256: 'a6044a84542f522f434c5dc3d609e60c7446d423f3ed1b2ae513f5c48663ec5e'
+      # The Xcode 27 runner's XCTest driver takes longer to become ready than Maestro's
+      # 2-minute default; without this the first G5 attempt dies before any step runs.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -257,7 +260,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       # Maestro is a Java program (17 or newer).
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -265,12 +268,12 @@ jobs:
       - run: npm run build
       # No Capacitor logging here: src/release-workflows.test.ts lets only the ios-simulator job turn it on (it prints plugin calls and callback URLs).
       - run: npx cap sync ios
-      - name: Xcode is version 26 or newer
+      - name: Xcode is version 27 or newer
         run: |
           xcodebuild -version
           major="$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')"
           echo "Xcode major version: $major"
-          test "$major" -ge 26
+          test "$major" -ge 27
       - name: Restore the Swift package checkouts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (the SHA the v6.1.0 tag points to)
         with:

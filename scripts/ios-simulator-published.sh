@@ -93,7 +93,7 @@ on_error() {
   local status=$?
   echo "::error::ios-simulator-published failed (exit $status)"
   if [ -n "$UDID" ]; then
-    "$TIMEOUT_BIN" -k 2 60 xcrun simctl io "$UDID" screenshot "$OUT/screen-at-failure.png" > /dev/null 2>&1 || true
+    "$TIMEOUT_BIN" -k 2 60 bash "$HERE/lib/simctl-screenshot.sh" "$UDID" "$OUT/screen-at-failure.png" > /dev/null 2>&1 || true
     "$TIMEOUT_BIN" -k 2 120 xcrun simctl spawn "$UDID" log show --last 15m --info --debug --predicate 'process == "App"' > "$OUT/app.log" 2>&1 || true
     echo "--- last app log lines ---"
     tail -40 "$OUT/app.log" 2>/dev/null || true
@@ -146,7 +146,7 @@ marker="$(mktemp)"
 launch_app published "$UDID"
 wait_for_app "$UDID" "${SMOKE_RECHECK_SECONDS:-60}" || fail "the app is not running after launch"
 sleep "${SMOKE_SETTLE_SECONDS:-8}"
-"$TIMEOUT_BIN" -k 2 60 xcrun simctl io "$UDID" screenshot "$OUT/00-launched.png"
+"$TIMEOUT_BIN" -k 2 60 bash "$HERE/lib/simctl-screenshot.sh" "$UDID" "$OUT/00-launched.png"
 echo "ok: the app is running, starting part A against $ENGINE_ORIGIN (engine control $CONTROL_URL)"
 
 # WKWebView warm-up. The real G5 flow's first heavy WebView render (sign-in -> work list) is the
@@ -156,7 +156,7 @@ echo "ok: the app is running, starting part A against $ENGINE_ORIGIN (engine con
 # flow typing into a cold WebView, which is the case that drops keystrokes.
 warm_webview() {
   echo "warming the WKWebView before the G5 flow"
-  "$TIMEOUT_BIN" -k 2 60 xcrun simctl io "$UDID" screenshot "$OUT/00b-warmup.png" > /dev/null 2>&1 || true
+  "$TIMEOUT_BIN" -k 2 60 bash "$HERE/lib/simctl-screenshot.sh" "$UDID" "$OUT/00b-warmup.png" > /dev/null 2>&1 || true
   "$TIMEOUT_BIN" -k 2 120 xcrun simctl terminate "$UDID" "$APP_ID" > /dev/null 2>&1 || true
   launch_app published "$UDID" || true
   wait_for_app "$UDID" "${SMOKE_RECHECK_SECONDS:-60}" || fail "warm-up relaunch: the app is not running"
@@ -182,7 +182,7 @@ fi
 # --- part A ---
 run_maestro_flow "g5-a" "$FLOWS/g5-a-published-report.yaml" "$OUT/maestro-g5-a.xml" "$OUT/maestro-debug-a" '[]' "SERVER_URL=$ENGINE_ORIGIN"
 echo "ok: G5 part A passed on screen"
-"$TIMEOUT_BIN" -k 2 60 xcrun simctl io "$UDID" screenshot "$OUT/01-after-part-a.png" || true
+"$TIMEOUT_BIN" -k 2 60 bash "$HERE/lib/simctl-screenshot.sh" "$UDID" "$OUT/01-after-part-a.png" || true
 # The screen said "Nothing to publish": the engine must agree. One publish, nothing said, so no new version; locked again at 3; the app sent no
 # notice choice (an unticked box is not sent, which is what the engine answers to as "no").
 node "$HERE/lib/report-state.mjs" "$CONTROL_URL" locked 3 '[{"notifyClient":null,"summary":null,"outcome":"unchanged"}]' 20
@@ -191,7 +191,7 @@ echo "ok: the engine saw one publish, unchanged, with no notice choice, and the 
 # --- part B: the same app session, nothing cleared or restarted between the parts ---
 run_maestro_flow "g5-b" "$FLOWS/g5-b-republish-with-notice.yaml" "$OUT/maestro-g5-b.xml" "$OUT/maestro-debug-b" '[{"notifyClient":null,"summary":null,"outcome":"unchanged"}]' "SUMMARY=$SUMMARY" no
 echo "ok: G5 part B passed on screen"
-"$TIMEOUT_BIN" -k 2 60 xcrun simctl io "$UDID" screenshot "$OUT/02-after-part-b.png" || true
+"$TIMEOUT_BIN" -k 2 60 bash "$HERE/lib/simctl-screenshot.sh" "$UDID" "$OUT/02-after-part-b.png" || true
 node "$HERE/lib/report-state.mjs" "$CONTROL_URL" locked 4 '[{"notifyClient":null,"summary":null,"outcome":"unchanged"},{"notifyClient":true,"summary":"'"$SUMMARY"'","outcome":"new_version"}]' 20
 echo "ok: the engine holds version 4, locked, and saw notifyClient true with the summary"
 

@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -67,7 +67,7 @@ jobs:
   testflight:
     if: github.ref_type == 'tag'
     needs: verify
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     environment: ios-release
     concurrency:
@@ -77,7 +77,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Check the Apple credentials are present
@@ -99,13 +99,13 @@ jobs:
           node scripts/sync-ios-version.mjs --build-number "$((RUN_NUMBER * 100 + RUN_ATTEMPT))"
           node scripts/sync-ios-version.mjs --check
       - run: npx cap sync ios
-      - name: Require Xcode 26 or newer
+      - name: Require Xcode 27 or newer
         run: |
           set -eu
           xcodebuild -version
           major="$(xcodebuild -version | sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p')"
-          if [ -z "$major" ] || [ "$major" -lt 26 ]; then
-            echo "::error::Xcode 26 or newer is required (found major version: ${major:-none})."
+          if [ -z "$major" ] || [ "$major" -lt 27 ]; then
+            echo "::error::Xcode 27 or newer is required (found major version: ${major:-none})."
             exit 1
           fi
       - name: Warn when the encryption compliance code is not recorded
@@ -114,13 +114,13 @@ jobs:
             echo "::warning::Info.plist has no ITSEncryptionExportComplianceCode. App Store Connect will ask for export compliance on this build (docs/release.md)."
           fi
       - name: Import the distribution certificate
-        uses: apple-actions/import-codesign-certs@77ba2a2a8f5cfc8c405ebf3159f767c323e238f9 # v7.1.0
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
         with:
           p12-file-base64: ${{ secrets.IOS_DISTRIBUTION_CERT_P12_BASE64 }}
           p12-password: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
       - name: Download the App Store provisioning profile
         id: profiles
-        uses: apple-actions/download-provisioning-profiles@230860ab5f632551a5f9a5e1d98a774485463888 # v7.0.0
+        uses: apple-actions/download-provisioning-profiles@233aa54e59082c0e8a8cf8b0b02c72dea2422ef9 # v7.1.0
         with:
           bundle-id: ${{ env.BUNDLE_ID }}
           profile-type: IOS_APP_STORE
@@ -192,7 +192,7 @@ jobs:
           fi
           echo "ok: the IPA exists, contains the privacy manifest, is signed by Apple Distribution and declares its encryption use"
       - name: Upload to TestFlight
-        uses: apple-actions/upload-testflight-build@acf1166e95edc302069b74b258a788004fe39a08 # v5.7.0
+        uses: apple-actions/upload-testflight-build@665328adbecbc3ad929d3da710696d928b8a7ba9 # v5.9.0
         with:
           app-path: ${{ runner.temp }}/export/App.ipa
           app-type: ios

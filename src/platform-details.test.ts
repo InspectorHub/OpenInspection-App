@@ -52,9 +52,9 @@ describe('fonts', () => {
 });
 
 describe('plugins the platform details rely on', () => {
-  it('haptics and the notification permission come from the official Capacitor plugins at the Capacitor 8 line', () => {
-    expect(pkg.dependencies['@capacitor/haptics']).toMatch(/^\^8\./);
-    expect(pkg.dependencies['@capacitor/local-notifications']).toMatch(/^\^8\./);
+  it('haptics and the notification permission come from the official Capacitor plugins at the Capacitor 9 line', () => {
+    expect(pkg.dependencies['@capacitor/haptics']).toMatch(/^\^9\./);
+    expect(pkg.dependencies['@capacitor/local-notifications']).toMatch(/^\^9\./);
   });
 
   it('adds no push service: the notification is only the upload one, so no Firebase-backed plugin belongs here', () => {
