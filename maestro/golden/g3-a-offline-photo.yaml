@@ -57,12 +57,26 @@ appId: io.inspectorhub.app
             # The system photo picker (Android 13+). The script pushed the fixture to /sdcard/Pictures and waited until the media index listed it BEFORE
             # this flow started (Maestro's own addMedia put the file in just before the picker opened, and on API 34 the picker then said "No photos or
             # videos": CI run 41415156795), so the one tile is ours.
-            - extendedWaitUntil:
-                visible: "Photo taken on.*"
-                timeout: 30000
-            - tapOn:
-                text: "Photo taken on.*"
-                index: 0
+            # Android 13–16 photo picker labels each tile "Photo taken on <date>". Android 16's
+            # revised picker (target SDK 37) instead shows a bare "Recent" grid with no tile
+            # text — the one tile we pushed is selected by its position. Keep the text path
+            # for the older picker and fall back to the tile's centre on the new one.
+            - runFlow:
+                when:
+                  visible: "Photo taken on.*"
+                commands:
+                  - tapOn:
+                      text: "Photo taken on.*"
+                      index: 0
+            - runFlow:
+                when:
+                  notVisible: "Photo taken on.*"
+                commands:
+                  - extendedWaitUntil:
+                      visible: "Recent"
+                      timeout: 30000
+                  - tapOn:
+                      point: "16%,33%"
             - takeScreenshot:
                 path: g3-photo-selected
             # The picker confirms a selection with "Done" on API 36 and with "Add (1)" on API 34 (seen in CI run 41413632011); a version that returns at
