@@ -4,6 +4,8 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 import android.webkit.ValueCallback;
@@ -16,6 +18,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Copies files the person picks into the app cache before the page sees them.
@@ -25,6 +29,7 @@ import java.io.OutputStream;
  * emulators and devices alike. Nothing in the page can recover that File: every retry reads the same broken backing.
  * Copying the bytes here, as the picker result returns and its read grant is fresh, gives the page a plain file that
  * always reads. A copy that itself fails hands the original URI through, so the pick is never lost to the copying.
+ * The copy runs off the main thread (a picked video can be hundreds of megabytes); the result is posted back to it.
  */
 final class PickedFiles {
 
@@ -49,6 +54,10 @@ final class PickedFiles {
 
     private static final class CopyingClient extends BridgeWebChromeClient {
 
+        // One shared thread: activity recreation installs a fresh client, and the copies must not pile up threads.
+        private static final ExecutorService COPIER = Executors.newSingleThreadExecutor();
+        private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
         private final Context context;
 
         CopyingClient(Bridge bridge, Context context) {
@@ -62,7 +71,15 @@ final class PickedFiles {
             ValueCallback<Uri[]> filePathCallback,
             WebChromeClient.FileChooserParams fileChooserParams
         ) {
-            return super.onShowFileChooser(webView, result -> filePathCallback.onReceiveValue(copyAll(result)), fileChooserParams);
+            return super.onShowFileChooser(
+                webView,
+                result ->
+                    COPIER.execute(() -> {
+                        Uri[] copied = copyAll(result);
+                        MAIN.post(() -> filePathCallback.onReceiveValue(copied));
+                    }),
+                fileChooserParams
+            );
         }
 
         private Uri[] copyAll(Uri[] result) {
@@ -93,7 +110,9 @@ final class PickedFiles {
                     }
                 }
                 return Uri.fromFile(target);
-            } catch (IOException | SecurityException e) {
+            } catch (IOException | RuntimeException e) {
+                // A stale or unknown-authority URI can fail with a RuntimeException, not an IOException. Either way the
+                // pick itself must survive: hand the original URI through and let the page's own refusal prompt run.
                 if (target != null) target.delete();
                 return uri;
             }
@@ -132,7 +151,7 @@ final class PickedFiles {
                     int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
                     if (column >= 0) return cursor.getString(column);
                 }
-            } catch (SecurityException e) {
+            } catch (RuntimeException e) {
                 // The name is a nicety; the copy does not depend on it.
             }
             return null;
