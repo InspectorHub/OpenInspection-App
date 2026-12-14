@@ -53,6 +53,9 @@ android {
     defaultConfig {
         applicationId "io.inspectorhub.app"
         minSdkVersion rootProject.ext.minSdkVersion
+        // Explicit, though AGP 9 would default it to compileSdk: a future compileSdk bump must not raise the target
+        // (and its behavior changes) without a deliberate edit here.
+        targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCodeValue
         versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
