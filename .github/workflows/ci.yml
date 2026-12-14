@@ -250,6 +250,9 @@ jobs:
     env:
       MAESTRO_VERSION: '2.12.0'
       MAESTRO_SHA256: 'a6044a84542f522f434c5dc3d609e60c7446d423f3ed1b2ae513f5c48663ec5e'
+      # The Xcode 27 runner's XCTest driver takes longer to become ready than Maestro's
+      # 2-minute default; without this the first G5 attempt dies before any step runs.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
