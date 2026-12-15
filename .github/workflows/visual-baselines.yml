@@ -26,6 +26,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request supersedes the run in progress; a
+# manual run (which may be creating the baselines) is never cancelled by one.
+concurrency:
+  group: visual-baselines-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   visual:
     runs-on: windows-2025

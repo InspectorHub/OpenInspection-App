@@ -3,8 +3,13 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
+      interval: monthly
+    # Wait a week after a release before proposing it, so a bad or compromised
+    # release is usually caught and withdrawn first. Dependabot security
+    # updates are not delayed by the cooldown.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 4
     groups:
       # First match wins: keep the React family together across both group types.
       react-family:
@@ -23,6 +28,11 @@ updates:
         update-types:
           - minor
           - patch
+      # Majors grouped too, so they arrive as one pull request to review
+      # deliberately instead of one pull request per package.
+      major:
+        update-types:
+          - major
     ignore:
       # typescript-eslint does not yet support TypeScript 7.x (as of 2026-12).
       # Remove this ignore once typescript-eslint releases TS 7 support.
@@ -36,20 +46,40 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
+      interval: monthly
+    # Wait a week after a release before proposing it, so a bad or compromised
+    # release is usually caught and withdrawn first. Dependabot security
+    # updates are not delayed by the cooldown.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
     groups:
       minor-and-patch:
         update-types:
           - minor
           - patch
+      # Majors grouped too, so they arrive as one pull request to review
+      # deliberately instead of one pull request per package.
+      major:
+        update-types:
+          - major
   - package-ecosystem: gradle
     directory: /android
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
+      interval: monthly
+    # Wait a week after a release before proposing it, so a bad or compromised
+    # release is usually caught and withdrawn first. Dependabot security
+    # updates are not delayed by the cooldown.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
     groups:
       minor-and-patch:
         update-types:
           - minor
           - patch
+      # Majors grouped too, so they arrive as one pull request to review
+      # deliberately instead of one pull request per package.
+      major:
+        update-types:
+          - major
