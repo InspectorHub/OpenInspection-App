@@ -3,7 +3,7 @@ name: Visual layout baselines
 # Layout regression only (regression plan T4): Playwright toHaveScreenshot for five screens (work list, editor, Settings, the export dialog,
 # the blocking pages) in light and dark, wide and narrow. It cannot say a screen is right, only that it no longer looks like the baseline a
 # person accepted. The baselines are generated here, on a windows-latest runner, and never on a developer machine: font rendering differs,
-# so only one runner may produce and compare them. See "Visual layout baselines" in docs/development.md for the one-time procedure.
+# so only one runner may produce and compare them. See "Visual layout baselines" in docs/guides/development.md for the one-time procedure.
 #
 #   no baselines committed -> ANY run creates them and uploads them as the visual-baselines-win32 artifact; a manual run then ends
 #                             with a warning, a pull request run ends with a FAILURE, so a pull request can never go green without a

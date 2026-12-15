@@ -323,7 +323,7 @@ export async function startRendererEngine(options: RendererEngineOptions = {}): 
     if (request.method === 'GET' && route === '/api/inspections/insp-7') {
       const inspection = contract<'/api/inspections/{id}', 'get'>()({ success: true, data: { inspection: { id: 'insp-7', status: 'scheduled', date: '2026-11-01T10:00:00Z', inspectorId: 'renderer-user', propertyAddress: '77 Test Photo Lane', clientName: null, clientEmail: null, templateId: null, createdAt: '2026-10-31T10:00:00Z', templateSnapshot: { schemaVersion: 2, sections: [{ id: 'sec_roof', title: 'Roof', items: [{ id: 'itm_cover', label: 'Roof cover', type: 'rich' }] }] } }, primaryReportId: null, publishedVersionNumber: report.version, editingAgain: report.state === 'editing', contentLocked: report.state === 'locked' } });
       // The app reads these two (src/field/editor-data.ts) and the contract does not list them for this route: kept, and named here so they are
-      // not mistaken for documented fields. See docs/fake-engine-contract.md.
+      // not mistaken for documented fields. See docs/testing/fake-engine-contract.md.
       json({ ...inspection, data: { ...inspection.data, inspection: { ...inspection.data.inspection, propertyType: 'single_family', reportStatus: report.state === 'draft' ? 'in_progress' : 'published' } } });
       return;
     }
@@ -332,7 +332,7 @@ export async function startRendererEngine(options: RendererEngineOptions = {}): 
     if (request.method === 'GET' && route === '/api/inspections/insp-7/results') { json(contract<'/api/inspections/{id}/results', 'get'>()({ success: true, data: { results: {}, resultId: null } })); return; }
     if (request.method === 'GET' && route === '/api/inspections/insp-7/report-data') { { const reportData = contract<'/api/inspections/{id}/report-data', 'get'>()({ success: true, data: { inspection: { id: 'insp-7', propertyAddress: '77 Test Photo Lane', date: '2026-11-01T10:00:00Z', status: 'scheduled', inspectorName: null }, styleProfile: { id: 'default', name: 'Default', schemaVersion: 1, colour: null, badgeLayout: 'strip', photoColumns: 2, tokens: {} }, inspectorCredentials: [], stats: { total: 1, satisfactory: 0, monitor: 0, defect: 0 }, sections: [{ id: 'sec_roof', title: 'Roof', defectCount: 0, items: [{ id: 'itm_cover', label: 'Roof cover', rating: null, ratingColor: '', ratingLabel: null, severityBucket: 'other', notes: null, photos: [] }] }], ratingLevels: [], ncSummary: { enabled: false, statement: null }, summaryPage: { enabled: false } } });
       // `type` is not in the contract's report-data item, and the app needs it: buildSchema (src/field/loader-schema.ts) takes these sections
-      // INSTEAD of the template's, and the editor shows the rating row only for type 'rich'. Kept, and named: docs/fake-engine-contract.md.
+      // INSTEAD of the template's, and the editor shows the rating row only for type 'rich'. Kept, and named: docs/testing/fake-engine-contract.md.
       json({ ...reportData, data: { ...reportData.data, sections: reportData.data.sections.map((section) => ({ ...section, items: section.items.map((item) => ({ ...item, type: 'rich' })) })) } }); }; return; }
     if (request.method === 'GET' && route === '/api/inspections/insp-7/media') { json(contract<'/api/inspections/{id}/media', 'get'>()({ success: true, data: { attached: [], pool: [] } })); return; }
     if (request.method === 'GET' && route === '/api/inspections/insp-7/photo') {

@@ -18,21 +18,11 @@ building:
 > 0.3.0 or later in `package.json`). An older editor treats that answer as a failure, so a photo the server has already kept would be
 > reported as lost. Check the dependency before tagging.
 
-The current dependency is `@inspectorhub/field-ui` ~0.14.1, which meets that prerequisite. Check it again when tagging a later version.
+Check the `@inspectorhub/field-ui` version in `package.json` against that prerequisite when tagging.
 
-## First tag run (`v0.1.0`, 2026-10-29)
+## First tag run
 
-The Android `verify`, `build`, `sign` and `release` jobs all passed. The signed APK passed v2/v3 signature verification and reports
-`versionName` `0.1.0` and `versionCode` `1000`. Certificate SHA-256:
-`5a320a607b0be568400c23fce6daf61b1bdd4f4defb5a3e015a1cd5a7825d738`. APK SHA-256:
-`76a04984235dec02221688dbfdbd112258715d1bdd4e58fba2d7de6bee1f2c64`. The GitHub Release is a draft; compare the certificate with
-the offline record before publishing.
-
-The iOS `verify` job passed, but `testflight` is waiting for its protected environment. No Apple signing or upload was approved or
-performed because the Apple credentials and variables are not configured.
-
-That first Android draft was a historical checkpoint, not the current release state. The current published release is `v0.1.2`
-(2026-11-21), with the signed Android APK and Windows x64 installer attached to the GitHub Release.
+The first tag run (`v0.1.0`, 2026-10-29) is a historical checkpoint, not the current release state; its record is archived in `docs/archive/first-tag-run-v0.1.0.md`. For the current published release and its download assets, see the root `README.md`.
 
 ## The version
 
@@ -46,7 +36,7 @@ That first Android draft was a historical checkpoint, not the current release st
   build when the committed project drifts. The iOS workflow runs the script itself and sets the build number
   (`CURRENT_PROJECT_VERSION`) to the run number times 100 plus the run attempt, so it never repeats across runs or re-runs. Run the script and commit the result whenever you bump the version.
 
-The current published version is `0.1.2`. Use semantic versioning: a breaking change in what the app needs from the server, or
+For the current published version, see the root `README.md`. Use semantic versioning: a breaking change in what the app needs from the server, or
 in the data it keeps on the device, is a major version.
 
 ### The version and the server's policy
@@ -66,7 +56,7 @@ Before you publish a release:
 2. The version in `package.json` must not be below any minimum already set on a server you operate.
 3. Self-hosted operators set these variables on their own engine; tell them the version in the release notes.
 
-See "Trying the version states on a device" in `docs/development.md` for how to see each state before shipping.
+See "Trying the version states on a device" in `docs/guides/development.md` for how to see each state before shipping.
 
 ## Cutting a release
 
@@ -309,7 +299,7 @@ specifically untested in that workflow; fix what the first successful run shows 
 - That the export writes `App.ipa` into the export directory (the check and the upload both read that exact name).
 - That the `codesign -dvv` output contains an `Authority=Apple Distribution` line for an App Store export.
 - The upload step's wait for TestFlight processing.
-- The CI simulator jobs and `scripts/ios-simulator-smoke.sh` (see `docs/development.md`) run on the `xcode-27` runner after the
+- The CI simulator jobs and `scripts/ios-simulator-smoke.sh` (see `docs/guides/development.md`) run on the `xcode-27` runner after the
   Capacitor 9 migration. Those are simulator results only; they do not verify a signed workflow upload to TestFlight.
 - The `openssl` steps for the certificate (above).
 

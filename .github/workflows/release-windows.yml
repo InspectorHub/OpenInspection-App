@@ -2,7 +2,7 @@ name: Release Windows
 
 # A pushed vX.Y.Z tag verifies the package, rebuilds and (optionally) signs it, then creates a DRAFT Release.
 # A manual run produces only the unsigned unpacked artifact; it never enters the protected environment.
-# See docs/release.md.
+# See docs/guides/release.md.
 on:
   push:
     tags: ['v*']

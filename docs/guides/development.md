@@ -6,7 +6,7 @@ This page covers the local setup for Android and Windows (Electron), and what is
 
 | Tool | Version | Note |
 |---|---|---|
-| Node.js | 24.24.0 (pinned in .nvmrc) | engines also allow ^24.15.0 or >=26.0.0 |
+| Node.js | see `README.md` ("Getting started") | pinned in `.nvmrc`; allowed range in `package.json` engines |
 | JDK | 21 | Used only through `scripts/dev-env.ps1`; your global `JAVA_HOME` is not changed |
 | Maestro | 2.11+ | End-to-end flows; unzip the release to a directory of your choice and put its `bin` on PATH (`dev-env.ps1` does this when `MAESTRO_HOME` is set) |
 | Android SDK | platform 37, build-tools, platform-tools | Command-line tools are enough; Android Studio is optional |
@@ -66,7 +66,7 @@ When you are done, stop the dev servers first, then run `adb reverse --remove-al
 
 ## Windows (Electron)
 
-The Windows app runs the same `src/` app as Android in an Electron shell. Use Node.js `^24.15.0` or `>=26.0.0` (see `package.json`); on Windows, install the dependencies from the repository root with `npm ci`.
+The Windows app runs the same `src/` app as Android in an Electron shell. Use the Node.js version in the root `README.md` ("Getting started"); on Windows, install the dependencies from the repository root with `npm ci`.
 
 ```
 npm run dev:electron
@@ -190,51 +190,18 @@ The owner's installed app and its data must be left exactly as they are: the scr
 
 HEIC import relies on Microsoft's Windows HEIF Image Extensions and HEVC Video Extensions. The app ships no HEVC decoder: `native/win-heic-helper/` builds a small native WIC helper, which is individually signed in Azure-signed builds. The main process checks the helper's SHA-256 against the value recorded in the packaged app before starting it. If Windows cannot create the required WIC decoder, the app rejects that photo with a short explanation and links to the Microsoft Store extension guidance; exporting the photo as JPEG on the phone is another option. The renderer has no bundled WASM decoder, which is why its CSP does not allow WASM execution. HDR PQ/HLG is not tone-mapped.
 
-The only H0 extension-positive measurement recorded below is on Windows 11 Pro build 26300 with both extensions present. Windows 10 22H2, Windows 11 without one or both extensions, and default extension availability have not been compared, so do not infer a preinstall difference from that measurement.
+The only H0 extension-positive measurement recorded (archived, see below) is on Windows 11 Pro build 26300 with both extensions present. Windows 10 22H2, Windows 11 without one or both extensions, and default extension availability have not been compared, so do not infer a preinstall difference from that measurement.
 
-### HEIC decoder H0 probe (2026-10-29)
-
-The development machine reported Windows 11 Pro, version `10.0.26300` (64-bit). The current-user AppX inventory contained `Microsoft.HEIFImageExtension` 1.2.62.0 and `Microsoft.HEVCVideoExtension` 2.5.48.0. A one-off WIC COM probe returned `S_OK` when creating both the HEIF decoder and encoder components. This confirms the components are registered on that machine; the synthetic decode result is described below.
-
-Initially, no HEIC fixture or `heif-enc` executable was available in the repository or on `PATH`. Three synthetic 64×48 WIC encoding variants using `WritePixels` failed with `0x80070057` (`E_INVALIDARG`). A follow-up using `CreateBitmapFromMemory` and `IWICBitmapFrameEncode::WriteSource` succeeded: a 3,115-byte synthetic HEIC decoded through WPF `BitmapDecoder` as one 64×48 Bgr32 frame. This validates only the small-image encode/decode path on this host.
-
-A synthetic primary-item `irot` fixture was then added for an application-level check. With the rotation property present, WIC reports the expected 48×64 frame size, but `CopyPixels` fails with `0xC00D36BE` (`WINCODEC_ERR_UNSUPPORTEDOPERATION`) on this machine. The helper now removes the primary item's `irot` association from a private temporary copy, decodes the original pixels through WIC, applies the quarter-turn itself, and removes the temporary input on process exit. The local Electron test imports baseline, 90°, 180°, and 270° variants offline and compares decoded JPEG pixels against the corresponding orientation mapping; all four pass on this host. The 180°/270° variants are made by changing the `irot` value in a synthetic fixture at test runtime. This validates all three non-zero quarter-turn values in the application path, not real iPhone orientation metadata, grid layout, or codec behavior on another machine.
-
-The offline Electron editor flow also checks a tiny HEIC whose primary `ispe` declares more than 64 MP and a truncated HEIC. With the freshly built native helper, both show the per-file decode reason, skip only the invalid HEIC, and persist the valid JPEG selected after it. The editor E2E file passes 7/7 locally. These synthetic negative fixtures do not establish behavior for real iPhone files or machines with different codec states.
-
-A separate CC0 synthetic Display P3 HEIC fixture was generated from the public [ICC Display P3 encoding definition](https://registry.color.org/rgb-registry/displayp3), using a test-owned profile rather than Apple's profile binary. WIC reports one embedded profile. The helper initially preserved the encoded P3 sample (`230, 80, 30`) instead of converting it; the new WIC color-transform path stores an sRGB JPEG sample (`235, 47, 20`) closer to the ICC reference (`249, 61, 0`). A direct helper E2E and the actual offline Electron editor import both pass on this host, including light/dark screenshots. The observed WIC transform differs from the LittleCMS reference by up to 20 channel values for this synthetic patch; this is not a real iPhone color-accuracy result.
-
-Separate WIC performance probes generated deterministic synthetic 12 MP and 48 MP HEIC files. On this host, five WPF `BitmapDecoder` samples for 12 MP had a median of 1,655.67 ms and nearest-rank IQR of 68.54 ms. Three native C++ WIC decode samples for 48 MP had a median of 3,031.63 ms and nearest-rank IQR of 190.73 ms; the largest whole-process peak working set was about 456.6 MiB. The 12 MP memory figures were also whole-process observations, not isolated decoder allocations. These measurements are not packaged-helper or iPhone-photo performance results.
-
-Follow-up large-image measurement (2026-10-30): task-local `heif-enc` 1.21.2 encoded deterministic synthetic 16-bit RGB gradient/noise inputs as 10-bit, 4:2:0 HEIC (`-b 10 -q 45 -p preset=ultrafast`); `heif-info` confirmed 4032×3024 and 8064×6048 at 10 bits. Five fresh `h0-wic-decode.exe` processes per size measured WIC decoder creation, frame retrieval, BGRA32 conversion setup, and full `CopyPixels`; peak working set is the whole probe process. For 12 MP, elapsed median was 598.09 ms (range 461.06–927.14 ms; MAD 129.61 ms), with median peak working set 452.8 MiB (range 319.7–453.0 MiB; MAD 0.3 MiB). For 48 MP, elapsed median was 2794.24 ms (range 2516.97–2910.96 ms; MAD 116.72 ms), with median peak working set 1410.5 MiB (range 1410.4–1410.6 MiB; MAD <0.1 MiB). The HEIC files were 2.84 MB and 5.74 MB. The high 48 MP peak was not isolated to the packaged helper or explained; these synthetic measurements characterize only this host's WIC path, not a real iPhone image or packaged-app performance.
-
-The synthetic 2×2 tiled HEIC now decodes through the native helper and editor; the test checks the complete dimensions and all four tile colors. A separate scratch WIC probe encoded two top-level HEVC still-image items with distinct colors: after changing `pitm` from item 1 to item 2, WIC `GetFrame(0)` returned item 2 and `GetFrame(1)` returned item 1 on this host (Windows 11 build 26300 with HEIF 1.2.62.0 and HEVC 2.5.48.0). This verifies primary-item ordering for this synthetic WIC file only; actual iPhone burst/auxiliary layouts and other Windows versions remain unverified. A synthetic Main10 fixture also decodes through the helper, but HDR PQ/HLG appearance and real iPhone photos remain unverified. The missing-extension HRESULT and Windows 10 baseline are still unmeasured. A follow-up in the actual Electron 44.7.0 / Chromium 152.0.7977.130 renderer supplied the synthetic `.heic` through Playwright to `<input accept="image/*">`; Chromium reported an empty `File.type`. A separate visible probe opened the native Windows picker for the same input: its image filter included `.heic` and it displayed the 64×48, 12 MP, and 48 MP project synthetic fixtures. No file was selected. This verifies picker visibility on this host only. No codec was installed or removed. The extension inventory and WIC registration do not establish whether Windows 11 24H2 ships either extension by default.
-
-The Windows CI job records its HEIF/HEVC AppX inventory in the GitHub Actions step summary, using an all-users query with a current-user fallback if access is denied. Hosted run `41033601813` observed no installed HEIF or HEVC package on its `windows-latest` runner. This is one runner inventory result and does not establish Windows 11's default extension availability.
-
-The desktop decoder does not tone-map HDR PQ/HLG. HDR visual output remains untested.
-
-The Microsoft Store listings verified for the user-facing install guidance are [HEIF Image Extension](https://apps.microsoft.com/detail/9pmmsr1cgpwg) and [HEVC Video Extensions from Device Manufacturer](https://apps.microsoft.com/detail/9n4wgh0z6vhq). The paid [HEVC Video Extensions](https://apps.microsoft.com/detail/9nmzlz57r3t7) listing is separate. The user's Store availability and regional behavior were not tested.
-
-Run the shell smoke test after `npm run build:electron` with `npm run test:e2e:electron -- --project=ci shell.spec.ts`. The fixture checks renderer isolation, navigation, single-instance focus, and loopback WebSocket, HTTPS Range and streamed responses. Its loopback certificate and private key are public test fixtures, never production credentials. Real-server `wss://` coverage belongs to the Diagnostics collaboration-ticket checks in the later integration tasks.
-
-Development-only `OI_USER_DATA_DIR`, `OI_RENDERER_ROOT`, `OI_E2E_HEIC_HELPER`, and `OI_E2E_NO_HEIC_DECODER` overrides are ignored before access in packaged builds. Chromium's own `--user-data-dir` switch is separate from these test overrides.
-
-### Measured facts (2026-10-27)
-
-| Item | Value | How it was checked |
-|---|---|---|
-| Electron (pinned, no `^`) | 44.7.0 | `npm view electron@44.7.0 version`; the registry's latest was 45.0.0 |
-| Runtime inside Electron 44.7.0 | Node 24.21.0, Chromium 152.0.7977.130, `NODE_MODULE_VERSION` 149, N-API 10 | `process.versions` printed from the main process |
-| esbuild (pinned) | 0.28.2 | `npm view esbuild version`; `target` is `node24`, the Node major above |
-| `better-sqlite3-multiple-ciphers` | 13.0.3, engines `node >=22` | `npm view`; tarball unpacked with `npm pack` |
-| Its prebuilds | `win32-x64.node` and `win32-arm64.node` are both present, plus darwin, linux and linuxmusl | `prebuilds/` listing in the tarball |
-| `electron-builder` / `electron-updater` | 26.15.3 and 6.8.9 exist; the registry's latest is 26.18.0 and 6.8.11 | `npm view`; neither is a dependency yet |
-| `@playwright/test`, `@electron/fuses` | latest 1.64.1 and 2.1.3 | `npm view`; not dependencies yet |
-| Electron upstream Windows floor | Windows 10 or later for Electron v23.0.0 and higher | [Electron breaking changes](https://www.electronjs.org/docs/latest/breaking-changes) |
-
-InspectorHub's pilot support target is Windows 10 22H2 or later, or Windows 11, on `x64`; the first packaged build targets `x64`. This client is only tested on Windows 11 and on the `windows-latest` CI image. An `arm64` machine runs the x64 build under Windows 11's x64 emulation. A native `arm64` build is possible later because the database module ships a `win32-arm64` prebuild.
-
+The dated probe measurements behind this section (synthetic HEIC decode, colour, and performance results from 2026-10-27 to 2026-10-30, and the dependency versions measured then) are archived in `docs/archive/windows-heic-probe-2026-10.md`. They characterize one development machine only; current dependency versions are in `package.json`.
+
+The Microsoft Store listings verified for the user-facing install guidance are [HEIF Image Extension](https://apps.microsoft.com/detail/9pmmsr1cgpwg) and [HEVC Video Extensions from Device Manufacturer](https://apps.microsoft.com/detail/9n4wgh0z6vhq). The paid [HEVC Video Extensions](https://apps.microsoft.com/detail/9nmzlz57r3t7) listing is separate. The user's Store availability and regional behavior were not tested.
+
+Run the shell smoke test after `npm run build:electron` with `npm run test:e2e:electron -- --project=ci shell.spec.ts`. The fixture checks renderer isolation, navigation, single-instance focus, and loopback WebSocket, HTTPS Range and streamed responses. Its loopback certificate and private key are public test fixtures, never production credentials. Real-server `wss://` coverage belongs to the Diagnostics collaboration-ticket checks in the later integration tasks.
+
+Development-only `OI_USER_DATA_DIR`, `OI_RENDERER_ROOT`, `OI_E2E_HEIC_HELPER`, and `OI_E2E_NO_HEIC_DECODER` overrides are ignored before access in packaged builds. Chromium's own `--user-data-dir` switch is separate from these test overrides.
+
+For the supported Windows version and architecture, see the root `README.md`. This client is only tested on Windows 11 and on the `windows-latest` CI image. An `arm64` machine runs the x64 build under Windows 11's x64 emulation. A native `arm64` build is possible later because the database module ships a `win32-arm64` prebuild.
+
 ## Standalone fake engine (test-only)
 
 The loopback engine behind the Electron E2E also runs on its own, so the same behaviour can serve Android emulator and iOS simulator tests (`e2e/fake-engine/`). It needs plain Node 22.18 or newer (built-in type stripping) and no build step.
@@ -264,7 +231,7 @@ It rasterises the SVG with Playwright's Chromium and writes `electron/builder/ic
 ## iOS
 
 The iOS project is `ios/App/App.xcodeproj` (scheme `App`, a local Swift package at `ios/App/CapApp-SPM`). Facts read from the project: bundle id
-`io.inspectorhub.app`, deployment target iOS 16.0, iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`), `MARKETING_VERSION` written by
+`io.inspectorhub.app`, iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`), `MARKETING_VERSION` written by
 `scripts/sync-ios-version.mjs`.
 
 ### Where it builds
@@ -278,9 +245,9 @@ The macOS builds in this repository run on the `xcode-27` GitHub runner, and bot
 |---|---|---|
 | `ios-sync` | `.github/workflows/ci.yml` | `npm ci`, `npm run build`, `npx cap sync ios`. It does not compile. |
 | `ios-simulator` | `.github/workflows/ci.yml` | One job per device (iPhone, iPad). Compiles the Debug configuration for the simulator, signed ad hoc (`CODE_SIGN_IDENTITY=-`), then runs `scripts/ios-simulator-smoke.sh` and keeps its screenshots and console capture for 7 days. It uses no secret. |
-| `testflight` | `.github/workflows/release-ios.yml` | The signed release build. See `docs/release.md`. |
+| `testflight` | `.github/workflows/release-ios.yml` | The signed release build. See `docs/guides/release.md`. |
 
-**Status after the Capacitor 9 migration.** The iPhone and iPad simulator jobs run on the `xcode-27` runner and passed on current `main` after the migration. The earlier pre-migration evidence was read, not just the green mark: the app's console showed the database secret stored, the database created and migrated, and no error line; the screenshots showed the "Choose your server" screen; both data directories carried the backup attribute. Simulator success still says nothing about the signed release workflow uploading to TestFlight. Invite-only TestFlight distribution exists, but that workflow upload path remains unverified.
+**Status after the Capacitor 9 migration.** The iPhone and iPad simulator jobs run on the `xcode-27` runner and passed on current `main` after the migration. The earlier pre-migration evidence was read, not just the green mark: the app's console showed the database secret stored, the database created and migrated, and no error line; the screenshots showed the "Choose your server" screen; both data directories carried the backup attribute. Simulator success still says nothing about the signed release workflow uploading to TestFlight. That workflow upload path remains unverified (for iOS availability, see the root `README.md`).
 
 The smoke script (`scripts/ios-simulator-smoke.sh`, `SMOKE_DEVICES=iphone|ipad|both`, default both) checks, per device: that `Info.plist` and
 `PrivacyInfo.xcprivacy` pass `plutil -lint` and the manifest is inside the built app; that the app installs, launches and is running; that
@@ -380,7 +347,7 @@ foreground. To see each state, point the app at a local engine and change that e
 
 ## The inspection editor
 
-The editor is `@inspectorhub/field-ui` (pinned to the `0.4` line in `package.json`), mounted by `src/ui/EditorScreen.tsx` over the device's own
+The editor is `@inspectorhub/field-ui` (version in `package.json`), mounted by `src/ui/EditorScreen.tsx` over the device's own
 data source. Tapping a row of the work list opens it. Its styles come from the package: `src/styles.css` imports `@inspectorhub/field-ui/theme.css`
 and points Tailwind's `@source` at the package build, and Vite resolves the two third-party stylesheets the package imports. Check on a device:
 
@@ -483,7 +450,7 @@ Running it by hand on a machine with a phone attached: set `ANDROID_SERIAL=emula
 
 To run it locally, use the same pattern as G2 and G3: set `ANDROID_SERIAL` to the emulator, start a fresh engine (`node e2e/fake-engine/serve.mjs --host 127.0.0.1 --port 8793 --scenario published --allow-origin http://localhost:5173`; fresh for every run, because its counters are kept), run Vite with `--host 127.0.0.1`, install the dev-server APK, and run `bash scripts/android-emulator-published.sh <dev-server APK> http://localhost:8793 <the control url the engine printed> <output directory>`. `scripts/lib/android-scripts.test.ts` runs the script whole against stand-in `adb`, `maestro` and control server (a passing run, then a wrong start state, wrong publishes after part A, a failing part A and a crash in logcat), and `scripts/lib/report-state.test.ts` covers the engine questions.
 
-What is **not** covered: iOS on the device itself (the same flow runs on the simulator in the `ios-simulator-published` CI job, see `docs/ios-published-flow.md`; it is not a required check, although it has passed on current `main` after the Capacitor 9 migration); the real server's behaviour (the fake engine answers the way the contract in `docs/fake-engine-contract.md` says the engine does, so a difference between the two is not seen here); the notice actually being delivered to a client (the engine's job, not the app's); and a report published by someone else while the app is open.
+What is **not** covered: iOS on the device itself (the same flow runs on the simulator in the `ios-simulator-published` CI job, see `docs/testing/ios-published-flow.md`; it is not a required check, although it has passed on current `main` after the Capacitor 9 migration); the real server's behaviour (the fake engine answers the way the contract in `docs/testing/fake-engine-contract.md` says the engine does, so a difference between the two is not seen here); the notice actually being delivered to a client (the engine's job, not the app's); and a report published by someone else while the app is open.
 
 ## Visual layout baselines
 

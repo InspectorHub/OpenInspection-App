@@ -4,7 +4,7 @@ Thanks for helping improve OpenInspection App. The project is an offline-first c
 
 ## Before opening a pull request
 
-1. Read [README.md](README.md) and the relevant sections of [docs/development.md](docs/development.md).
+1. Read [README.md](README.md) and the relevant sections of [docs/guides/development.md](docs/guides/development.md).
 2. Keep changes focused and include or update tests for changed behavior.
 3. Run the checks relevant to your change. The standard local checks are:
 

@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { build, context } from 'esbuild';
 
 // The main process and the sandboxed preload script must be CommonJS. The target is the Node major of the pinned
-// Electron (see "Windows (Electron)" in docs/development.md); native modules stay external and load from node_modules.
+// Electron (see "Windows (Electron)" in docs/guides/development.md); native modules stay external and load from node_modules.
 const NODE_TARGET = 'node24';
 const entries = { main: 'electron/main/index.ts', preload: 'electron/preload/index.ts' };
 

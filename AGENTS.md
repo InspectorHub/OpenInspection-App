@@ -12,7 +12,7 @@ This repository contains the offline-first native client for Android, iOS, and W
 - `npm run test:docs-claims` tests the Markdown claim checker; `npm run lint:docs-claims` enforces its numeric baseline.
 - `npm run api:types:check -- <contract-url-or-path>` checks generated API types against an engine contract.
 
-CI is authoritative for the full platform matrix. Check [docs/development.md](docs/development.md) for local setup, Android, Windows, iOS, and platform-specific limitations. The root [README.md](README.md) is the product and documentation entry point.
+CI is authoritative for the full platform matrix. Check [docs/guides/development.md](docs/guides/development.md) for local setup, Android, Windows, iOS, and platform-specific limitations. The root [README.md](README.md) is the product entry point and the single source for release, download, platform-minimum, and Node.js facts; [docs/README.md](docs/README.md) indexes all documentation. Link to those instead of restating the facts.
 
 ## Boundaries
 

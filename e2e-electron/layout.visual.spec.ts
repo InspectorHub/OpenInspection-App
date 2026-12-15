@@ -8,7 +8,7 @@ import { prepareDesktopRenderer, seedEditorPackage, startDesktopHarness, type De
  * not say a screen is right (a person looks at it once, when its baseline is first created), they do not check behaviour (the other specs
  * do), and they say nothing about fonts or colour management on any machine but the one that made the baselines: the baselines are made by
  * the visual-baselines workflow on a windows-latest runner and compared only there. The `visual` project in playwright.config.ts runs this
- * file; the `ci` project ignores it. See "Visual layout baselines" in docs/development.md.
+ * file; the `ci` project ignores it. See "Visual layout baselines" in docs/guides/development.md.
  *
  * Five screens, each in light and dark, wide and narrow: the work list, the editor, Settings, the export dialog and the blocking pages.
  */

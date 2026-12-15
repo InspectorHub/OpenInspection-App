@@ -43,7 +43,7 @@ This is the compact field console an inspector returns to between site visits: c
 ### Product context and register
 
 - **Audience and primary job:** Inspectors setting up a server, signing in, continuing offline work, and recovering device data.
-- **Target market(s) and evidence:** The app is an English-only public native client; see `README.md` and `docs/development.md`.
+- **Target market(s) and evidence:** The app is an English-only public native client; see `README.md` and `docs/guides/development.md`.
 - **Locale(s) and language policy:** English UI copy; date presentation follows the app's existing locale helper in `src/platform/format-locale.ts`.
 - **Usage scene:** Android phones and tablets plus a Windows desktop window, often used alongside inspection work and sometimes without a network.
 - **Register:** Product. Server setup, work, account, and recovery tasks use one shared interface across the native and desktop shells.
