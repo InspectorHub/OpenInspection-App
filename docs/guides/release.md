@@ -64,11 +64,14 @@ See "Trying the version states on a device" in `docs/guides/development.md` for 
 2. Bump `version` in `package.json` (and the lock file's two copies, for example with `npm version --no-git-tag-version X.Y.Z`), then
    run `node scripts/sync-ios-version.mjs` and commit the result with the bump.
 3. Wait for CI to be green on that commit.
-4. Tag that commit and push the tag:
+4. Tag that commit and push the tag to the `InspectorHub/OpenInspection-App` repository. The commands below write that
+   remote as `<remote>` because its name depends on your clone: it is usually `origin`, but a clone made from a fork may
+   call it `upstream` (or anything else). Check with `git remote -v` and use the name whose URL is
+   `InspectorHub/OpenInspection-App`; pushing the tag to a fork starts no release workflow.
 
    ```bash
    git tag vX.Y.Z
-   git push upstream vX.Y.Z
+   git push <remote> vX.Y.Z
    ```
 
    The tag must equal `v` plus the `package.json` version exactly. The workflow fails in its first job when it does not.
@@ -305,7 +308,8 @@ specifically untested in that workflow; fix what the first successful run shows 
 
 ## If a release is wrong
 
-Delete the draft Release and the tag (`git push upstream :refs/tags/vX.Y.Z`) and cut the next patch version. Do not move a tag that
+Delete the draft Release and the tag (`git push <remote> :refs/tags/vX.Y.Z`, with `<remote>` as in "Cutting a release")
+and cut the next patch version. Do not move a tag that
 anyone may have built from, and never reuse a published version: Android refuses to install a lower `versionCode` over a higher one.
 
 ## Windows desktop

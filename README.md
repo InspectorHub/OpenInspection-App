@@ -19,6 +19,10 @@ The current published release is [v0.1.2](https://github.com/InspectorHub/OpenIn
 
 On first run, the app defaults to the hosted InspectorHub service at `https://app.inspectorhub.io`. You can instead enter the HTTPS address of a self-hosted OpenInspection deployment.
 
+## Who can sign in
+
+Only **owner**, **manager**, and **inspector** accounts can sign in to the app. **Staff** (office staff) and **agent** accounts cannot: after signing in on the server's page, the app refuses the account with "This account type cannot use the app." That is expected, not a password or server problem — staff and agents use the web app instead. If someone who does field work holds a staff account, an owner or manager needs to change their role to inspector (or manager) before they can use this app.
+
 The complete tenant data-package export, restore, and guided move tools are desktop-only and are available in the Windows app under Settings. They are not available in the Android or iOS app.
 
 ## Getting started
@@ -35,7 +39,7 @@ npm run cap:sync
 
 Regenerate API types with `OPENINSPECTION_CONTRACT=<path or URL> npm run api:types`.
 
-Local setup for Android and Windows is in [docs/guides/development.md](docs/guides/development.md). Cutting a release is in [docs/guides/release.md](docs/guides/release.md).
+Local setup for Android, iOS, and Windows is in [docs/guides/development.md](docs/guides/development.md). Cutting a release is in [docs/guides/release.md](docs/guides/release.md).
 
 ## License
 
