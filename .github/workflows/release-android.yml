@@ -3,7 +3,7 @@ name: Release Android
 # A pushed tag vX.Y.Z builds, signs and verifies the APK and creates a DRAFT GitHub Release for the owner to publish by hand.
 # The tag must equal package.json's version. A manual run from a branch builds an UNSIGNED APK only (a pipeline check): it never
 # enters the android-release environment and never reads a secret. Signing and the Release exist only for a tag ref.
-# See docs/release.md.
+# See docs/guides/release.md.
 on:
   push:
     tags: ['v*']

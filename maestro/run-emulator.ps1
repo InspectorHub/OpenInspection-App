@@ -1,5 +1,5 @@
 # Runs the Maestro flows in this directory against an Android emulator that already runs the debug build,
-# with the OpenInspection engine on this computer. See docs/development.md, "End-to-end flows with Maestro".
+# with the OpenInspection engine on this computer. See docs/guides/development.md, "End-to-end flows with Maestro".
 #
 #   . .\scripts\dev-env.ps1
 #   $env:OI_E2E_EMAIL = '<account on the local engine>'

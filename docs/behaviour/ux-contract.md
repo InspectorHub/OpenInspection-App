@@ -6,7 +6,8 @@ This contract records only user-visible behavior verified in the native client. 
 
 | Area | Maintained source |
 |---|---|
-| Supported platforms and local development | `docs/development.md` |
+| Supported platforms, downloads, and minimum versions | `README.md` |
+| Local development | `docs/guides/development.md` |
 | Server setup and sign-in interaction | `src/ui/ServerSetup.tsx`, `src/ui/SignIn.tsx` |
 | Signed-in work list and Settings entry | `src/ui/SignedIn.tsx`, `src/ui/Settings.tsx` |
 | Lock and local-data recovery | `src/ui/Locked.tsx`, `src/ui/ClearLocalDataControl.tsx` |
@@ -15,7 +16,7 @@ This contract records only user-visible behavior verified in the native client. 
 
 ## Verified routes and flows
 
-The app is a native single-window flow rather than a URL-routed website. A fresh install opens **Choose your server**. A valid server is reviewed before connection; sign-in opens the server's authorization page and returns to the app. A signed-in session opens the local work list. Settings is reached from that list and returns to it through its Back control. When the offline lock applies, the lock screen offers the existing sign-in and local-data recovery paths. See the source table above and the manual device flow in `docs/development.md`.
+The app is a native single-window flow rather than a URL-routed website. A fresh install opens **Choose your server**. A valid server is reviewed before connection; sign-in opens the server's authorization page and returns to the app. A signed-in session opens the local work list. Settings is reached from that list and returns to it through its Back control. When the offline lock applies, the lock screen offers the existing sign-in and local-data recovery paths. See the source table above and the manual device flow in `docs/guides/development.md`.
 
 ## Settings behavior
 
@@ -23,7 +24,7 @@ The app is a native single-window flow rather than a URL-routed website. A fresh
 - Capacitor/Android receives no desktop settings port, so the desktop section is absent there.
 - Electron may receive the `DesktopSettingsPort` from `src/desktop/updater-port.ts`. That section shows the app version and a human-readable updater state, offers **Check for updates**, **Open log folder**, and **Open data folder**, and uses bridge methods rather than rendering local filesystem paths.
 - When update state is disabled, the panel says exactly **Updates are turned off in this build** and the check action is disabled.
-- The panel states exactly **Uploads continue only while InspectorHub is open.** This describes the desktop upload lifecycle selected in Plan D2 Task 12.
+- The panel states exactly **Uploads continue only while InspectorHub is open.**
 
 ## Interaction rules
 

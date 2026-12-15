@@ -241,7 +241,7 @@ jobs:
 
   # Golden flow G5 (a published report) on the iOS simulator, driven by Maestro against the fake engine over HTTPS. NOT one of the required
   # checks. The build has no App Transport Security exception, so the engine is HTTPS and its throwaway certificate is trusted in the
-  # simulator by scripts/ios-simulator-published.sh. See docs/ios-published-flow.md.
+  # simulator by scripts/ios-simulator-published.sh. See docs/testing/ios-published-flow.md.
   ios-simulator-published:
     name: ios-simulator-published (iphone)
     runs-on: xcode-27

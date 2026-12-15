@@ -1,5 +1,5 @@
 # G2 (regression strategy, section 3): controlled sign-in, then the work list with nothing waiting to upload and the status dot Online.
-# "Controlled" means the fake engine (e2e/fake-engine, see docs/development.md) completes the browser step by itself, so no
+# "Controlled" means the fake engine (e2e/fake-engine, see docs/guides/development.md) completes the browser step by itself, so no
 # account, password or code is involved. It needs a development bundle served by Vite, because only that build allows plain http.
 #
 #   maestro --device <serial> test -e SERVER_URL=http://localhost:8791 maestro/golden/g2-controlled-sign-in.yaml

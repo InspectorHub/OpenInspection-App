@@ -1,7 +1,7 @@
 name: Release iOS
 
 # Written to the release plan and NOT yet run: it needs an Apple developer account, an App Store Connect app record and the
-# secrets listed in docs/release.md. A pushed tag vX.Y.Z (equal to package.json's version) builds, signs and uploads a build to
+# secrets listed in docs/guides/release.md. A pushed tag vX.Y.Z (equal to package.json's version) builds, signs and uploads a build to
 # TestFlight, after scripts/ios-release-preflight.mjs has checked that the Apple secrets and variables are present. The build is
 # xcodebuild archive and -exportArchive (argument spelling not yet verified on a runner). A manual run is refused unless it is
 # started on a tag ref, so TestFlight only ever receives tagged builds. Nothing here submits for review or releases to the App Store.
@@ -111,7 +111,7 @@ jobs:
       - name: Warn when the encryption compliance code is not recorded
         run: |
           if ! grep -q 'ITSEncryptionExportComplianceCode' ios/App/App/Info.plist; then
-            echo "::warning::Info.plist has no ITSEncryptionExportComplianceCode. App Store Connect will ask for export compliance on this build (docs/release.md)."
+            echo "::warning::Info.plist has no ITSEncryptionExportComplianceCode. App Store Connect will ask for export compliance on this build (docs/guides/release.md)."
           fi
       - name: Import the distribution certificate
         uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0

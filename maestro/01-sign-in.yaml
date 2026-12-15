@@ -1,4 +1,4 @@
-# Server setup and sign-in against a local engine (see docs/development.md, "End-to-end flows with Maestro").
+# Server setup and sign-in against a local engine (see docs/guides/development.md, "End-to-end flows with Maestro").
 # Needs the environment values SERVER_URL, E2E_EMAIL and E2E_PASSWORD, supplied by maestro/run-emulator.ps1 with -e.
 # The engine's own pages (email, password, authorize) are not in this repository; their labels are the engine's English strings.
 appId: io.inspectorhub.app

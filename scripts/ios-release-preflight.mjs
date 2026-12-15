@@ -63,7 +63,7 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   const { ok, problems } = checkIosReleaseEnv(process.env);
   for (const problem of problems) console.log(`::error::${problem}`);
   if (!ok) {
-    console.log('Configure the missing items in the ios-release environment (docs/release.md, "What the owner configures in GitHub").');
+    console.log('Configure the missing items in the ios-release environment (docs/guides/release.md, "What the owner configures in GitHub").');
     process.exit(1);
   }
   console.log(`ok: all ${REQUIRED.length} iOS release secrets and variables are present and have the expected shape`);
