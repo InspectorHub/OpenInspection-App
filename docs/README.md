@@ -34,11 +34,10 @@ restating those facts; dependency versions live in `package.json`.
 
 ## Archive
 
-Historical records, kept for provenance. They describe the state at the
-time and are not current facts; each one points at the current source.
-
-- [First tag run (v0.1.0, 2026-10-29)](archive/first-tag-run-v0.1.0.md)
-- [Windows HEIC probe and measured facts (2026-10)](archive/windows-heic-probe-2026-10.md)
+Historical records whose still-true content has been distilled into the
+current documents. The sources were deleted on 2026-12-15 and remain in
+git history; [archive/README.md](archive/README.md) records what was
+removed and where the current facts live.
 
 ## Component notes
 
