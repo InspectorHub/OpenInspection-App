@@ -4,11 +4,13 @@ updates:
     directory: /
     schedule:
       interval: monthly
-    # Wait a week after a release before proposing it, so a bad or compromised
+    # Wait 30 days after a release before proposing it, so a bad or compromised
     # release is usually caught and withdrawn first. Dependabot security
     # updates are not delayed by the cooldown.
+    # Cooldown only delays version updates; Dependabot security updates
+    # are never delayed by it.
     cooldown:
-      default-days: 7
+      default-days: 30
     open-pull-requests-limit: 4
     groups:
       # First match wins: keep the React family together across both group types.
@@ -47,11 +49,13 @@ updates:
     directory: /
     schedule:
       interval: monthly
-    # Wait a week after a release before proposing it, so a bad or compromised
+    # Wait 30 days after a release before proposing it, so a bad or compromised
     # release is usually caught and withdrawn first. Dependabot security
     # updates are not delayed by the cooldown.
+    # Cooldown only delays version updates; Dependabot security updates
+    # are never delayed by it.
     cooldown:
-      default-days: 7
+      default-days: 30
     open-pull-requests-limit: 2
     groups:
       minor-and-patch:
@@ -67,11 +71,13 @@ updates:
     directory: /android
     schedule:
       interval: monthly
-    # Wait a week after a release before proposing it, so a bad or compromised
+    # Wait 30 days after a release before proposing it, so a bad or compromised
     # release is usually caught and withdrawn first. Dependabot security
     # updates are not delayed by the cooldown.
+    # Cooldown only delays version updates; Dependabot security updates
+    # are never delayed by it.
     cooldown:
-      default-days: 7
+      default-days: 30
     open-pull-requests-limit: 2
     groups:
       minor-and-patch:
