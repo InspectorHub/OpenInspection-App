@@ -22,7 +22,7 @@ Check the `@inspectorhub/field-ui` version in `package.json` against that prereq
 
 ## First tag run
 
-The first tag run (`v0.1.0`, 2026-10-29) is a historical checkpoint, not the current release state; its record is archived in `docs/archive/first-tag-run-v0.1.0.md`. For the current published release and its download assets, see the root `README.md`.
+The first tag run (`v0.1.0`, 2026-10-29) is a historical checkpoint, not the current release state; its record was distilled and deleted (see `docs/archive/README.md`; the original remains in git history). For the current published release and its download assets, see the root `README.md`.
 
 ## The version
 
