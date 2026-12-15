@@ -14,6 +14,13 @@ name: Android emulator smoke
 # The launch smoke installs the bundled APK and does not depend on any dev-server step.
 on:
   pull_request:
+    # Documentation cannot break the emulator flows; skip the run entirely.
+    # (Not a required check, so skipping at the trigger level is safe here --
+    # unlike ci.yml, where the required jobs must report as skipped instead.)
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '**/*.md'
   # Also by hand (gh workflow run), so the emulator flows can be run on main without opening a pull request.
   workflow_dispatch:
 

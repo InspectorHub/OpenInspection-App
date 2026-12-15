@@ -6,13 +6,20 @@ name: "CodeQL"
 # fork-first contributions. A workflow defined on the base branch runs for fork
 # PRs (with a read-only token and no secrets — CodeQL needs neither).
 
+# No push trigger: the pull request run already analysed the exact tree that
+# lands on main (strict branch protection), and the weekly schedule below keeps
+# the default branch's code scanning results fresh.
 on:
-  push:
-    branches: ["main"]
   pull_request:
     branches: ["main"]
   schedule:
     - cron: "0 6 * * 1"
+
+# A newer push to the same pull request supersedes the run in progress; the
+# weekly scheduled run is never cancelled by a pull request run.
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
