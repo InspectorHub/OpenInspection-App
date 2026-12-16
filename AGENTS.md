@@ -8,9 +8,9 @@ This repository contains the offline-first native client for Android, iOS, and W
 - `npm run typecheck` checks the renderer and Electron main process separately.
 - `npm test` runs the Vitest suite.
 - `npm run build` type-checks and builds the web client.
-- `npm run check:bundle` checks the release bundle for development-only UI.
+- `npm run check -- bundle` checks the release bundle for development-only UI.
 - `npm run test:docs-claims` tests the Markdown claim checker; `npm run lint:docs-claims` enforces its numeric baseline.
-- `npm run api:types:check -- <contract-url-or-path>` checks generated API types against an engine contract.
+- `npm run api:types -- --check <contract-url-or-path>` checks generated API types against an engine contract.
 
 CI is authoritative for the full platform matrix. Check [docs/guides/development.md](docs/guides/development.md) for local setup, Android, Windows, iOS, and platform-specific limitations. The root [README.md](README.md) is the product entry point and the single source for release, download, platform-minimum, and Node.js facts; [docs/README.md](docs/README.md) indexes all documentation. Link to those instead of restating the facts.
 

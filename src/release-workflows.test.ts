@@ -310,15 +310,15 @@ const EXPECTED_STEPS = {
     'actions/setup-node',
     'run: npm ci',
     'run: npm run build',
-    'run: npm run build:electron',
+    'run: npm run build -- electron',
     'Build the Windows HEIC helper',
     'Sign the HEIC helper with Azure Artifact Signing',
     'Calculate the final helper SHA-256',
     'actions/upload-artifact',
     'Build the signed unpacked Windows package',
-    'run: npm run check:electron-package',
+    'run: npm run check -- electron-package',
     'Build the NSIS installer',
-    'run: npm run check:electron-package',
+    'run: npm run check -- electron-package',
     'Verify Authenticode and record publisher',
     'Create Windows SHA-256 checksums',
     'actions/upload-artifact',
@@ -463,12 +463,12 @@ describe.each([
   it('the verify job runs everything the CI verify job runs, holds no secret, and the tag must equal the package.json version', () => {
     const wanted = Object.values(ci.wf.jobs)
       .find((j) => j.steps.some((s) => s.run === 'npm run typecheck'))
-      ?.steps.filter((s) => s.run !== undefined && !s.run.startsWith('npx cap sync') && !s.run.includes('api:types:check'))
+      ?.steps.filter((s) => s.run !== undefined && !s.run.startsWith('npx cap sync') && !s.run.includes('api:types -- --check'))
       .map((s) => s.run);
     expect(wanted?.length).toBeGreaterThanOrEqual(5);
     const verify = job(wf, 'verify');
     for (const run of wanted ?? []) expect(verify.steps.map((s) => s.run), run).toContain(run);
-    expect(verify.steps.some((s) => s.run?.includes('api:types:check'))).toBe(true);
+    expect(verify.steps.some((s) => s.run?.includes('api:types -- --check'))).toBe(true);
     expect(secretsIn(verify)).toEqual([]);
     const tag = verify.steps.find((s) => s.run?.includes('GITHUB_REF_NAME'));
     expect(tag?.if).toBe("github.ref_type == 'tag'");
@@ -496,7 +496,7 @@ describe('Windows workflow hardening', () => {
   it('records the hosted Windows runner HEIF and HEVC extension inventory before building the helper', () => {
     const steps = job(ci.wf, 'windows').steps;
     const inventoryIndex = steps.findIndex((s) => s.name === 'Record Windows HEIF and HEVC codec inventory');
-    const helperIndex = steps.findIndex((s) => (s.run ?? '').includes('build:heic-helper'));
+    const helperIndex = steps.findIndex((s) => s.run === 'npm run build:heic');
     expect(inventoryIndex).toBeGreaterThanOrEqual(0);
     expect(inventoryIndex).toBeLessThan(helperIndex);
     const inventory = steps[inventoryIndex]?.run ?? '';
@@ -512,7 +512,7 @@ describe('Windows workflow hardening', () => {
     const ciWindows = job(ci.wf, 'windows');
     const verify = job(windows.wf, 'verify');
     const assertHelperBeforePack = (steps: Step[], context: string) => {
-      const helper = steps.findIndex((s) => (s.run ?? '').includes('build:heic-helper'));
+      const helper = steps.findIndex((s) => s.run === 'npm run build:heic');
       const pack = steps.findIndex((s) => (s.run ?? '').includes('electron-builder --dir'));
       expect(helper, `${context}: helper build step`).toBeGreaterThanOrEqual(0);
       expect(pack, `${context}: package step`).toBeGreaterThan(helper);
@@ -520,10 +520,10 @@ describe('Windows workflow hardening', () => {
     assertHelperBeforePack(ciWindows.steps, 'CI');
     assertHelperBeforePack(verify.steps, 'release verify');
     assertHelperBeforePack(job(windows.wf, 'sign').steps, 'release sign');
-    expect(ciWindows.steps.some((s) => (s.run ?? '').includes('check:electron-bundle'))).toBe(true);
-    expect(ciWindows.steps.some((s) => (s.run ?? '').includes('check:electron-package'))).toBe(true);
+    expect(ciWindows.steps.some((s) => (s.run ?? '').includes('check -- electron-bundle'))).toBe(true);
+    expect(ciWindows.steps.some((s) => (s.run ?? '').includes('check -- electron-package'))).toBe(true);
     for (const text of [ci.text, windows.text]) {
-      expect(text).toContain('check:electron-package');
+      expect(text).toContain('check -- electron-package');
       expect(text).not.toMatch(/check-codec-review|libheif|check:third-party/);
     }
   });
@@ -1308,7 +1308,7 @@ describe('CI parallelism keeps full coverage', () => {
       expect(found?.if, needle).toBe('matrix.shard == 1');
     }
     // Control: the build and the end-to-end run happen on every shard, since each shard runs on its own machine.
-    const everywhere = win.steps.filter((s) => (s.run ?? '').includes('npm run build:electron') || (s.run ?? '').includes('playwright test'));
+    const everywhere = win.steps.filter((s) => (s.run ?? '').includes('npm run build -- electron') || (s.run ?? '').includes('playwright test'));
     expect(everywhere.length).toBeGreaterThanOrEqual(2);
     for (const s of everywhere) expect(s.if).toBeUndefined();
   });
@@ -1788,7 +1788,7 @@ describe('CI verify job: the fake engine is checked against the engine contract'
     expect(step?.env?.REQUIRE_ENGINE_CONTRACT).toBe('1');
     expect(step?.env?.OPENINSPECTION_CONTRACT).toBe('${{ env.ENGINE_CONTRACT_URL }}');
     // control: the type-generation step reads the same URL, so the two checks cannot look at different contracts
-    expect(verify.steps.some((s) => (s.run ?? '').includes('api:types:check') && (s.run ?? '').includes('$ENGINE_CONTRACT_URL'))).toBe(true);
+    expect(verify.steps.some((s) => (s.run ?? '').includes('api:types -- --check') && (s.run ?? '').includes('$ENGINE_CONTRACT_URL'))).toBe(true);
     // control: the Windows shards do not set it (they would skip the check, which is fine there: verify is the one that requires it)
     const win = job(ci.wf, 'windows').steps.find((s) => (s.run ?? '').startsWith('npx vitest run'));
     expect(win?.env?.REQUIRE_ENGINE_CONTRACT).toBeUndefined();

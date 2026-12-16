@@ -2,7 +2,7 @@
 //
 //   OPENINSPECTION_CONTRACT=<path or URL> npm run api:types
 //   npm run api:types -- <path or URL>
-//   npm run api:types:check            (regenerates to a temp file, fails on drift)
+//   npm run api:types -- --check     (regenerates to a temp file, fails on drift)
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

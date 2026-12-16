@@ -31,8 +31,8 @@ The first tag run (`v0.1.0`, 2026-10-29) is a historical checkpoint, not the cur
 - The web bundle, the `X-Client-Version` header and the Settings screen read it through `vite.config.ts`.
 - Android: `versionName` is the whole string; `versionCode` is `major * 1000000 + minor * 1000 + patch` (a pre-release suffix is
   ignored). Minor and patch must stay below 1000, and major up to 2100. The build refuses anything else.
-- iOS: `MARKETING_VERSION` in the Xcode project must equal the version without a pre-release suffix. `npm run ios:sync-version`
-  writes it, `npm run ios:sync-version -- --check` fails when it differs, and a test (`src/ios-version.test.ts`) fails the
+- iOS: `MARKETING_VERSION` in the Xcode project must equal the version without a pre-release suffix. `npm run ios -- sync-version`
+  writes it, `npm run ios -- sync-version --check` fails when it differs, and a test (`src/ios-version.test.ts`) fails the
   build when the committed project drifts. The iOS workflow runs the script itself and sets the build number
   (`CURRENT_PROJECT_VERSION`) to the run number times 100 plus the run attempt, so it never repeats across runs or re-runs. Run the script and commit the result whenever you bump the version.
 
@@ -62,7 +62,7 @@ See "Trying the version states on a device" in `docs/guides/development.md` for 
 
 1. Merge everything that belongs in the release. Confirm the `field-ui` dependency (see the warning above).
 2. Bump `version` in `package.json` (and the lock file's two copies, for example with `npm version --no-git-tag-version X.Y.Z`), then
-   run `npm run ios:sync-version` and commit the result with the bump.
+   run `npm run ios -- sync-version` and commit the result with the bump.
 3. Wait for CI to be green on that commit.
 4. Tag that commit and push the tag to the `InspectorHub/OpenInspection-App` repository. The commands below write that
    remote as `<remote>` because its name depends on your clone: it is usually `origin`, but a clone made from a fork may
