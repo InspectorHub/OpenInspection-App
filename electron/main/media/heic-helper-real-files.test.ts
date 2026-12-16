@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // These tests run the real Windows helper executable on real files. They need a Windows host, a built helper
-// (`npm run build:heic-helper`) and the Microsoft HEIF and HEVC codecs. The CI job runs vitest before it builds the
-// helper, so there they are skipped; the Windows build runs them after `build:heic-helper`.
+// (`npm run build:heic`) and the Microsoft HEIF and HEVC codecs. The CI job runs vitest before it builds the
+// helper, so there they are skipped; the Windows build runs them after `npm run build:heic`.
 const exePath = resolve('dist-electron/native/win-heic-helper.exe');
 const sample = (name: string) => resolve('src/media/heic/fixtures', name);
 const hdrSample = resolve('e2e-electron/fixtures/third-party/apple-hdr-heic/hdr-sample.heic');

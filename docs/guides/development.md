@@ -92,7 +92,7 @@ npm run dev:electron
 
 `dev:electron` watches and builds the Electron renderer and main/preload bundles, then launches Electron. It does not start the web Vite development server: the desktop shell must exercise the same local `https://localhost` protocol handler and strict CSP used by the packaged app. For the normal local sign-in flow, start the OpenInspection engine separately with `NATIVE_CLIENT_ENABLED=1` in its `.dev.vars`; its default local address is `http://localhost:8787`. In the app, enter that address as the server URL. The desktop app uses the system browser for OAuth and returns through the registered `io.inspectorhub.app` protocol.
 
-`npm run build:electron` builds the main process and preload script to CommonJS with esbuild, then builds the renderer. `npm run typecheck` checks `src/` and `electron/` with separate tsconfigs, so Node and DOM types never mix.
+`npm run build -- electron` builds the main process and preload script to CommonJS with esbuild, then builds the renderer. `npm run typecheck` checks `src/` and `electron/` with separate tsconfigs, so Node and DOM types never mix.
 
 ### Local data, logs, and reset
 
@@ -101,7 +101,7 @@ By default, the app stores its profile under `%APPDATA%\InspectorHub` (typically
 To run an isolated development instance, pass Electron's standard `--user-data-dir` switch, for example:
 
 ```powershell
-npm run build:electron
+npm run build -- electron
 npx electron . --user-data-dir="$env:TEMP\InspectorHub-dev-profile"
 ```
 
@@ -121,7 +121,7 @@ This launches a development build and uses isolated temporary profiles and test-
 
 ```powershell
 npm run package:win
-npm run check:electron-package
+npm run check -- electron-package
 ```
 
 Then run the install/launch/protocol/uninstall smoke (it uses a temporary install and profile, and checks that user data survives uninstall):
@@ -132,7 +132,7 @@ npm run smoke:installer
 
 The smoke script stops if the current-user `io.inspectorhub.app` protocol handler already exists. `-Force` is only for a maintainer who has verified that the existing registry entry can be restored; the script exports and restores that entry. An unsigned pilot installer may trigger Microsoft SmartScreen; the pilot has no signing certificate and automatic updates are disabled for unsigned builds.
 
-`npm run check:electron-package` inspects `release-win` by default; pass a directory to check another output, for example `node scripts/check-electron-package.mjs C:\temp\oi-1.0.0`.
+`npm run check -- electron-package` inspects `release-win` by default; pass a directory to check another output, for example `npm run check -- electron-package C:\temp\oi-1.0.0`.
 
 ### Local update rehearsal (two versions, loopback feed)
 
@@ -142,7 +142,7 @@ Never hand electron-builder `-c.publish.provider=generic -c.publish.url=...` on 
 
 ```powershell
 $env:OI_UPDATE_FEED_URL = 'http://127.0.0.1:4545/'
-npm run build; npm run build:electron; npm run build:heic-helper
+npm run build; npm run build -- electron; npm run build:heic
 npx electron-builder --config electron/builder/electron-builder.config.mjs --publish never -c.extraMetadata.oiSigned=true -c.directories.output=C:\temp\oi-rehearsal\a
 # change the version, then repeat with output ...\b
 Remove-Item Env:OI_UPDATE_FEED_URL
@@ -181,7 +181,7 @@ The desktop shell serves local renderer files from `https://localhost`. Its page
 
 What it does **not** prove: a signed installer or NSIS behaviour, auto-update, any other OS, a real network or a real CA-signed certificate (the exe is started with `--ignore-certificate-errors` to accept the fake engine's self-signed one), and a real OpenInspection server (the peer is the fake engine, which only measures bytes).
 
-**Build the unpacked directory** (unsigned, no installer; about 20 s once `dist-electron/` is built by `npm run build:electron` and `npm run build:heic-helper`):
+**Build the unpacked directory** (unsigned, no installer; about 20 s once `dist-electron/` is built by `npm run build -- electron` and `npm run build:heic`):
 
 ```powershell
 npx electron-builder --config electron/builder/electron-builder.config.mjs --publish never --dir -c.directories.output=D:\tmp\win-smoke\release
@@ -214,7 +214,7 @@ The dated probe measurements behind this section (synthetic HEIC decode, colour,
 
 The Microsoft Store listings verified for the user-facing install guidance are [HEIF Image Extension](https://apps.microsoft.com/detail/9pmmsr1cgpwg) and [HEVC Video Extensions from Device Manufacturer](https://apps.microsoft.com/detail/9n4wgh0z6vhq). The paid [HEVC Video Extensions](https://apps.microsoft.com/detail/9nmzlz57r3t7) listing is separate. The user's Store availability and regional behavior were not tested.
 
-Run the shell smoke test after `npm run build:electron` with `npm run test:e2e:electron -- --project=ci shell.spec.ts`. The fixture checks renderer isolation, navigation, single-instance focus, and loopback WebSocket, HTTPS Range and streamed responses. Its loopback certificate and private key are public test fixtures, never production credentials. Real-server `wss://` coverage belongs to the Diagnostics collaboration-ticket checks in the later integration tasks.
+Run the shell smoke test after `npm run build -- electron` with `npm run test:e2e:electron -- --project=ci shell.spec.ts`. The fixture checks renderer isolation, navigation, single-instance focus, and loopback WebSocket, HTTPS Range and streamed responses. Its loopback certificate and private key are public test fixtures, never production credentials. Real-server `wss://` coverage belongs to the Diagnostics collaboration-ticket checks in the later integration tasks.
 
 Development-only `OI_USER_DATA_DIR`, `OI_RENDERER_ROOT`, `OI_E2E_HEIC_HELPER`, and `OI_E2E_NO_HEIC_DECODER` overrides are ignored before access in packaged builds. Chromium's own `--user-data-dir` switch is separate from these test overrides.
 
@@ -234,14 +234,14 @@ It prints one JSON line when ready, for example `{"origin":"http://127.0.0.1:512
 - `--allow-origin <origin>` (repeatable) adds a bare http(s) origin to the CORS list, on top of the built-in ones. The Android emulator job uses it for `http://localhost:5173`, the origin of a WebView that loads the Vite dev bundle through `adb reverse`. A wildcard or an origin with a path is refused at start.
 - The `control` origin is a second, loopback-only listener. Fault injection lives there, under `/__test__/` only: `GET /state`, `POST /unavailable {"value":true|false}`, `POST /upload-delay {"ms":n}`, `POST /compatibility {...}`. The engine port itself serves no test routes. `--host 0.0.0.0` exposes an unauthenticated server (fixed bearer token) to the whole LAN: use it on a trusted network only (the CLI prints a warning to stderr).
 - `GET /oauth/authorize` redirects straight back to the app (`io.inspectorhub.app:/oauth/callback` or an `http(s)://127.0.0.1|localhost` address) with a fixed code and the state echoed, so a real device's Custom Tab sign-in completes without interaction; any other `redirect_uri` is refused with 400.
-- The sign-in the engine offers (`/oauth/register`, `/oauth/token` hand out a fixed test token with no user interaction) exists only in this fake server. The client only knows a server address, and the release bundle contains none of the fake engine or its `/__test__/` prefix (`npm run check:bundle` and a grep of `dist` and `dist-electron` confirm it).
+- The sign-in the engine offers (`/oauth/register`, `/oauth/token` hand out a fixed test token with no user interaction) exists only in this fake server. The client only knows a server address, and the release bundle contains none of the fake engine or its `/__test__/` prefix (`npm run check -- bundle` and a grep of `dist` and `dist-electron` confirm it).
 
 ## Regenerating the app icons
 
 The Windows and Android icons (and the iOS marketing icon) are generated from `branding/inspectorhub-mark.svg`:
 
 ```powershell
-npm run build:icons
+npm run build -- icons
 ```
 
 It rasterises the SVG with Playwright's Chromium and writes `electron/builder/icon.png`, `icon.ico`, the Android `mipmap-*` launcher set, and the iOS 1024 icon (on white, no alpha). The output is deterministic for a given Chromium build (a different Chromium may rasterise slightly differently); each file's SHA-256 is printed. If Playwright's own Chromium is not downloaded, the script falls back to the newest Chromium in the Playwright cache (or `OI_ICON_CHROMIUM=<chrome.exe>`). See `branding/README.md`.
@@ -513,6 +513,6 @@ The tests run on your working tree, so the hook refuses when the pushed commit i
 
 ## Script entry points
 
-Standalone developer tools under `scripts/` are registered in `package.json` and run with `npm run <name>`; pass tool arguments after `--`. That includes the icon, field-ui upgrade, iOS version and preflight, update-feed, installer-smoke, blocking-screenshot and database-IPC measurement tools (`build:icons`, `field-ui:upgrade`, `ios:sync-version`, `ios:release-preflight`, `serve:update-feed`, `smoke:installer`, `capture:blocking-screenshots`, `measure:electron-db-ipc`).
+Developer tools under `scripts/` are registered in `package.json` and run with `npm run <name>`; pass tool arguments after `--`. Related variants share one entry point and take the variant as the first argument after `--`: `npm run build` builds the web client, and `npm run build -- dev`, `npm run build -- electron`, `npm run build -- electron-renderer` and `npm run build -- icons` build the development-mode web client, the Electron bundles, only the Electron renderer, and the app icons; `npm run build:heic` builds the Windows HEIC helper and `npm run build:heic -- e2e` the end-to-end test helper; `npm run check -- bundle`, `npm run check -- electron-bundle` and `npm run check -- electron-package` check the release web bundle, the Electron renderer bundle and the packaged Windows output; `npm run ios -- sync-version` and `npm run ios -- release-preflight` are the iOS version sync and release preflight; and `npm run api:types -- --check` checks the generated API types against the engine contract instead of rewriting them. Arguments after the variant are forwarded to the underlying tool. The remaining standalone tools keep their own names: `field-ui:upgrade`, `serve:update-feed`, `smoke:installer`, `capture:blocking-screenshots` and `measure:electron-db-ipc`.
 
 The remaining files under `scripts/` are deliberately not npm scripts. The Android emulator and iOS simulator shell scripts are CI entry points that workflows call directly with positional arguments. The reviewed-trailer and pre-push checks are called by the git hooks in `.githooks/`. The packaged Windows import smoke is manual only and must not gain an npm script or workflow caller; a test enforces that. `dev-env.ps1` is sourced into a PowerShell session rather than run as a child process. The HEIC fixture generators need platform tooling described beside the fixtures they regenerate. Everything under `scripts/lib/`, the `*.test.*` files, and the JSON, C++ and template files are libraries, tests, fixtures or inputs for the entry points above, not entry points themselves.

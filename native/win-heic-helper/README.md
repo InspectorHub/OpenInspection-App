@@ -7,7 +7,7 @@ The helper accepts the image bytes only on stdin. It never accepts a file path. 
 Build it from a Visual Studio Developer Command Prompt or PowerShell session with the x64 C++ tools installed:
 
 ```powershell
-npm run build:heic-helper
+npm run build:heic
 ```
 
 The output is written to `dist-electron/native/win-heic-helper.exe` and is not checked into source control. Windows HEIF and HEVC extensions are required for supported HEIC files. The helper does not tone-map HDR PQ/HLG images.

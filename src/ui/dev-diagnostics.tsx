@@ -7,7 +7,7 @@ const Launcher = /* @__PURE__ */ lazy(() => import('../dev/launcher'));
 
 /**
  * The development-only door to the diagnostics screen. The build's own DEV flag is replaced by a constant, so a
- * release bundle holds neither this branch nor the screen behind it (`npm run check:bundle` verifies that).
+ * release bundle holds neither this branch nor the screen behind it (`npm run check -- bundle` verifies that).
  */
 export function DevDiagnostics({ services, origin, deps }: { services: AppServices; origin: string | null; deps?: DiagDeps }) {
   if (!import.meta.env.DEV) return null;

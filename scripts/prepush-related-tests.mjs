@@ -12,7 +12,7 @@ const ZERO = /^0+$/;
 const SOURCE = /^(src|electron|e2e)\/.+\.tsx?$/;
 // A declaration file (a generated `src/api/schema.d.ts`, a hand-written `globals.d.ts`) has no runtime: imports of it
 // are erased at build time, so `vitest related` can never find a test for it and the guard would fail every such push
-// as "nothing verified". Types are checked by the type-check and, for the generated schema, by `api:types:check`.
+// as "nothing verified". Types are checked by the type-check and, for the generated schema, by `api:types -- --check`.
 const DECLARATION = /\.d\.[cm]?tsx?$/;
 const TEST_FILE = /\.test\.tsx?$/;
 // A change here can break tests without touching a source file they import.

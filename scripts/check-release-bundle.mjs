@@ -1,6 +1,6 @@
 // Fails when a release bundle still carries development-only UI.
 //
-//   npm run build && npm run check:bundle
+//   npm run build && npm run check -- bundle
 //   node scripts/check-release-bundle.mjs [dist-directory]
 //
 // The plain-http switch on the server screen and the diagnostics screen are behind the build's own DEV flag, which the bundler
