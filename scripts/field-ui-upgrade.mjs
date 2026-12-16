@@ -21,10 +21,10 @@
 // It does NOT replace reading the diff. It tells you exactly which functions to read.
 //
 // Usage:
-//   node scripts/field-ui-upgrade.mjs                 # old = installed, new = package.json range
-//   node scripts/field-ui-upgrade.mjs --new 0.11.0    # old = installed, new = 0.11.0
-//   node scripts/field-ui-upgrade.mjs --old 0.9.0 --new 0.10.1   # explicit pair
-//   node scripts/field-ui-upgrade.mjs --new 0.11.0 --write        # also update the pins
+//   npm run field-ui:upgrade                          # old = installed, new = package.json range
+//   npm run field-ui:upgrade -- --new 0.11.0          # old = installed, new = 0.11.0
+//   npm run field-ui:upgrade -- --old 0.9.0 --new 0.10.1   # explicit pair
+//   npm run field-ui:upgrade -- --new 0.11.0 --write  # also update the pins
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
