@@ -19,7 +19,25 @@ Set two user-level variables once: `ANDROID_HOME` and `GRADLE_USER_HOME` (Gradle
 . .\scripts\dev-env.ps1
 ```
 
-Machine-specific paths go in a gitignored override file named dev-env.local.ps1, next to `scripts/dev-env.ps1`, which loads it when present.
+Machine-specific paths go in a gitignored override file named scripts/dev-env.local.ps1, which `dev-env.ps1` loads when present. Start from the committed template:
+
+```powershell
+Copy-Item scripts\dev-env.local.ps1.example scripts\dev-env.local.ps1
+```
+
+Then edit the copy with your own paths. The example file is tracked; the copy is gitignored, so real machine paths never get committed. There is no `.env` template because the app reads no `.env` file (`.env*` is gitignored so a stray one cannot be committed either); configuration is the variables below.
+
+| Variable | Set where | Needed for |
+|---|---|---|
+| `JDK_HOME_21` (or `$JdkHome` in dev-env.local.ps1) | user environment, or the local override | Android builds and Maestro; JDK 21, must contain `bin\java.exe`. `dev-env.ps1` refuses to run without it |
+| `ANDROID_HOME` (or `$AndroidSdk`) | user environment, or the local override | Android SDK location; required by `dev-env.ps1` |
+| `GRADLE_USER_HOME` (or `$GradleHome`) | user environment, or the local override | Gradle's cache; optional, but large — keep it off the system drive |
+| `MAESTRO_HOME` (or `$MaestroHome`) | user environment, or the local override | Maestro install; optional, its `bin` is added to PATH when set |
+| `OPENINSPECTION_CONTRACT` | shell, for one command | Path or URL of the engine's native contract for `npm run api:types` (see `README.md`) |
+| `OI_E2E_EMAIL` / `OI_E2E_PASSWORD` | shell, for one session | Account on your local engine for the Maestro flows (see "End-to-end flows with Maestro"); never put them in a file in this repository |
+| `APP_BUILT_AT` | shell, for one build | Overrides the build timestamp, to try the iOS test-build expiry warning (see "Trying the version states on a device") |
+
+`dev-env.ps1` reads the environment first and then dot-sources dev-env.local.ps1, so a `$JdkHome`-style value in the override wins over the matching environment variable for this checkout; delete the line to fall back to the environment. It changes the current shell only and never edits global environment variables. Release signing secrets are not development variables: they live in GitHub environments only (see `docs/guides/release.md`), never in a local file in this repository.
 
 ## Running Gradle on Windows
 
@@ -204,7 +222,7 @@ For the supported Windows version and architecture, see the root `README.md`. Th
 
 ## Standalone fake engine (test-only)
 
-The loopback engine behind the Electron E2E also runs on its own, so the same behaviour can serve Android emulator and iOS simulator tests (`e2e/fake-engine/`). It needs plain Node 22.18 or newer (built-in type stripping) and no build step.
+The loopback engine behind the Electron E2E also runs on its own, so the same behaviour can serve Android emulator and iOS simulator tests (`e2e/fake-engine/`). It runs on the same Node.js version as the rest of the repository (see `README.md`, "Getting started"; the pinned version's built-in type stripping is what it relies on) and needs no build step.
 
 ```
 node e2e/fake-engine/serve.mjs --port 0 --host 127.0.0.1 [--scenario default|inspection] [--upload-delay-ms 0]

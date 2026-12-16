@@ -1,0 +1,17 @@
+# Copy this file to dev-env.local.ps1 (same folder) and fill in your own paths:
+#
+#   Copy-Item scripts\dev-env.local.ps1.example scripts\dev-env.local.ps1
+#
+# dev-env.local.ps1 is gitignored; this example is not. Never put a real
+# machine path, credential, or token in the example file.
+#
+# scripts/dev-env.ps1 dot-sources dev-env.local.ps1 after reading the
+# JDK_HOME_21 / ANDROID_HOME / GRADLE_USER_HOME / MAESTRO_HOME environment
+# variables, so the values below override the environment for this checkout.
+# Set the $ variables, not $env: ones. Delete a line to fall back to the
+# matching environment variable.
+
+$JdkHome     = 'C:\path\to\jdk-21'          # JDK 21 (required); must contain bin\java.exe
+$AndroidSdk  = 'C:\path\to\android-sdk'     # Android SDK (required)
+$GradleHome  = 'C:\path\to\gradle-cache'    # Gradle cache (optional; large, keep off the system drive)
+$MaestroHome = 'C:\path\to\maestro'         # Maestro install (optional; its bin is added to PATH)

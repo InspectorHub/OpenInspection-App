@@ -45,8 +45,8 @@ This is the compact field console an inspector returns to between site visits: c
 - **Audience and primary job:** Inspectors setting up a server, signing in, continuing offline work, and recovering device data.
 - **Target market(s) and evidence:** The app is an English-only public native client; see `README.md` and `docs/guides/development.md`.
 - **Locale(s) and language policy:** English UI copy; date presentation follows the app's existing locale helper in `src/platform/format-locale.ts`.
-- **Usage scene:** Android phones and tablets plus a Windows desktop window, often used alongside inspection work and sometimes without a network.
-- **Register:** Product. Server setup, work, account, and recovery tasks use one shared interface across the native and desktop shells.
+- **Usage scene:** Android and iOS phones and tablets plus a Windows desktop window, often used alongside inspection work and sometimes without a network. iOS is distributed invite-only through TestFlight (see `README.md` for availability); it runs the same interface as Android, not a separate design.
+- **Register:** Product. Server setup, work, account, and recovery tasks use one shared interface across the Android, iOS, and desktop shells.
 - **Memorable signature:** The work list and recovery actions remain available around local inspection data, including when offline.
 - **Restraint:** Keep settings compact and scannable. The Electron-only settings block uses the existing section rhythm and semantic theme tokens.
 - **Anti-references:** Avoid marketing-page hero layouts, decorative dashboards, and status colors used without labels.
@@ -62,7 +62,7 @@ The native client deliberately overrides the package's web-font-first stacks wit
 
 ## Layout
 
-The shared screen is a centered, single-column card on wider viewports and a full-width column on phones. Existing screen and section gaps come from Tailwind's established spacing rhythm and `src/ui/kit.tsx`; settings remains a natural-height page that can scroll. A compact desktop settings section sits among the existing settings sections. The Electron shell uses the same renderer UI and theme as Android; only privileged folder actions and updater presentation are desktop-specific.
+The shared screen is a centered, single-column card on wider viewports and a full-width column on phones. Existing screen and section gaps come from Tailwind's established spacing rhythm and `src/ui/kit.tsx`; settings remains a natural-height page that can scroll. A compact desktop settings section sits among the existing settings sections. The Electron shell uses the same renderer UI and theme as Android and iOS; only privileged folder actions and updater presentation are desktop-specific. iOS adds no layout of its own: the same screens run in the Capacitor web view on iPhone and iPad, so safe-area insets and the on-screen keyboard are the platform concerns, and there is no hardware or gesture back key to rely on (see "How a surface is left" below).
 
 ## Elevation & Depth
 
@@ -113,7 +113,7 @@ Write short, direct English copy. Use the exact action name again in feedback, a
 
 ## Do's and Don'ts
 
-- **Do:** Preserve the same Settings hierarchy and theme tokens across Android and Electron.
+- **Do:** Preserve the same Settings hierarchy and theme tokens across Android, iOS, and Electron.
 - **Do:** Keep local-data and log-folder access explicit and open those folders through the desktop bridge.
 - **Don't:** Add private service strategy or a second color/font/radius system to the public app.
 - **Don't:** Hide important status behind hover, color alone, or a narrow desktop-only control.
