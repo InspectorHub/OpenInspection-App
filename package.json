@@ -19,6 +19,7 @@
     "build:electron": "node scripts/build-electron.mjs && npm run build:electron:renderer",
     "build:heic-helper": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-heic-helper.ps1",
     "build:e2e-heic-helper": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-e2e-heic-helper.ps1",
+    "build:icons": "node scripts/build-icons.mjs",
     "build:electron:renderer": "vite build -c vite.electron.config.ts",
     "package:win": "npm run build && npm run build:electron && npm run build:heic-helper && electron-builder --config electron/builder/electron-builder.config.mjs --publish never",
     "check:electron-package": "node scripts/check-electron-package.mjs",
@@ -34,7 +35,14 @@
     "cap:sync": "cap sync",
     "api:types": "node scripts/api-types.mjs",
     "api:types:check": "node scripts/api-types.mjs --check",
-    "contract:fixture": "node scripts/sync-contract-fixture.mjs"
+    "contract:fixture": "node scripts/sync-contract-fixture.mjs",
+    "field-ui:upgrade": "node scripts/field-ui-upgrade.mjs",
+    "ios:sync-version": "node scripts/sync-ios-version.mjs",
+    "ios:release-preflight": "node scripts/ios-release-preflight.mjs",
+    "serve:update-feed": "node scripts/local-update-feed.mjs",
+    "smoke:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-installer.ps1",
+    "capture:blocking-screenshots": "node scripts/capture-blocking-screenshots.mjs",
+    "measure:electron-db-ipc": "node scripts/measure-electron-db-ipc.mjs"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "^8.0.1",

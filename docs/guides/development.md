@@ -127,7 +127,7 @@ npm run check:electron-package
 Then run the install/launch/protocol/uninstall smoke (it uses a temporary install and profile, and checks that user data survives uninstall):
 
 ```powershell
-scripts\smoke-installer.ps1
+npm run smoke:installer
 ```
 
 The smoke script stops if the current-user `io.inspectorhub.app` protocol handler already exists. `-Force` is only for a maintainer who has verified that the existing registry entry can be restored; the script exports and restores that entry. An unsigned pilot installer may trigger Microsoft SmartScreen; the pilot has no signing certificate and automatic updates are disabled for unsigned builds.
@@ -148,7 +148,7 @@ npx electron-builder --config electron/builder/electron-builder.config.mjs --pub
 Remove-Item Env:OI_UPDATE_FEED_URL
 ```
 
-2. Serve version B's directory (it holds `latest.yml` and the installer) with `node scripts/local-update-feed.mjs C:\temp\oi-rehearsal\b 4545`.
+2. Serve version B's directory (it holds `latest.yml` and the installer) with `npm run serve:update-feed -- C:\temp\oi-rehearsal\b 4545`.
 3. Silently install version A (`InspectorHub-Setup-<A>.exe /S`), start it, and let the updater download B and reach `ready`; `installAndRestart` then relaunches the app as B.
 
 **Profile hazard.** A packaged build ignores `OI_USER_DATA_DIR` (the development-only overrides are dropped when `app.isPackaged`), and only honours Chromium's `--user-data-dir` when it is passed on the command line. The updater's relaunch (`quitAndInstall`) does not forward `--user-data-dir`, and an app started from the Start menu or a protocol callback never has it. A rehearsal that does not isolate the profile therefore reads and writes your real `%APPDATA%\InspectorHub`. Do not run the packaged rehearsal on a machine or Windows account that holds real InspectorHub data: use a throwaway Windows user, a VM, or a machine with no real data. The app's behaviour is deliberately unchanged here.
@@ -241,7 +241,7 @@ It prints one JSON line when ready, for example `{"origin":"http://127.0.0.1:512
 The Windows and Android icons (and the iOS marketing icon) are generated from `branding/inspectorhub-mark.svg`:
 
 ```powershell
-node scripts/build-icons.mjs
+npm run build:icons
 ```
 
 It rasterises the SVG with Playwright's Chromium and writes `electron/builder/icon.png`, `icon.ico`, the Android `mipmap-*` launcher set, and the iOS 1024 icon (on white, no alpha). The output is deterministic for a given Chromium build (a different Chromium may rasterise slightly differently); each file's SHA-256 is printed. If Playwright's own Chromium is not downloaded, the script falls back to the newest Chromium in the Playwright cache (or `OI_ICON_CHROMIUM=<chrome.exe>`). See `branding/README.md`.
@@ -510,3 +510,9 @@ It skips with a message when none of that changed. It prints `N test file(s) run
 **Speed.** The hook used to run one worker. On 8 logical CPUs, with one fixed set of 7 changed files that relate to 238 test files (4253 tests), it took 404 s with 1 worker, 211 s with 3, 166 s with 5 (about 2.1 GB at the peak) and 153 s with 7, so the default is `min(5, CPUs - 2)`. `OI_PREPUSH_WORKERS=<1..16> git push` overrides it; `1` restores the serial run for a machine that is busy with something heavy. `--no-isolate` was measured at 217 s but made 40 tests in 7 files fail by polluting each other, so it is not used.
 
 The tests run on your working tree, so the hook refuses when the pushed commit is not `HEAD` or tracked files have uncommitted changes. `OI_SKIP_PREPUSH_VITEST=1 git push` is only for when the hook itself cannot run: it skips the tests and prints a warning listing the files that went untested. To preview a selection: `node scripts/prepush-related-tests.mjs src/export/copy.ts`.
+
+## Script entry points
+
+Standalone developer tools under `scripts/` are registered in `package.json` and run with `npm run <name>`; pass tool arguments after `--`. That includes the icon, field-ui upgrade, iOS version and preflight, update-feed, installer-smoke, blocking-screenshot and database-IPC measurement tools (`build:icons`, `field-ui:upgrade`, `ios:sync-version`, `ios:release-preflight`, `serve:update-feed`, `smoke:installer`, `capture:blocking-screenshots`, `measure:electron-db-ipc`).
+
+The remaining files under `scripts/` are deliberately not npm scripts. The Android emulator and iOS simulator shell scripts are CI entry points that workflows call directly with positional arguments. The reviewed-trailer and pre-push checks are called by the git hooks in `.githooks/`. The packaged Windows import smoke is manual only and must not gain an npm script or workflow caller; a test enforces that. `dev-env.ps1` is sourced into a PowerShell session rather than run as a child process. The HEIC fixture generators need platform tooling described beside the fixtures they regenerate. Everything under `scripts/lib/`, the `*.test.*` files, and the JSON, C++ and template files are libraries, tests, fixtures or inputs for the entry points above, not entry points themselves.
