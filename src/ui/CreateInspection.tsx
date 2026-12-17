@@ -5,6 +5,7 @@ import { civilDay } from './CalendarScreen';
 import { BackLink, Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from './kit';
 import { fill, useShellStrings } from './shell-strings';
 import { useOnline } from './worklist/useOnline';
+import { useBackHandler } from './use-back-handler';
 
 export interface CreateInspectionProps {
   api: HubApi;
@@ -25,6 +26,10 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function CreateInspection({ api, onBack, onCreated, network, now = Date.now }: CreateInspectionProps) {
   const strings = useShellStrings();
   const online = useOnline(network);
+  useBackHandler(() => {
+    onBack();
+    return true;
+  });
   const [step, setStep] = useState(0);
   const [templates, setTemplates] = useState<TemplateOption[] | null>(null);
   const [services, setServices] = useState<ServiceOption[]>([]);

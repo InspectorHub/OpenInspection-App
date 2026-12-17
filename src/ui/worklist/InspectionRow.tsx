@@ -20,6 +20,8 @@ export interface InspectionRowProps {
   downloadBusy?: boolean | undefined;
   /** When absent, no export button and no export wording is rendered. */
   onExport: ((id: string) => void) | undefined;
+  /** Opens the inspection detail page (status, gates, delivery). When absent, no Details button is rendered. */
+  onOpenDetail?: ((row: WorkListRow) => void) | undefined;
 }
 
 /** The colour of the card's left edge: the worst thing true of the inspection, so a list can be scanned by edge alone. */
@@ -30,7 +32,7 @@ function edgeOf(row: WorkListRow): string {
   return row.downloaded ? 'border-l-ih-ok' : 'border-l-ih-border-strong';
 }
 
-export function InspectionRow({ row, locale, onOpen, onTogglePin, onRemove, onDownloadOne, downloadBusy = false, onExport }: InspectionRowProps) {
+export function InspectionRow({ row, locale, onOpen, onTogglePin, onRemove, onDownloadOne, downloadBusy = false, onExport, onOpenDetail }: InspectionRowProps) {
   const title = shortTitle(row);
   const inert = row.blocked !== 'none';
   const when = whenLabel(row.scheduledAt, row.group, locale);
@@ -66,6 +68,16 @@ export function InspectionRow({ row, locale, onOpen, onTogglePin, onRemove, onDo
             className="relative z-10 min-h-11 min-w-11 rounded-ih-button border border-ih-border-strong bg-ih-bg-card px-3 text-sm font-semibold text-ih-fg-2 focus-visible:outline-none focus-visible:shadow-ih-focus"
           >
             Download
+          </button>
+        )}
+        {onOpenDetail !== undefined && !quarantined && (
+          <button
+            type="button"
+            aria-label={`Details for ${title}`}
+            onClick={() => onOpenDetail(row)}
+            className="relative z-10 min-h-11 min-w-11 rounded-ih-button border border-ih-border-strong bg-ih-bg-card px-3 text-sm font-semibold text-ih-fg-2 focus-visible:outline-none focus-visible:shadow-ih-focus"
+          >
+            Details
           </button>
         )}
         {(row.canPin || row.canUnpin) && (

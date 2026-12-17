@@ -8,6 +8,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings, type ShellStrings } from './shell-strings';
 import { useOnline } from './worklist/useOnline';
+import { useBackHandler } from './use-back-handler';
 
 export interface InspectionDetailProps {
   api: HubApi;
@@ -48,6 +49,10 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : 'en-US';
   const online = useOnline(network);
+  useBackHandler(() => {
+    onBack();
+    return true;
+  });
   const [detail, setDetail] = useState<HubDetail | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
