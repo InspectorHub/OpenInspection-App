@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HubApi } from '../hub/api';
+import { AccountScreen } from './AccountScreen';
+
+afterEach(cleanup);
+
+function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+  return {
+    getProfile: vi.fn(() =>
+      Promise.resolve({
+        name: 'Ivy Inspector',
+        email: 'ivy@example.test',
+        phone: '+15551234567',
+        signatureEnabled: true,
+        timezone: null,
+        dateFormat: null,
+        timeFormat: '24h',
+      }),
+    ),
+    updateProfile: vi.fn(() => Promise.resolve()),
+    getNotificationPreferences: vi.fn(() =>
+      Promise.resolve({
+        alwaysSent: [{ id: 'password-reset', label: 'Password reset', channels: ['email'] }],
+        youChoose: [
+          { id: 'booking-created', label: 'New booking', channels: { email: true, sms: false, in_app: true } },
+        ],
+      }),
+    ),
+    setNotificationPreference: vi.fn(() => Promise.resolve()),
+    ...overrides,
+  } as unknown as HubApi;
+}
+
+describe('AccountScreen', () => {
+  it('loads the profile and saves edits through the profile route', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<AccountScreen api={api} onBack={vi.fn()} />);
+    expect(await screen.findByDisplayValue('Ivy Inspector')).toBeInTheDocument();
+    expect(screen.getByText('ivy@example.test')).toBeInTheDocument();
+    const phone = screen.getByLabelText('Phone');
+    await user.clear(phone);
+    await user.type(phone, '+15557654321');
+    await user.selectOptions(screen.getByLabelText('Date format'), 'iso');
+    await user.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() =>
+      expect(api.updateProfile).toHaveBeenCalledWith({
+        name: 'Ivy Inspector',
+        phone: '+15557654321',
+        signatureEnabled: true,
+        timezone: '',
+        dateFormat: 'iso',
+        timeFormat: '24h',
+      }),
+    );
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument();
+  });
+
+  it('toggles one notification channel and lists what is always sent', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<AccountScreen api={api} onBack={vi.fn()} />);
+    const sms = await screen.findByRole('checkbox', { name: 'New booking: Text' });
+    expect(sms).not.toBeChecked();
+    await user.click(sms);
+    await waitFor(() => expect(api.setNotificationPreference).toHaveBeenCalledWith('booking-created', 'sms', true));
+    expect(screen.getByText('Password reset')).toBeInTheDocument();
+    expect(screen.getByText(/cannot be switched off/)).toBeInTheDocument();
+  });
+
+  it('puts the toggle back when the save fails', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ setNotificationPreference: vi.fn(() => Promise.reject(new Error('down'))) });
+    render(<AccountScreen api={api} onBack={vi.fn()} />);
+    const email = await screen.findByRole('checkbox', { name: 'New booking: Email' });
+    expect(email).toBeChecked();
+    await user.click(email);
+    expect(await screen.findByText(/could not be saved/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'New booking: Email' })).toBeChecked();
+  });
+});

@@ -28,6 +28,8 @@ import { MoreScreen } from './MoreScreen';
 import { MessagesScreen } from './MessagesScreen';
 import { ContactsScreen } from './ContactsScreen';
 import { NotificationsScreen } from './NotificationsScreen';
+import { InvoicesScreen } from './InvoicesScreen';
+import { AccountScreen } from './AccountScreen';
 import { OrdersScreen } from './OrdersScreen';
 import { TabBar, type WorkbenchTab } from './TabBar';
 import { useShellStrings } from './shell-strings';
@@ -99,7 +101,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   const [creating, setCreating] = useState(false);
   // Pushed from More: contacts and the server's notifications. A contact can
   // hand straight over to its conversation on the Messages tab.
-  const [moreSurface, setMoreSurface] = useState<'contacts' | 'notifications' | null>(null);
+  const [moreSurface, setMoreSurface] = useState<'contacts' | 'notifications' | 'invoices' | 'account' | null>(null);
   const [messageContactId, setMessageContactId] = useState<string | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
@@ -319,6 +321,32 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     );
   }
 
+  if (moreSurface === 'invoices') {
+    return (
+      <>
+        <InvoicesScreen
+          api={hubApi}
+          onBack={() => setMoreSurface(null)}
+          onOpenDetail={(inspectionId) => {
+            setMoreSurface(null);
+            openDetail(inspectionId);
+          }}
+          {...(network === undefined ? {} : { network })}
+        />
+        {prompt}
+      </>
+    );
+  }
+
+  if (moreSurface === 'account') {
+    return (
+      <>
+        <AccountScreen api={hubApi} onBack={() => setMoreSurface(null)} {...(network === undefined ? {} : { network })} />
+        {prompt}
+      </>
+    );
+  }
+
   if (view === 'settings' && importOpen) {
     const closeImport = (): void => setImporting(false);
     return (
@@ -418,6 +446,8 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           origin={origin}
           onContacts={() => setMoreSurface('contacts')}
           onNotifications={() => setMoreSurface('notifications')}
+          onInvoices={() => setMoreSurface('invoices')}
+          onAccount={() => setMoreSurface('account')}
           unreadNotifications={unreadNotifications}
           onSettings={() => openSettings('more')}
           signOut={<SignOutControl services={services} origin={origin} onSignedOut={onSignedOut} />}
