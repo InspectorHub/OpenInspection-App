@@ -121,9 +121,18 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     },
     [hubApi],
   );
+  // Unread badges refresh when the session is verified and when the person
+  // moves between tabs — never on the first paint, so opening the app
+  // offline from a stored token makes no network call of its own.
+  const firstTab = useRef(true);
   useEffect(() => {
+    if (firstTab.current) {
+      firstTab.current = false;
+      return;
+    }
     refreshUnread();
   }, [refreshUnread, tab, moreSurface]);
+  useEffect(() => services.onTokenVerified(refreshUnread), [services, refreshUnread]);
   // Which direction the guided move flow was opened in. It is set when leaving
   // Settings and read only by the move view.
   const [moveMode, setMoveMode] = useState<'leave' | 'arrive'>('leave');
