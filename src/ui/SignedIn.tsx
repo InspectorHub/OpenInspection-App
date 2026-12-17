@@ -494,6 +494,8 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           key={messageContactId ?? 'inbox'}
           api={hubApi}
           initialContactId={messageContactId}
+          files={services.files}
+          sharer={services.sharer}
           onUnreadMayChange={refreshUnread}
           {...(network === undefined ? {} : { network })}
         />
