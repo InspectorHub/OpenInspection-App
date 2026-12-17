@@ -64,6 +64,7 @@ const ROLE_LABELS: Record<string, string> = {
   owner: 'Owner',
   manager: 'Manager',
   inspector: 'Inspector',
+  staff: 'Office staff',
 };
 
 const UNKNOWN_ROLE_LABEL = 'Team member';

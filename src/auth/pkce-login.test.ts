@@ -727,7 +727,7 @@ describe('session check after login (P1)', () => {
     expect(r.server.requests.some((x) => x.path === '/oauth/token' && !x.form.grant_type)).toBe(true);
   });
 
-  it.each(['owner', 'manager', 'inspector'])('accepts the role %s', async (role) => {
+  it.each(['owner', 'manager', 'inspector', 'staff'])('accepts the role %s', async (role) => {
     const r = await rig({ server: createFakeServer({ role }) });
     await expect(r.flow.signIn(r.server.origin)).resolves.toBeDefined();
   });

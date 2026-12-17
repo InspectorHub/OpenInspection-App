@@ -12,7 +12,13 @@ import { NATIVE_SCOPE, oauthErrorCode, parseTokenResponse, type TokenManager, ty
 
 export { PENDING_LOGIN_TTL_MS };
 const MAX_CODE_LENGTH = 2048;
-const ALLOWED_ROLES = ['owner', 'manager', 'inspector'];
+/**
+ * Who may sign in to the app: the field roles plus office staff, who get the
+ * booking and delivery workbench without the offline editor. Agent accounts
+ * stay refused — an agent is not a company member and reaches reports through
+ * web links. This mirrors the server's native-app role list.
+ */
+const ALLOWED_ROLES = ['owner', 'manager', 'inspector', 'staff'];
 
 export interface LoginDeps {
   http: Http;

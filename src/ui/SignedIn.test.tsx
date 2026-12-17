@@ -193,6 +193,7 @@ describe('SignedIn identity', () => {
     expect(roleLabel('owner')).toBe('Owner');
     expect(roleLabel('manager')).toBe('Manager');
     expect(roleLabel('inspector')).toBe('Inspector');
+    expect(roleLabel('staff')).toBe('Office staff');
     expect(roleLabel('<b>admin</b>')).toBe('Team member');
     expect(roleLabel('constructor')).toBe('Team member');
   });
