@@ -22,7 +22,7 @@ describe('Settings structure', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Settings');
     const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(names).toEqual(['Sync', 'This device', 'Your data', 'Account', 'Open source']);
+    expect(names).toEqual(['Sync', 'Appearance', 'This device', 'Your data', 'Account', 'Open source']);
     expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0);
   });
 
@@ -102,7 +102,7 @@ describe('Sync window', () => {
     await world.db.run("UPDATE device_state SET value = '21' WHERE key = 'sync_days'");
     await open(world);
     await waitFor(() => expect(screen.getByRole('radio', { name: '7 days' })).toBeEnabled());
-    for (const radio of screen.getAllByRole('radio')) expect(radio).not.toBeChecked();
+    for (const radio of screen.getAllByRole('radio', { name: /days$/ })) expect(radio).not.toBeChecked();
   });
 
   it('choosing 30 saves it where the refresher reads it, and asks for exactly one download', async () => {
