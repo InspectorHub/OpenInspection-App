@@ -96,6 +96,7 @@ export interface ShellStrings {
   cancel: string;
   deliveryRecords: string;
   noDeliveries: string;
+  deliveriesUnavailable: string;
   detailSavedCopy: string;
   detailLoadFailed: string;
   openEditor: string;
@@ -210,6 +211,7 @@ const EN: ShellStrings = {
   cancel: 'Cancel',
   deliveryRecords: 'Delivery records',
   noDeliveries: 'Nothing has been sent for this inspection yet.',
+  deliveriesUnavailable: 'Delivery records could not be loaded for this account.',
   detailSavedCopy: 'Saved copy from {when}. Connect to the internet to refresh it.',
   detailLoadFailed: 'This inspection could not be loaded. Check your connection and try again.',
   openEditor: 'Open in editor',
@@ -324,6 +326,7 @@ const ES: ShellStrings = {
   cancel: 'Cancelar',
   deliveryRecords: 'Registros de entrega',
   noDeliveries: 'Aún no se ha enviado nada para esta inspección.',
+  deliveriesUnavailable: 'No se pudieron cargar los registros de entrega para esta cuenta.',
   detailSavedCopy: 'Copia guardada de {when}. Conéctate a internet para actualizarla.',
   detailLoadFailed: 'No se pudo cargar esta inspección. Revisa tu conexión e inténtalo de nuevo.',
   openEditor: 'Abrir en el editor',

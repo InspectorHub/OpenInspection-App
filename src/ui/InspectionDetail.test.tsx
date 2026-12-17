@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HubApi, HubDetail } from '../hub/api';
+import { createMemoryKeyValue } from '../platform/kv';
+import { InspectionDetail } from './InspectionDetail';
+
+afterEach(cleanup);
+
+const ORIGIN = 'https://example.test';
+
+function detail(overrides: Partial<HubDetail> = {}): HubDetail {
+  return {
+    id: 'insp-1',
+    address: '123 Main St',
+    clientName: 'Jane Doe',
+    clientEmail: 'jane@example.test',
+    clientPhone: null,
+    status: 'completed',
+    reportStatus: 'published',
+    date: '2026-12-17',
+    inspectorName: 'Ivy Inspector',
+    services: [{ id: 'line-1', name: 'Home inspection' }],
+    paymentStatus: 'unpaid',
+    paymentRequired: true,
+    agreementRequired: true,
+    agreementSigned: false,
+    publishReady: true,
+    publishBlockingCount: 0,
+    reports: [],
+    ...overrides,
+  };
+}
+
+function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+  return {
+    getDetail: vi.fn(() => Promise.resolve(detail())),
+    listRecipients: vi.fn(() =>
+      Promise.resolve([
+        { contactId: 'c1', name: 'Jane Doe', role: 'client' as const, roleKey: 'client', email: 'jane@example.test', phone: '+15551234567' },
+        { contactId: 'c2', name: 'Andy Agent', role: 'agent_buyer' as const, roleKey: 'buyer_agent', email: null, phone: '+15557654321' },
+      ]),
+    ),
+    listDeliveries: vi.fn(() =>
+      Promise.resolve([
+        { id: 'd1', channel: 'email', recipient: 'jane@example.test', status: 'sent', roleLabel: 'Client', sendAt: 1000, deliveredAt: 2000 },
+      ]),
+    ),
+    publish: vi.fn(() => Promise.resolve()),
+    retract: vi.fn(() => Promise.resolve()),
+    sendReport: vi.fn(() => Promise.resolve({ sentTo: ['jane@example.test'], skippedCount: 0 })),
+    sendSms: vi.fn(() => Promise.resolve({ sentTo: ['+15551234567'], skippedCount: 1 })),
+    ...overrides,
+  } as unknown as HubApi;
+}
+
+function renderDetail(api: HubApi, role = 'inspector') {
+  return render(
+    <InspectionDetail api={api} kv={createMemoryKeyValue()} origin={ORIGIN} inspectionId="insp-1" role={role} onBack={vi.fn()} onOpenEditor={vi.fn()} />,
+  );
+}
+
+describe('InspectionDetail', () => {
+  it('shows status, gates and delivery records', async () => {
+    renderDetail(fakeApi());
+    expect(await screen.findByText('123 Main St')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for signature')).toBeInTheDocument();
+    expect(screen.getByText('Unpaid')).toBeInTheDocument();
+    expect(screen.getByText('Published')).toBeInTheDocument();
+    expect(await screen.findByText(/email · Sent · Client/)).toBeInTheDocument();
+  });
+
+  it('sends the report to the ticked email recipients only', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    renderDetail(api);
+    await user.click(await screen.findByRole('button', { name: 'Send report by email' }));
+    // Andy has no email, so only Jane is offered, pre-ticked.
+    expect(screen.getByRole('checkbox', { name: /Jane Doe/ })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: /Andy Agent/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(api.sendReport).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.sendReport).mock.calls[0]?.[1].map((r) => r.contactId)).toEqual(['c1']);
+    expect(await screen.findByText('Sent to 1 recipient.')).toBeInTheDocument();
+  });
+
+  it('sends a text to phone recipients and reports who could not be reached', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    renderDetail(api);
+    await user.click(await screen.findByRole('button', { name: 'Send a text message' }));
+    expect(screen.getByRole('checkbox', { name: /Andy Agent/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(api.sendSms).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/1 recipient could not be reached/)).toBeInTheDocument();
+  });
+
+  it('retracts only after confirmation', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    renderDetail(api);
+    await user.click(await screen.findByRole('button', { name: 'Retract report' }));
+    expect(api.retract).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveAccessibleName('Retract this report?');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(api.retract).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Retract report' }));
+    // The dialog's own confirm carries the same words as the opener.
+    const confirms = screen.getAllByRole('button', { name: 'Retract report' });
+    await user.click(confirms[confirms.length - 1] as HTMLElement);
+    await waitFor(() => expect(api.retract).toHaveBeenCalledWith('insp-1'));
+  });
+
+  it('blocks publishing while the readiness check has blockers, and hides publish from staff', async () => {
+    const api = fakeApi({
+      getDetail: vi.fn(() => Promise.resolve(detail({ reportStatus: 'in_progress', publishReady: false, publishBlockingCount: 1 }))),
+    });
+    renderDetail(api);
+    expect(await screen.findByText('1 item must be finished before publishing.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publish report' })).toBeDisabled();
+    cleanup();
+    renderDetail(api, 'staff');
+    await screen.findByText('123 Main St');
+    expect(screen.queryByRole('button', { name: 'Publish report' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retract report' })).toBeNull();
+  });
+});
