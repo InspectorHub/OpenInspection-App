@@ -233,4 +233,97 @@ describe('hub read cache', () => {
     await expect(readCache(kv, 'bad')).resolves.toBeNull();
     await expect(readCache(kv, 'wrong')).resolves.toBeNull();
   });
+  it('lists invoices and requests payment through the web routes', async () => {
+    const { api, requests } = rig((req) =>
+      req.url.endsWith('/request-payment')
+        ? response(200, { success: true, data: { id: 'inv-1', status: 'sent', amountCents: 35000, sentAt: '2026-12-17T10:00:00.000Z' } })
+        : response(200, {
+            success: true,
+            data: [
+              {
+                id: 'inv-1', inspectionId: 'insp-1', invoiceNumber: 1042, clientName: 'Jane Doe', clientEmail: 'jane@example.test',
+                amountCents: 45000, amountPaidCents: 10000, lineItems: [{ description: 'Home inspection', amountCents: 45000 }],
+                dueDate: '2026-12-24', notes: null, sentAt: '2026-12-17T10:00:00.000Z', paidAt: null,
+                createdAt: '2026-12-17T09:00:00.000Z', status: 'partial', currency: 'USD',
+              },
+              { id: '', amountCents: 1 },
+            ],
+          }),
+    );
+    await expect(api.listInvoices()).resolves.toEqual([
+      expect.objectContaining({ id: 'inv-1', invoiceNumber: 1042, status: 'partial', amountPaidCents: 10000 }),
+    ]);
+    expect(requests[0]?.url).toBe(`${ORIGIN}/api/invoices`);
+    await expect(api.requestPayment('insp-1')).resolves.toEqual({ status: 'sent', amountCents: 35000 });
+    expect(requests[1]?.method).toBe('POST');
+    expect(requests[1]?.url).toBe(`${ORIGIN}/api/invoices/request-payment`);
+    expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({ inspectionId: 'insp-1' });
+  });
+
+  it('reassigns through the schedule route with the lead inspector', async () => {
+    const { api, requests } = rig((req) =>
+      req.url.endsWith('/inspectors')
+        ? response(200, { success: true, data: [{ id: 'user-max', email: 'max@example.test', role: 'inspector' }] })
+        : response(200, { success: true, data: {} }),
+    );
+    await expect(api.listInspectors()).resolves.toEqual([{ id: 'user-max', email: 'max@example.test', role: 'inspector' }]);
+    await api.reassign('insp-1', 123456789, 'user-max');
+    expect(requests[1]?.method).toBe('PATCH');
+    expect(requests[1]?.url).toBe(`${ORIGIN}/api/inspections/insp-1/schedule`);
+    expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({ scheduledStartMs: 123456789, leadInspectorId: 'user-max' });
+    await api.reassign('insp-1', 123456789, null);
+    expect(JSON.parse(requests[2]?.body ?? '{}')).toEqual({ scheduledStartMs: 123456789, leadInspectorId: null });
+  });
+
+  it('reads and writes the profile and notification preferences', async () => {
+    const { api, requests } = rig((req) => {
+      if (req.url.endsWith('/api/profile') && req.method === 'GET') {
+        return response(200, {
+          success: true,
+          data: { name: 'Ivy', email: 'ivy@example.test', phone: null, signatureEnabled: true, timezone: null, dateFormat: 'iso', timeFormat: null },
+        });
+      }
+      if (req.url.endsWith('/api/notification-preferences') && req.method === 'GET') {
+        return response(200, {
+          success: true,
+          data: {
+            alwaysSent: [{ id: 'password-reset', label: 'Password reset', channels: ['email'] }],
+            youChoose: [{ id: 'booking-created', label: 'New booking', channels: { email: 'on', sms: 'off', in_app: 'on' } }],
+            smsConsent: null,
+          },
+        });
+      }
+      return response(200, { success: true });
+    });
+    await expect(api.getProfile()).resolves.toMatchObject({ name: 'Ivy', dateFormat: 'iso' });
+    await api.updateProfile({ phone: '+15557654321', timezone: '' });
+    expect(requests[1]?.method).toBe('PATCH');
+    expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({ phone: '+15557654321', timezone: '' });
+    await expect(api.getNotificationPreferences()).resolves.toEqual({
+      alwaysSent: [{ id: 'password-reset', label: 'Password reset', channels: ['email'] }],
+      youChoose: [{ id: 'booking-created', label: 'New booking', channels: { email: true, sms: false, in_app: true } }],
+    });
+    await api.setNotificationPreference('booking-created', 'sms', true);
+    expect(requests[3]?.method).toBe('PUT');
+    expect(JSON.parse(requests[3]?.body ?? '{}')).toEqual({ classId: 'booking-created', channel: 'sms', enabled: true });
+  });
+
+  it('carries the hub invoice and its pay link on the detail', async () => {
+    const { api } = rig(() =>
+      response(200, {
+        success: true,
+        data: {
+          inspection: { id: 'insp-1', propertyAddress: '123 Main St', status: 'scheduled', reportStatus: 'in_progress', inspectorId: 'user-ivy' },
+          people: { inspector: { id: 'user-ivy', name: 'Ivy Inspector' } },
+          invoice: {
+            id: 'inv-1', status: 'sent', amountCents: 45000, amountPaidCents: 0, currency: 'USD',
+            payUrl: 'https://example.test/invoice/insp-1?token=secret-token', payUrlUnavailable: null,
+          },
+        },
+      }),
+    );
+    const detail = await api.getDetail('insp-1');
+    expect(detail.inspectorId).toBe('user-ivy');
+    expect(detail.invoice?.payUrl).toBe('https://example.test/invoice/insp-1?token=secret-token');
+  });
 });

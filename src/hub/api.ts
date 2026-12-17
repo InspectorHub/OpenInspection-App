@@ -59,6 +59,9 @@ export interface ScheduleEntry {
   startMs: number | null;
   /** The full date value as sent, which may carry a time suffix. */
   rawDate: string;
+  /** The lead inspector's user id, or null when unassigned (or the server did not say). */
+  inspectorId: string | null;
+  inspectorName: string | null;
 }
 
 export interface CreateInspectionInput {
@@ -82,6 +85,15 @@ export interface HubDetail {
   reportStatus: string;
   date: string | null;
   inspectorName: string | null;
+  inspectorId: string | null;
+  /**
+   * The inspection's invoice as the hub aggregate carries it, or null when
+   * there is none — or when the caller's role does not see company finance,
+   * in which case the server withholds the block and its pay link alike.
+   * `payUrl` is the tokenised link the client pays through; the server only
+   * mints it for a sent or part-paid invoice.
+   */
+  invoice: HubInvoice | null;
   services: { id: string; name: string }[];
   paymentStatus: string;
   paymentRequired: boolean;
@@ -171,6 +183,72 @@ export interface AppNotification {
   createdAt: string;
 }
 
+export interface HubInvoice {
+  id: string;
+  status: string;
+  amountCents: number;
+  /** Cumulative amount received; null when no figure was recorded. */
+  amountPaidCents: number | null;
+  currency: string;
+  payUrl: string | null;
+  /** Why there is no pay link, when the viewer could act on the reason. */
+  payUrlUnavailable: string | null;
+}
+
+export interface InvoiceSummary {
+  id: string;
+  inspectionId: string | null;
+  /** The number the customer sees; null on rows that predate numbering. */
+  invoiceNumber: number | null;
+  clientName: string | null;
+  clientEmail: string | null;
+  amountCents: number;
+  amountPaidCents: number | null;
+  lineItems: { description: string; amountCents: number }[];
+  dueDate: string | null;
+  notes: string | null;
+  sentAt: string | null;
+  paidAt: string | null;
+  createdAt: string | null;
+  status: string;
+  currency: string;
+}
+
+export interface InspectorOption {
+  id: string;
+  email: string;
+  role: string;
+}
+
+export interface UserProfile {
+  name: string | null;
+  email: string;
+  phone: string | null;
+  signatureEnabled: boolean;
+  /** Per-user display timezone (IANA); null inherits the company's. */
+  timezone: string | null;
+  dateFormat: string | null;
+  timeFormat: string | null;
+}
+
+export interface ProfilePatch {
+  name?: string;
+  phone?: string;
+  signatureEnabled?: boolean;
+  /** Empty string clears the override (inherit the company setting). */
+  timezone?: string;
+  dateFormat?: string;
+  timeFormat?: string;
+}
+
+export type NotificationChannel = 'email' | 'sms' | 'in_app';
+
+export interface NotificationPreferences {
+  /** Cannot be switched off; shown with the channels they use. */
+  alwaysSent: { id: string; label: string; channels: string[] }[];
+  youChoose: { id: string; label: string; channels: Record<NotificationChannel, boolean> }[];
+}
+
 export interface SendOutcome {
   sentTo: string[];
   skippedCount: number;
@@ -200,6 +278,21 @@ export interface HubApi {
   unreadNotificationCount(): Promise<number>;
   markNotificationsRead(ids: string[]): Promise<void>;
   markAllNotificationsRead(): Promise<void>;
+  listInvoices(): Promise<InvoiceSummary[]>;
+  /**
+   * Resolves or creates the inspection's invoice, marks it sent and emails
+   * the client the payment link — the web hub's Request payment action.
+   * Refuses (409) when already paid, (422) with no client email or amount.
+   */
+  requestPayment(inspectionId: string): Promise<{ status: string; amountCents: number | null }>;
+  /** The assignee picker's list; refused without the schedule-others capability. */
+  listInspectors(): Promise<InspectorOption[]>;
+  /** Reassign the lead inspector (null unassigns), keeping the booked start. */
+  reassign(inspectionId: string, startMs: number, leadInspectorId: string | null): Promise<void>;
+  getProfile(): Promise<UserProfile>;
+  updateProfile(patch: ProfilePatch): Promise<void>;
+  getNotificationPreferences(): Promise<NotificationPreferences>;
+  setNotificationPreference(classId: string, channel: NotificationChannel, enabled: boolean): Promise<void>;
 }
 
 export interface HubApiDeps {
@@ -251,7 +344,7 @@ function arrayOf(value: unknown): Record<string, unknown>[] {
 export function createHubApi(deps: HubApiDeps): HubApi {
   const headers = safeClientHeaders(deps.clientHeaders ?? {});
 
-  async function request(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<unknown> {
+  async function request(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, body?: unknown): Promise<unknown> {
     const token = await deps.tokens.getAccessToken(deps.origin).catch(() => null);
     if (token === null) throw new HubError('auth');
     let res;
@@ -271,7 +364,7 @@ export function createHubApi(deps: HubApiDeps): HubApi {
       throw new HubError('unreachable');
     }
     if (res.status === 401) throw new HubError('auth', res.status);
-    if (res.status === 403 || res.status === 400 || res.status === 404 || res.status === 409 || res.status === 429) {
+    if (res.status === 403 || res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422 || res.status === 429) {
       throw new HubError('refused', res.status);
     }
     if (res.status < 200 || res.status >= 300) throw new HubError('server', res.status);
@@ -329,6 +422,8 @@ export function createHubApi(deps: HubApiDeps): HubApi {
             publishedVersionNumber: num(row.publishedVersionNumber),
             startMs: num(row.scheduledStartMs),
             rawDate: date,
+            inspectorId: strOrNull(row.inspectorId),
+            inspectorName: strOrNull(row.inspectorName),
           },
         ];
       });
@@ -379,6 +474,8 @@ export function createHubApi(deps: HubApiDeps): HubApi {
         reportStatus: str(row.reportStatus) ?? '',
         date: strOrNull(row.date),
         inspectorName: inspector === null ? null : strOrNull(inspector.name),
+        inspectorId: (inspector === null ? null : strOrNull(inspector.id)) ?? strOrNull(row.inspectorId),
+        invoice: hubInvoice(data.invoice),
         services: services.flatMap((service) => {
           const serviceId = str(service.id);
           const name = str(service.name);
@@ -591,6 +688,128 @@ export function createHubApi(deps: HubApiDeps): HubApi {
     async markAllNotificationsRead() {
       await request('POST', '/api/notifications/mark-all-read', {});
     },
+
+    async listInvoices() {
+      const data = dataOf(await request('GET', '/api/invoices'));
+      return arrayOf(data).flatMap((row) => {
+        const id = str(row.id);
+        const amountCents = num(row.amountCents);
+        if (id === null || amountCents === null) return [];
+        const lineItems = Array.isArray(row.lineItems) ? row.lineItems.filter(isRecord) : [];
+        return [{
+          id,
+          inspectionId: strOrNull(row.inspectionId),
+          invoiceNumber: num(row.invoiceNumber),
+          clientName: strOrNull(row.clientName),
+          clientEmail: strOrNull(row.clientEmail),
+          amountCents,
+          amountPaidCents: num(row.amountPaidCents),
+          lineItems: lineItems.flatMap((item) => {
+            const description = str(item.description);
+            const itemAmount = num(item.amountCents);
+            return description === null || itemAmount === null ? [] : [{ description, amountCents: itemAmount }];
+          }),
+          dueDate: strOrNull(row.dueDate),
+          notes: strOrNull(row.notes),
+          sentAt: strOrNull(row.sentAt),
+          paidAt: strOrNull(row.paidAt),
+          createdAt: strOrNull(row.createdAt),
+          status: str(row.status) ?? '',
+          currency: str(row.currency) ?? 'USD',
+        }];
+      });
+    },
+
+    async requestPayment(inspectionId) {
+      const data = dataOf(await request('POST', '/api/invoices/request-payment', { inspectionId }));
+      if (!isRecord(data)) throw new HubError('invalid');
+      return { status: str(data.status) ?? 'sent', amountCents: num(data.amountCents) };
+    },
+
+    async listInspectors() {
+      const data = dataOf(await request('GET', '/api/inspections/inspectors'));
+      return arrayOf(data).flatMap((row) => {
+        const id = str(row.id);
+        const email = str(row.email);
+        if (id === null || email === null) return [];
+        return [{ id, email, role: str(row.role) ?? '' }];
+      });
+    },
+
+    async reassign(inspectionId, startMs, leadInspectorId) {
+      await request('PATCH', `/api/inspections/${encodeURIComponent(inspectionId)}/schedule`, {
+        scheduledStartMs: startMs,
+        leadInspectorId,
+      });
+    },
+
+    async getProfile() {
+      const data = dataOf(await request('GET', '/api/profile'));
+      if (!isRecord(data) || str(data.email) === null) throw new HubError('invalid');
+      return {
+        name: strOrNull(data.name),
+        email: str(data.email) ?? '',
+        phone: strOrNull(data.phone),
+        signatureEnabled: bool(data.signatureEnabled),
+        timezone: strOrNull(data.timezone),
+        dateFormat: strOrNull(data.dateFormat),
+        timeFormat: strOrNull(data.timeFormat),
+      };
+    },
+
+    async updateProfile(patch) {
+      await request('PATCH', '/api/profile', patch);
+    },
+
+    async getNotificationPreferences() {
+      const data = dataOf(await request('GET', '/api/notification-preferences'));
+      if (!isRecord(data)) throw new HubError('invalid');
+      const alwaysSent = Array.isArray(data.alwaysSent) ? data.alwaysSent.filter(isRecord) : [];
+      const youChoose = Array.isArray(data.youChoose) ? data.youChoose.filter(isRecord) : [];
+      return {
+        alwaysSent: alwaysSent.flatMap((row) => {
+          const id = str(row.id);
+          const label = str(row.label);
+          if (id === null || label === null) return [];
+          return [{ id, label, channels: Array.isArray(row.channels) ? row.channels.filter((c): c is string => typeof c === 'string') : [] }];
+        }),
+        youChoose: youChoose.flatMap((row) => {
+          const id = str(row.id);
+          const label = str(row.label);
+          if (id === null || label === null || !isRecord(row.channels)) return [];
+          const channels = row.channels;
+          return [{
+            id,
+            label,
+            channels: {
+              email: channels.email === 'on',
+              sms: channels.sms === 'on',
+              in_app: channels.in_app === 'on',
+            },
+          }];
+        }),
+      };
+    },
+
+    async setNotificationPreference(classId, channel, enabled) {
+      await request('PUT', '/api/notification-preferences', { classId, channel, enabled });
+    },
+  };
+}
+
+function hubInvoice(value: unknown): HubInvoice | null {
+  if (!isRecord(value)) return null;
+  const id = str(value.id);
+  const amountCents = num(value.amountCents);
+  if (id === null || amountCents === null) return null;
+  return {
+    id,
+    status: str(value.status) ?? '',
+    amountCents,
+    amountPaidCents: num(value.amountPaidCents),
+    currency: str(value.currency) ?? 'USD',
+    payUrl: strOrNull(value.payUrl),
+    payUrlUnavailable: strOrNull(value.payUrlUnavailable),
   };
 }
 
