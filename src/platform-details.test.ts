@@ -57,8 +57,9 @@ describe('plugins the platform details rely on', () => {
     expect(pkg.dependencies['@capacitor/local-notifications']).toMatch(/^\^9\./);
   });
 
-  it('adds no push service: the notification is only the upload one, so no Firebase-backed plugin belongs here', () => {
-    expect(Object.keys(pkg.dependencies).filter((name) => /push-notifications|firebase/i.test(name))).toEqual([]);
+  it('push comes from the official Capacitor plugin at the Capacitor 9 line, and no Firebase SDK of our own', () => {
+    expect(pkg.dependencies['@capacitor/push-notifications']).toMatch(/^\^9\./);
+    expect(Object.keys(pkg.dependencies).filter((name) => /firebase/i.test(name))).toEqual([]);
   });
 });
 
