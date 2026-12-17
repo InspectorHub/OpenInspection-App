@@ -51,6 +51,30 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
       }),
     ),
     requestPayment: vi.fn(() => Promise.resolve({ status: 'sent', amountCents: 35000 })),
+    getFinanceContext: vi.fn(() => Promise.resolve({ companyTimeZone: 'America/New_York', canManageFinance: true })),
+    listInvoicePayments: vi.fn(() =>
+      Promise.resolve([
+        {
+          id: 'pay-1', kind: 'balance', amountCents: 10000, method: 'check', provider: null,
+          note: 'Check 4471', occurredAt: '2026-12-16T05:00:00.000Z',
+          recordedBy: 'user-ivy', recordedByName: 'Ivy Inspector', refundsId: null,
+        },
+      ]),
+    ),
+    recordInvoicePayment: vi.fn(() =>
+      Promise.resolve({
+        id: 'pay-2', kind: 'balance', amountCents: 35000, method: 'cash', provider: null,
+        note: null, occurredAt: '2026-12-17T05:00:00.000Z',
+        recordedBy: 'user-ivy', recordedByName: null, refundsId: null,
+      }),
+    ),
+    correctInvoicePayment: vi.fn(() =>
+      Promise.resolve({
+        id: 'pay-3', kind: 'refund', amountCents: 9000, method: 'check', provider: null,
+        note: 'Correction: decimal typo', occurredAt: '2026-12-16T05:00:00.000Z',
+        recordedBy: 'user-ivy', recordedByName: null, refundsId: 'pay-1',
+      }),
+    ),
     ...overrides,
   } as unknown as HubApi;
 }
@@ -91,13 +115,118 @@ describe('InvoicesScreen', () => {
     expect(await screen.findByText(/Payment request sent/)).toBeInTheDocument();
   });
 
-  it('offers no payment actions on a paid invoice', async () => {
+  it('offers no payment request on a paid invoice, but the ledger stays open', async () => {
     const user = userEvent.setup();
     render(<InvoicesScreen api={fakeApi()} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1043/ }));
     expect(await screen.findByText('Paid', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send payment request' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Share payment link' })).toBeNull();
+    // Which payments arrived is the dispute question, and a paid invoice is
+    // where it gets asked — the web app offers the ledger there too.
+    expect(screen.getByRole('button', { name: 'Payments' })).toBeInTheDocument();
+  });
+
+  it('records cash taken on site through the shared payments dialog', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    const { container } = render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
+    await user.click(await screen.findByRole('button', { name: 'Payments' }));
+
+    // The ledger row already recorded, and what is still owed against it.
+    expect(await screen.findByText('Check 4471')).toBeInTheDocument();
+    expect(screen.getByText('Recorded by Ivy Inspector')).toBeInTheDocument();
+
+    // The published shared Input does not tie its label to the control yet,
+    // so the amount field is picked structurally, as the web tests pick it.
+    await user.type(container.querySelector('input[type="number"]') as HTMLElement, '350');
+    await user.type(screen.getByPlaceholderText('Check number, reference…'), 'Cash at the door');
+    await user.click(screen.getByRole('button', { name: 'Record payment' }));
+
+    await waitFor(() => expect(api.recordInvoicePayment).toHaveBeenCalledTimes(1));
+    const [invoiceId, input] = (api.recordInvoicePayment as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      { amountCents: number; method: string; occurredAt: string; note: string | null; allowOverpayment: boolean },
+    ];
+    expect(invoiceId).toBe('inv-1');
+    expect(input.amountCents).toBe(35000);
+    expect(input.method).toBe('cash');
+    expect(input.note).toBe('Cash at the door');
+    expect(input.allowOverpayment).toBe(false);
+    // The picked day is dated at midnight in the COMPANY's zone
+    // (America/New_York), whatever zone this machine sits in.
+    expect(input.occurredAt.endsWith('T05:00:00.000Z') || input.occurredAt.endsWith('T04:00:00.000Z')).toBe(true);
+    expect(await screen.findByText('Payment recorded.')).toBeInTheDocument();
+  });
+
+  it('asks before recording more than the balance, then records it on confirm', async () => {
+    const user = userEvent.setup();
+    const record = vi
+      .fn()
+      .mockRejectedValueOnce(new HubError('refused', 422, 'overpayment_unconfirmed'))
+      .mockResolvedValue({
+        id: 'pay-2', kind: 'balance', amountCents: 40000, method: 'cash', provider: null,
+        note: null, occurredAt: '2026-12-17T05:00:00.000Z',
+        recordedBy: 'user-ivy', recordedByName: null, refundsId: null,
+      });
+    const api = fakeApi({ recordInvoicePayment: record });
+    const { container } = render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
+    await user.click(await screen.findByRole('button', { name: 'Payments' }));
+    await screen.findByText('Record a payment');
+    await user.type(container.querySelector('input[type="number"]') as HTMLElement, '400');
+    await user.click(screen.getByRole('button', { name: 'Record payment' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveAccessibleName('More than the balance still owed?');
+    expect(record).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Record it anyway' }));
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(2));
+    expect(record.mock.calls[1]?.[1]).toMatchObject({ amountCents: 40000, allowOverpayment: true });
+    expect(await screen.findByText('Payment recorded.')).toBeInTheDocument();
+  });
+
+  it('corrects a mistyped payment from the ledger', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    const { container } = render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
+    await user.click(await screen.findByRole('button', { name: 'Payments' }));
+    await user.click(await screen.findByRole('button', { name: 'Correct' }));
+    // The correction form sits above the record form, so its amount is the
+    // first number field.
+    await user.type(container.querySelector('input[type="number"]') as HTMLElement, '10');
+    await user.type(screen.getByPlaceholderText('Decimal typo'), 'Decimal typo');
+    await user.click(screen.getByRole('button', { name: 'Save correction' }));
+    await waitFor(() =>
+      expect(api.correctInvoicePayment).toHaveBeenCalledWith('inv-1', 'pay-1', {
+        correctedAmountCents: 1000,
+        reason: 'Decimal typo',
+      }),
+    );
+    expect(await screen.findByText('Correction recorded.')).toBeInTheDocument();
+  });
+
+  it('refuses to open the payments dialog offline, and for a role without finance', async () => {
+    const user = userEvent.setup();
+    const offline = { online: () => Promise.resolve(false), onChange: () => () => undefined };
+    const api = fakeApi();
+    render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} network={offline} />);
+    await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
+    await user.click(await screen.findByRole('button', { name: 'Payments' }));
+    expect(await screen.findByText(/You are offline/)).toBeInTheDocument();
+    expect(api.listInvoicePayments).not.toHaveBeenCalled();
+    cleanup();
+
+    const refused = fakeApi({
+      getFinanceContext: vi.fn(() => Promise.resolve({ companyTimeZone: 'America/New_York', canManageFinance: false })),
+    });
+    render(<InvoicesScreen api={refused} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
+    await user.click(await screen.findByRole('button', { name: 'Payments' }));
+    expect(await screen.findByText(/not available for your role/)).toBeInTheDocument();
+    expect(screen.queryByText('Record a payment')).toBeNull();
   });
 
   it('says invoices are not available when the server refuses the list', async () => {

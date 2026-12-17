@@ -392,4 +392,77 @@ describe('hub read cache', () => {
     expect(detail.inspectorId).toBe('user-ivy');
     expect(detail.invoice?.payUrl).toBe('https://example.test/invoice/insp-1?token=secret-token');
   });
+
+  it('reads the finance context: company timezone and permission', async () => {
+    const { api, requests } = rig(() =>
+      response(200, {
+        success: true,
+        data: {
+          branding: { defaultTimezone: 'America/Chicago' },
+          user: { capabilities: { companyFinance: true } },
+        },
+      }),
+    );
+    await expect(api.getFinanceContext()).resolves.toEqual({
+      companyTimeZone: 'America/Chicago',
+      canManageFinance: true,
+    });
+    expect(requests[0]?.url).toBe(`${ORIGIN}/api/session/context`);
+  });
+
+  it('refuses a finance context without a usable company timezone', async () => {
+    const { api } = rig(() =>
+      response(200, { success: true, data: { branding: { defaultTimezone: 'Not/AZone' }, user: { capabilities: {} } } }),
+    );
+    await expect(api.getFinanceContext()).rejects.toMatchObject({ kind: 'invalid' });
+  });
+
+  it('lists, records and corrects invoice payments through the ledger routes', async () => {
+    const row = {
+      id: 'pay-1', kind: 'balance', amountCents: 20000, method: 'cash', provider: null,
+      note: 'at the door', occurredAt: '2026-12-17T06:00:00.000Z',
+      recordedBy: 'user-ivy', recordedByName: 'Ivy Inspector', refundsId: null,
+    };
+    const { api, requests } = rig((req) =>
+      req.method === 'GET'
+        ? response(200, { success: true, data: [row, { id: '', kind: 'balance', amountCents: 1, occurredAt: 'x' }] })
+        : response(201, { success: true, data: row }),
+    );
+    await expect(api.listInvoicePayments('inv-1')).resolves.toEqual([row]);
+    expect(requests[0]?.url).toBe(`${ORIGIN}/api/invoices/inv-1/payments`);
+
+    await expect(
+      api.recordInvoicePayment('inv-1', {
+        amountCents: 20000, method: 'cash', occurredAt: '2026-12-17T06:00:00.000Z',
+        note: 'at the door', allowOverpayment: false,
+      }),
+    ).resolves.toEqual(row);
+    expect(requests[1]?.method).toBe('POST');
+    expect(requests[1]?.url).toBe(`${ORIGIN}/api/invoices/inv-1/payments`);
+    expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({
+      amountCents: 20000, method: 'cash', occurredAt: '2026-12-17T06:00:00.000Z',
+      note: 'at the door', allowOverpayment: false,
+    });
+
+    await api.correctInvoicePayment('inv-1', 'pay-1', { correctedAmountCents: 2000, reason: 'Decimal typo' });
+    expect(requests[2]?.url).toBe(`${ORIGIN}/api/invoices/inv-1/payments/pay-1/corrections`);
+    expect(JSON.parse(requests[2]?.body ?? '{}')).toEqual({ correctedAmountCents: 2000, reason: 'Decimal typo' });
+  });
+
+  it('carries the machine-readable code off a refused payment', async () => {
+    const { api } = rig(() =>
+      response(422, {
+        success: false,
+        error: { code: 'overpayment_unconfirmed', message: 'This payment exceeds the outstanding balance.' },
+      }),
+    );
+    const failure = await api
+      .recordInvoicePayment('inv-1', {
+        amountCents: 99999, method: 'cash', occurredAt: '2026-12-17T06:00:00.000Z',
+        note: null, allowOverpayment: false,
+      })
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(HubError);
+    expect(failure).toMatchObject({ kind: 'refused', status: 422, code: 'overpayment_unconfirmed' });
+  });
 });

@@ -215,6 +215,22 @@ export interface ShellStrings {
   sharePaymentLink: string;
   paymentLinkCopied: string;
   paymentLinkUnavailable: string;
+  invoicePayments: string;
+  paymentsRefused: string;
+  paymentLedgerLoadFailed: string;
+  paymentRecorded: string;
+  paymentCorrected: string;
+  paymentRecordFailed: string;
+  paymentCorrectFailed: string;
+  paymentAmountInvalid: string;
+  paymentDateInvalid: string;
+  paymentReasonInvalid: string;
+  paymentInvoiceVoid: string;
+  paymentAlreadyCorrected: string;
+  paymentCorrectionInvalid: string;
+  paymentOverpaymentTitle: string;
+  paymentOverpaymentBody: string;
+  paymentRecordAnyway: string;
   reassign: string;
   reassignTitle: string;
   reassignSave: string;
@@ -428,7 +444,7 @@ const EN: ShellStrings = {
   languageSpanish: 'Spanish',
   languagePartialNote: 'The tabs, schedule, booking, inspection details and the editor follow this language. Some older screens are still English only.',
   invoicesTitle: 'Invoices',
-  invoicesHint: 'What clients owe, newest first. Creating and editing invoices stays in the web app.',
+  invoicesHint: 'What clients owe, newest first. Payments received on site can be recorded here; creating and editing invoices stays in the web app.',
   invoicesEmpty: 'No invoices yet.',
   invoicesLoading: 'Loading invoices…',
   invoicesLoadFailed: 'Invoices could not be loaded. Check your connection and try again.',
@@ -458,6 +474,22 @@ const EN: ShellStrings = {
   sharePaymentLink: 'Share payment link',
   paymentLinkCopied: 'Payment link copied.',
   paymentLinkUnavailable: 'No payment link yet. Send the payment request first, then the link can be shared.',
+  invoicePayments: 'Payments',
+  paymentsRefused: 'Recording payments is not available for your role. Use the web app for company finances.',
+  paymentLedgerLoadFailed: 'The recorded payments could not be loaded. Nothing was changed — check your connection and try again.',
+  paymentRecorded: 'Payment recorded.',
+  paymentCorrected: 'Correction recorded.',
+  paymentRecordFailed: 'That payment could not be recorded. Nothing was changed — check your connection and try again.',
+  paymentCorrectFailed: 'That correction could not be recorded. Nothing was changed — check your connection and try again.',
+  paymentAmountInvalid: 'Enter an amount greater than zero.',
+  paymentDateInvalid: 'Enter the date the money was received.',
+  paymentReasonInvalid: 'Say why the original figure was wrong.',
+  paymentInvoiceVoid: 'This invoice is void, so it cannot take a payment.',
+  paymentAlreadyCorrected: 'That payment has already been corrected.',
+  paymentCorrectionInvalid: 'A correction must lower the recorded amount.',
+  paymentOverpaymentTitle: 'More than the balance still owed?',
+  paymentOverpaymentBody: 'This amount is more than what is still owed on this invoice. Record it only if the client really paid that much.',
+  paymentRecordAnyway: 'Record it anyway',
   reassign: 'Reassign',
   reassignTitle: 'Reassign inspector',
   reassignSave: 'Save inspector',
@@ -671,7 +703,7 @@ const ES: ShellStrings = {
   languageSpanish: 'Español',
   languagePartialNote: 'Las pestañas, el horario, la reserva, los detalles de la inspección y el editor siguen este idioma. Algunas pantallas anteriores aún están solo en inglés.',
   invoicesTitle: 'Facturas',
-  invoicesHint: 'Lo que deben los clientes, lo más reciente primero. Crear y editar facturas sigue en la app web.',
+  invoicesHint: 'Lo que deben los clientes, lo más reciente primero. Los pagos recibidos en el sitio se pueden registrar aquí; crear y editar facturas sigue en la app web.',
   invoicesEmpty: 'Aún no hay facturas.',
   invoicesLoading: 'Cargando facturas…',
   invoicesLoadFailed: 'No se pudieron cargar las facturas. Revisa tu conexión e inténtalo de nuevo.',
@@ -701,6 +733,22 @@ const ES: ShellStrings = {
   sharePaymentLink: 'Compartir enlace de pago',
   paymentLinkCopied: 'Enlace de pago copiado.',
   paymentLinkUnavailable: 'Aún no hay enlace de pago. Envía primero la solicitud de pago y luego podrás compartir el enlace.',
+  invoicePayments: 'Pagos',
+  paymentsRefused: 'Registrar pagos no está disponible para tu rol. Usa la app web para las finanzas de la empresa.',
+  paymentLedgerLoadFailed: 'No se pudieron cargar los pagos registrados. No se cambió nada: revisa tu conexión e inténtalo de nuevo.',
+  paymentRecorded: 'Pago registrado.',
+  paymentCorrected: 'Corrección registrada.',
+  paymentRecordFailed: 'No se pudo registrar ese pago. No se cambió nada: revisa tu conexión e inténtalo de nuevo.',
+  paymentCorrectFailed: 'No se pudo registrar esa corrección. No se cambió nada: revisa tu conexión e inténtalo de nuevo.',
+  paymentAmountInvalid: 'Ingresa un monto mayor que cero.',
+  paymentDateInvalid: 'Ingresa la fecha en que se recibió el dinero.',
+  paymentReasonInvalid: 'Di por qué la cifra original estaba mal.',
+  paymentInvoiceVoid: 'Esta factura está anulada, así que no puede recibir un pago.',
+  paymentAlreadyCorrected: 'Ese pago ya fue corregido.',
+  paymentCorrectionInvalid: 'Una corrección debe reducir el monto registrado.',
+  paymentOverpaymentTitle: '¿Más que el saldo pendiente?',
+  paymentOverpaymentBody: 'Este monto es mayor que lo que aún se debe en esta factura. Regístralo solo si el cliente realmente pagó esa cantidad.',
+  paymentRecordAnyway: 'Registrarlo de todos modos',
   reassign: 'Reasignar',
   reassignTitle: 'Reasignar inspector',
   reassignSave: 'Guardar inspector',
