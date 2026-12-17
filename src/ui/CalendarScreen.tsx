@@ -168,13 +168,21 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, now = Date.now }
         </button>
       </div>
       <div className="flex items-center justify-between gap-2">
-        <Button variant="quiet" className="w-auto" onClick={() => setAnchor(addDays(anchor, -step))}>
+        <button
+          type="button"
+          onClick={() => setAnchor(addDays(anchor, -step))}
+          className="min-h-11 shrink-0 rounded-ih-button px-2 text-base font-semibold text-ih-primary-text hover:bg-ih-bg-muted focus-visible:outline-none focus-visible:shadow-ih-focus"
+        >
           {strings.calendarPrevious}
-        </Button>
-        <p className="text-base font-semibold text-ih-fg-1">{mode === 'day' ? dayLabel(anchor, locale) : `${dayLabel(from, locale)} – ${dayLabel(to, locale)}`}</p>
-        <Button variant="quiet" className="w-auto" onClick={() => setAnchor(addDays(anchor, step))}>
+        </button>
+        <p className="flex-1 text-center text-base font-semibold text-ih-fg-1">{mode === 'day' ? dayLabel(anchor, locale) : `${dayLabel(from, locale)} – ${dayLabel(to, locale)}`}</p>
+        <button
+          type="button"
+          onClick={() => setAnchor(addDays(anchor, step))}
+          className="min-h-11 shrink-0 rounded-ih-button px-2 text-base font-semibold text-ih-primary-text hover:bg-ih-bg-muted focus-visible:outline-none focus-visible:shadow-ih-focus"
+        >
           {strings.calendarNext}
-        </Button>
+        </button>
       </div>
       {savedAt !== null && (
         <Notice tone="watch">
