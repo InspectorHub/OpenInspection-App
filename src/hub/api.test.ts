@@ -1,0 +1,162 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Http, HttpRequest, HttpResponse } from '../auth/http';
+import { createMemoryKeyValue } from '../platform/kv';
+import { HubError, createHubApi } from './api';
+import { readCache, scheduleCacheKey, writeCache } from './cache';
+
+const ORIGIN = 'https://example.test';
+
+function response(status: number, json: unknown): HttpResponse {
+  return { status, headers: new Headers(), text: JSON.stringify(json), json, retryAfterMs: null, upgrade: null, serverDateMs: null };
+}
+
+function rig(handler: (req: HttpRequest) => HttpResponse) {
+  const requests: HttpRequest[] = [];
+  const http: Http = {
+    request: (req) => {
+      requests.push(req);
+      return Promise.resolve(handler(req));
+    },
+  };
+  const api = createHubApi({ http, tokens: { getAccessToken: () => Promise.resolve('token-1') }, origin: ORIGIN });
+  return { api, requests };
+}
+
+describe('hub api', () => {
+  it('lists templates and marks retired ones', async () => {
+    const { api, requests } = rig(() =>
+      response(200, {
+        success: true,
+        data: [
+          { id: 't1', name: 'Standard', retiredAt: null },
+          { id: 't2', name: 'Old', retiredAt: 123 },
+          { id: '', name: 'Broken' },
+        ],
+      }),
+    );
+    await expect(api.listTemplates()).resolves.toEqual([
+      { id: 't1', name: 'Standard', retired: false },
+      { id: 't2', name: 'Old', retired: true },
+    ]);
+    expect(requests[0]?.url).toBe(`${ORIGIN}/api/inspections/templates?limit=100`);
+    expect(requests[0]?.headers?.Authorization).toBe('Bearer token-1');
+  });
+
+  it('creates an inspection with the customer, services and time the web booking sends', async () => {
+    const { api, requests } = rig(() => response(201, { success: true, data: { inspection: { id: 'insp-1' } } }));
+    await expect(
+      api.createInspection({
+        propertyAddress: '123 Main St',
+        templateId: 't1',
+        clientName: 'Jane Doe',
+        clientEmail: 'jane@example.test',
+        date: '2026-12-20T15:00:00.000Z',
+        serviceIds: ['s1'],
+      }),
+    ).resolves.toEqual({ id: 'insp-1' });
+    expect(JSON.parse(requests[0]?.body ?? '{}')).toEqual({
+      propertyAddress: '123 Main St',
+      templateId: 't1',
+      clientName: 'Jane Doe',
+      client: { name: 'Jane Doe', email: 'jane@example.test' },
+      clientEmail: 'jane@example.test',
+      date: '2026-12-20T15:00:00.000Z',
+      serviceIds: ['s1'],
+    });
+  });
+
+  it('reads the detail aggregate: gates, readiness and reports', async () => {
+    const { api } = rig(() =>
+      response(200, {
+        success: true,
+        data: {
+          inspection: {
+            id: 'insp-1',
+            propertyAddress: '123 Main St',
+            clientName: 'Jane Doe',
+            clientEmail: null,
+            clientPhone: null,
+            status: 'scheduled',
+            reportStatus: 'in_progress',
+            date: '2026-12-20',
+            paymentStatus: 'unpaid',
+            paymentRequired: true,
+            agreementRequired: true,
+          },
+          people: { inspector: { id: 'u1', name: 'Ivy Inspector', email: 'ivy@example.test', phone: null }, client: null, buyerAgents: [], listingAgents: [] },
+          services: [{ id: 'line-1', serviceId: 's1', name: 'Home inspection' }],
+          agreementRequests: [{ id: 'a1', status: 'signed', signedAt: '2026-12-18T00:00:00Z' }],
+          publishReadiness: { ready: false, blockingCount: 2 },
+          reports: [{ id: 'r1', kind: 'primary', title: 'Home inspection', status: 'in_progress', publishedAt: null }],
+        },
+      }),
+    );
+    const detail = await api.getDetail('insp-1');
+    expect(detail).toMatchObject({
+      address: '123 Main St',
+      inspectorName: 'Ivy Inspector',
+      paymentRequired: true,
+      agreementSigned: true,
+      publishReady: false,
+      publishBlockingCount: 2,
+    });
+    expect(detail.services).toEqual([{ id: 'line-1', name: 'Home inspection' }]);
+  });
+
+  it('maps recipient roles to the role keys the send routes expect', async () => {
+    const { api, requests } = rig((req) =>
+      req.url.endsWith('/recipients')
+        ? response(200, {
+            success: true,
+            data: [
+              { contactId: 'c1', name: 'Jane', role: 'client', email: 'jane@example.test', phone: '+15551234567' },
+              { contactId: 'c2', name: 'Andy Agent', role: 'agent_buyer', email: 'andy@example.test', phone: null },
+            ],
+          })
+        : response(200, { success: true, data: { sentTo: ['jane@example.test'], skipped: [] } }),
+    );
+    const recipients = await api.listRecipients('insp-1');
+    expect(recipients.map((r) => r.roleKey)).toEqual(['client', 'buyer_agent']);
+    await api.sendReport('insp-1', recipients);
+    expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({
+      recipients: [
+        { contactId: 'c1', roleKey: 'client' },
+        { contactId: 'c2', roleKey: 'buyer_agent' },
+      ],
+      channels: ['email'],
+    });
+  });
+
+  it('turns failures into fixed kinds and never carries server text', async () => {
+    const refused = rig(() => response(403, { success: false, error: { message: 'secret server words' } }));
+    await expect(refused.api.publish('insp-1')).rejects.toMatchObject({ kind: 'refused', status: 403 });
+    const broken = rig(() => response(200, { nope: true }));
+    await expect(broken.api.listServices()).rejects.toBeInstanceOf(HubError);
+    const down: Http = { request: () => Promise.reject(new Error('socket words')) };
+    const api = createHubApi({ http: down, tokens: { getAccessToken: () => Promise.resolve('t') }, origin: ORIGIN });
+    await expect(api.listSchedule('2026-12-20', '2026-12-20')).rejects.toMatchObject({ kind: 'unreachable' });
+  });
+
+  it('refuses before any request when there is no token', async () => {
+    const request = vi.fn();
+    const api = createHubApi({ http: { request }, tokens: { getAccessToken: () => Promise.resolve(null) }, origin: ORIGIN });
+    await expect(api.listTemplates()).rejects.toMatchObject({ kind: 'auth' });
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('hub read cache', () => {
+  it('round-trips a saved answer with its save time', async () => {
+    const kv = createMemoryKeyValue();
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    await writeCache(kv, key, [{ id: 'insp-1' }], 1000);
+    await expect(readCache(kv, key)).resolves.toEqual({ savedAt: 1000, value: [{ id: 'insp-1' }] });
+  });
+
+  it('answers null for a missing or damaged entry', async () => {
+    const kv = createMemoryKeyValue({ bad: 'not json', wrong: JSON.stringify({ savedAt: 'soon' }) });
+    await expect(readCache(kv, 'missing')).resolves.toBeNull();
+    await expect(readCache(kv, 'bad')).resolves.toBeNull();
+    await expect(readCache(kv, 'wrong')).resolves.toBeNull();
+  });
+});

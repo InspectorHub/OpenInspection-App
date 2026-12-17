@@ -1,0 +1,411 @@
+import { safeClientHeaders } from '../auth/client-headers';
+import type { Http } from '../auth/http';
+import type { TokenManager } from '../auth/tokens';
+
+/**
+ * The workbench's online API: booking, schedule, inspection detail and report
+ * delivery against the same server routes the web app uses, with the same
+ * operation logic (the same create fields, publish readiness, and recipient
+ * rules). The editor's offline paths do not come through here.
+ *
+ * Answers are parsed defensively: a field of the wrong shape is dropped or
+ * the whole answer is refused as invalid, and no text the server sent is ever
+ * carried into an error the screen shows — failures are fixed kinds the UI
+ * words itself.
+ */
+
+export type HubFailureKind = 'unreachable' | 'auth' | 'refused' | 'invalid' | 'server';
+
+export class HubError extends Error {
+  readonly kind: HubFailureKind;
+  readonly status: number | null;
+  constructor(kind: HubFailureKind, status: number | null = null) {
+    super(kind);
+    this.name = 'HubError';
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
+export interface TemplateOption {
+  id: string;
+  name: string;
+  retired: boolean;
+}
+
+export interface ServiceOption {
+  id: string;
+  name: string;
+  /** Catalog price in cents, or null when the caller's role does not see prices. */
+  priceCents: number | null;
+}
+
+export interface ContactOption {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+}
+
+export interface ScheduleEntry {
+  id: string;
+  address: string;
+  clientName: string | null;
+  status: string;
+  /** Civil day, YYYY-MM-DD. */
+  date: string;
+  publishedVersionNumber: number | null;
+}
+
+export interface CreateInspectionInput {
+  propertyAddress: string;
+  templateId: string;
+  clientName: string;
+  clientEmail?: string;
+  clientPhone?: string;
+  /** ISO datetime the job is scheduled for. */
+  date?: string;
+  serviceIds?: string[];
+}
+
+export interface HubDetail {
+  id: string;
+  address: string;
+  clientName: string | null;
+  clientEmail: string | null;
+  clientPhone: string | null;
+  status: string;
+  reportStatus: string;
+  date: string | null;
+  inspectorName: string | null;
+  services: { id: string; name: string }[];
+  paymentStatus: string;
+  paymentRequired: boolean;
+  agreementRequired: boolean;
+  /** True when an agreement request has been signed; null when none was sent. */
+  agreementSigned: boolean | null;
+  publishReady: boolean;
+  publishBlockingCount: number;
+  reports: { id: string; title: string; status: string; publishedAt: string | null }[];
+}
+
+export type RecipientRole = 'client' | 'agent_buyer' | 'agent_listing';
+
+export interface Recipient {
+  contactId: string | null;
+  name: string;
+  role: RecipientRole;
+  /** The role-profile key the send routes expect. */
+  roleKey: string;
+  email: string | null;
+  phone: string | null;
+}
+
+export interface DeliveryRecord {
+  id: string;
+  channel: string;
+  recipient: string;
+  status: string;
+  roleLabel: string | null;
+  sendAt: number;
+  deliveredAt: number | null;
+}
+
+export interface SendOutcome {
+  sentTo: string[];
+  skippedCount: number;
+}
+
+export interface HubApi {
+  listTemplates(): Promise<TemplateOption[]>;
+  listServices(): Promise<ServiceOption[]>;
+  searchContacts(query: string): Promise<ContactOption[]>;
+  listSchedule(dateFrom: string, dateTo: string): Promise<ScheduleEntry[]>;
+  createInspection(input: CreateInspectionInput): Promise<{ id: string }>;
+  getDetail(inspectionId: string): Promise<HubDetail>;
+  listRecipients(inspectionId: string): Promise<Recipient[]>;
+  listDeliveries(inspectionId: string): Promise<DeliveryRecord[]>;
+  publish(inspectionId: string): Promise<void>;
+  retract(inspectionId: string): Promise<void>;
+  sendReport(inspectionId: string, recipients: Recipient[]): Promise<SendOutcome>;
+  sendSms(inspectionId: string, recipients: Recipient[]): Promise<SendOutcome>;
+}
+
+export interface HubApiDeps {
+  http: Http;
+  tokens: Pick<TokenManager, 'getAccessToken'>;
+  origin: string;
+  clientHeaders?: Record<string, string>;
+}
+
+/** The recipients route names roles one way; the send routes key them another. */
+const ROLE_KEYS: Record<RecipientRole, string> = {
+  client: 'client',
+  agent_buyer: 'buyer_agent',
+  agent_listing: 'listing_agent',
+};
+
+const MAX_BYTES = 1_000_000;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function str(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function strOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+function num(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function bool(value: unknown): boolean {
+  return value === true;
+}
+
+function dataOf(json: unknown): unknown {
+  if (!isRecord(json) || json.success !== true || !('data' in json)) throw new HubError('invalid');
+  return json.data;
+}
+
+function arrayOf(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) throw new HubError('invalid');
+  return value.filter(isRecord);
+}
+
+export function createHubApi(deps: HubApiDeps): HubApi {
+  const headers = safeClientHeaders(deps.clientHeaders ?? {});
+
+  async function request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+    const token = await deps.tokens.getAccessToken(deps.origin).catch(() => null);
+    if (token === null) throw new HubError('auth');
+    let res;
+    try {
+      res = await deps.http.request({
+        url: `${deps.origin}${path}`,
+        method,
+        headers: {
+          ...headers,
+          Authorization: `Bearer ${token}`,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        maxBytes: MAX_BYTES,
+      });
+    } catch {
+      throw new HubError('unreachable');
+    }
+    if (res.status === 401) throw new HubError('auth', res.status);
+    if (res.status === 403 || res.status === 400 || res.status === 409 || res.status === 429) {
+      throw new HubError('refused', res.status);
+    }
+    if (res.status < 200 || res.status >= 300) throw new HubError('server', res.status);
+    return res.json;
+  }
+
+  return {
+    async listTemplates() {
+      const data = dataOf(await request('GET', '/api/inspections/templates?limit=100'));
+      return arrayOf(data).flatMap((row) => {
+        const id = str(row.id);
+        const name = str(row.name);
+        if (id === null || name === null) return [];
+        return [{ id, name, retired: row.retiredAt !== null && row.retiredAt !== undefined }];
+      });
+    },
+
+    async listServices() {
+      const data = dataOf(await request('GET', '/api/services'));
+      return arrayOf(data).flatMap((row) => {
+        const id = str(row.id);
+        const name = str(row.name);
+        if (id === null || name === null) return [];
+        return [{ id, name, priceCents: num(row.price) }];
+      });
+    },
+
+    async searchContacts(query) {
+      const params = new URLSearchParams({ type: 'client', limit: '20' });
+      if (query.trim().length > 0) params.set('search', query.trim());
+      const data = dataOf(await request('GET', `/api/contacts?${params.toString()}`));
+      return arrayOf(data).flatMap((row) => {
+        const id = str(row.id);
+        const name = str(row.name);
+        if (id === null || name === null) return [];
+        return [{ id, name, email: strOrNull(row.email), phone: strOrNull(row.phone) }];
+      });
+    },
+
+    async listSchedule(dateFrom, dateTo) {
+      const params = new URLSearchParams({ dateFrom, dateTo, limit: '100' });
+      const data = dataOf(await request('GET', `/api/inspections?${params.toString()}`));
+      return arrayOf(data).flatMap((row) => {
+        const id = str(row.id);
+        const address = str(row.propertyAddress);
+        const date = str(row.date);
+        if (id === null || address === null || date === null) return [];
+        return [
+          {
+            id,
+            address,
+            clientName: strOrNull(row.clientName),
+            status: str(row.status) ?? '',
+            date: date.slice(0, 10),
+            publishedVersionNumber: num(row.publishedVersionNumber),
+          },
+        ];
+      });
+    },
+
+    async createInspection(input) {
+      const body: Record<string, unknown> = {
+        propertyAddress: input.propertyAddress,
+        templateId: input.templateId,
+        clientName: input.clientName,
+        client: {
+          name: input.clientName,
+          ...(input.clientEmail ? { email: input.clientEmail } : {}),
+          ...(input.clientPhone ? { phone: input.clientPhone } : {}),
+        },
+      };
+      if (input.clientEmail) body.clientEmail = input.clientEmail;
+      if (input.clientPhone) body.clientPhone = input.clientPhone;
+      if (input.date) body.date = input.date;
+      if (input.serviceIds && input.serviceIds.length > 0) body.serviceIds = input.serviceIds;
+      const data = dataOf(await request('POST', '/api/inspections', body));
+      const inspection = isRecord(data) && isRecord(data.inspection) ? data.inspection : null;
+      const id = inspection === null ? null : str(inspection.id);
+      if (id === null) throw new HubError('invalid');
+      return { id };
+    },
+
+    async getDetail(inspectionId) {
+      const data = dataOf(await request('GET', `/api/inspections/${encodeURIComponent(inspectionId)}/hub`));
+      if (!isRecord(data) || !isRecord(data.inspection)) throw new HubError('invalid');
+      const row = data.inspection;
+      const id = str(row.id);
+      const address = str(row.propertyAddress);
+      if (id === null || address === null) throw new HubError('invalid');
+      const people = isRecord(data.people) ? data.people : {};
+      const inspector = isRecord(people.inspector) ? people.inspector : null;
+      const readiness = isRecord(data.publishReadiness) ? data.publishReadiness : {};
+      const agreementRequests = Array.isArray(data.agreementRequests) ? data.agreementRequests.filter(isRecord) : [];
+      const services = Array.isArray(data.services) ? data.services.filter(isRecord) : [];
+      const reports = Array.isArray(data.reports) ? data.reports.filter(isRecord) : [];
+      return {
+        id,
+        address,
+        clientName: strOrNull(row.clientName),
+        clientEmail: strOrNull(row.clientEmail),
+        clientPhone: strOrNull(row.clientPhone),
+        status: str(row.status) ?? '',
+        reportStatus: str(row.reportStatus) ?? '',
+        date: strOrNull(row.date),
+        inspectorName: inspector === null ? null : strOrNull(inspector.name),
+        services: services.flatMap((service) => {
+          const serviceId = str(service.id);
+          const name = str(service.name);
+          return serviceId === null || name === null ? [] : [{ id: serviceId, name }];
+        }),
+        paymentStatus: str(row.paymentStatus) ?? '',
+        paymentRequired: bool(row.paymentRequired),
+        agreementRequired: bool(row.agreementRequired),
+        agreementSigned:
+          agreementRequests.length === 0 ? null : agreementRequests.some((entry) => entry.status === 'signed' || entry.signedAt !== null),
+        publishReady: bool(readiness.ready),
+        publishBlockingCount: num(readiness.blockingCount) ?? 0,
+        reports: reports.flatMap((report) => {
+          const reportId = str(report.id);
+          const title = str(report.title);
+          if (reportId === null || title === null) return [];
+          return [{ id: reportId, title, status: str(report.status) ?? '', publishedAt: strOrNull(report.publishedAt) }];
+        }),
+      };
+    },
+
+    async listRecipients(inspectionId) {
+      const data = dataOf(await request('GET', `/api/inspections/${encodeURIComponent(inspectionId)}/recipients`));
+      return arrayOf(data).flatMap((row) => {
+        const name = str(row.name);
+        const role = row.role;
+        if (name === null || (role !== 'client' && role !== 'agent_buyer' && role !== 'agent_listing')) return [];
+        return [
+          {
+            contactId: strOrNull(row.contactId),
+            name,
+            role,
+            roleKey: ROLE_KEYS[role],
+            email: strOrNull(row.email),
+            phone: strOrNull(row.phone),
+          },
+        ];
+      });
+    },
+
+    async listDeliveries(inspectionId) {
+      const data = dataOf(await request('GET', `/api/inspections/${encodeURIComponent(inspectionId)}/communication`));
+      if (!isRecord(data) || !Array.isArray(data.deliveries)) throw new HubError('invalid');
+      return data.deliveries.filter(isRecord).flatMap((row) => {
+        const id = str(row.id);
+        const recipient = str(row.recipient);
+        const sendAt = num(row.sendAt);
+        if (id === null || recipient === null || sendAt === null) return [];
+        return [
+          {
+            id,
+            channel: str(row.channel) ?? '',
+            recipient,
+            status: str(row.status) ?? '',
+            roleLabel: strOrNull(row.roleLabel),
+            sendAt,
+            deliveredAt: num(row.deliveredAt),
+          },
+        ];
+      });
+    },
+
+    async publish(inspectionId) {
+      await request('POST', `/api/inspections/${encodeURIComponent(inspectionId)}/publish`, {});
+    },
+
+    async retract(inspectionId) {
+      await request('POST', `/api/inspections/${encodeURIComponent(inspectionId)}/unpublish`, {});
+    },
+
+    async sendReport(inspectionId, recipients) {
+      const data = dataOf(
+        await request('POST', `/api/inspections/${encodeURIComponent(inspectionId)}/send-report-pdf`, {
+          recipients: recipients.map((recipient) => ({
+            ...(recipient.contactId === null ? { email: recipient.email } : { contactId: recipient.contactId }),
+            roleKey: recipient.roleKey,
+          })),
+          channels: ['email'],
+        }),
+      );
+      return sendOutcome(data);
+    },
+
+    async sendSms(inspectionId, recipients) {
+      const data = dataOf(
+        await request('POST', `/api/inspections/${encodeURIComponent(inspectionId)}/send-sms`, {
+          recipients: recipients.flatMap((recipient) =>
+            recipient.contactId === null ? [] : [{ contactId: recipient.contactId, roleKey: recipient.roleKey }],
+          ),
+        }),
+      );
+      return sendOutcome(data);
+    },
+  };
+}
+
+function sendOutcome(data: unknown): SendOutcome {
+  if (!isRecord(data) || !Array.isArray(data.sentTo)) throw new HubError('invalid');
+  return {
+    sentTo: data.sentTo.filter((entry): entry is string => typeof entry === 'string'),
+    skippedCount: Array.isArray(data.skipped) ? data.skipped.length : 0,
+  };
+}
