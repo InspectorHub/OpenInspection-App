@@ -26,6 +26,7 @@ let package = Package(
         .package(name: "CapacitorNetwork", path: "../../../node_modules/@capacitor/network"),
         .package(name: "CapacitorPreferences", path: "../../../node_modules/@capacitor/preferences"),
         .package(name: "CapacitorShare", path: "../../../node_modules/@capacitor/share"),
+        .package(name: "CapawesomeCapacitorTabBar", path: "../../../node_modules/@capawesome/capacitor-tab-bar"),
         .package(name: "CapgoCapacitorUploader", path: "../../../node_modules/@capgo/capacitor-uploader")
     ],
     targets: [
@@ -45,6 +46,7 @@ let package = Package(
                 .product(name: "CapacitorNetwork", package: "CapacitorNetwork"),
                 .product(name: "CapacitorPreferences", package: "CapacitorPreferences"),
                 .product(name: "CapacitorShare", package: "CapacitorShare"),
+                .product(name: "CapawesomeCapacitorTabBar", package: "CapawesomeCapacitorTabBar"),
                 .product(name: "CapgoCapacitorUploader", package: "CapgoCapacitorUploader")
             ]
         )
