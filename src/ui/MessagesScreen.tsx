@@ -1,8 +1,10 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { HubUiProvider, MessageThread as HubMessageThread } from '@inspectorhub/hub-ui';
 import { HubError, type HubApi, type MessageConversation, type MessageThread } from '../hub/api';
+import { hubMessagesFor } from '../hub/hub-messages';
 import type { Network } from '../platform/network';
-import { BackLink, Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from './kit';
+import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings } from './shell-strings';
 import { useBackHandler } from './use-back-handler';
 import { useOnline } from './worklist/useOnline';
@@ -22,23 +24,23 @@ function isRefused(error: unknown): boolean {
 
 /**
  * Conversations with clients and agents: one thread per contact, newest
- * activity first, the same inbox the web app shows. Reading a thread marks
- * it read on the server; a reply posts into the same thread. Online only —
- * a reply refuses clearly offline and is never queued.
+ * activity first, the same inbox the web app shows. The open thread is
+ * the shared hub thread (@inspectorhub/hub-ui), the same bubbles and
+ * composer as the web app; this screen supplies the messages, the words
+ * and the transport. Reading a thread marks it read on the server; a
+ * reply posts into the same thread. Online only — a reply refuses
+ * clearly offline and is never queued.
  */
 export function MessagesScreen({ api, initialContactId = null, network, onUnreadMayChange }: MessagesScreenProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
   const online = useOnline(network);
-  const replyId = useId();
   const [threads, setThreads] = useState<MessageThread[] | null>(null);
   const [failed, setFailed] = useState<'refused' | 'failed' | null>(null);
   const [openId, setOpenId] = useState<string | null>(initialContactId);
   const [conversation, setConversation] = useState<MessageConversation | null>(null);
   const [conversationFailed, setConversationFailed] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
 
@@ -78,31 +80,27 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
     if (openId === null) return false;
     setOpenId(null);
     setConversation(null);
-    setDraft('');
     setError(null);
     setReloads((count) => count + 1);
     return true;
   });
 
-  async function send(): Promise<void> {
-    const body = draft.trim();
-    if (openId === null || body.length === 0) return;
+  /**
+   * The shared thread owns the bubbles and the composer; this host owns
+   * the transport. A reply refuses clearly offline and is never queued —
+   * throwing keeps the draft in the composer and says the send failed,
+   * and the offline notice above it says why.
+   */
+  async function send(body: string): Promise<void> {
+    if (openId === null) return;
     if (online === false) {
       setError(strings.actionOffline);
-      return;
+      throw new Error(strings.actionOffline);
     }
-    setSending(true);
     setError(null);
-    try {
-      await api.sendMessage(openId, body);
-      setDraft('');
-      await loadConversation(openId);
-      onUnreadMayChange?.();
-    } catch {
-      setError(strings.replyFailed);
-    } finally {
-      setSending(false);
-    }
+    await api.sendMessage(openId, body);
+    await loadConversation(openId);
+    onUnreadMayChange?.();
   }
 
   const when = (ms: number): string =>
@@ -118,7 +116,6 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
           onClick={() => {
             setOpenId(null);
             setConversation(null);
-            setDraft('');
             setError(null);
             setReloads((count) => count + 1);
           }}
@@ -137,48 +134,31 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
           <div role="status" aria-busy="true">
             <Body>{strings.conversationLoading}</Body>
           </div>
-        ) : conversation.messages.length === 0 ? (
-          <Body>{strings.conversationEmpty}</Body>
         ) : (
-          <ul className="flex flex-col gap-3" aria-label={title}>
-            {conversation.messages.map((message) => {
-              const mine = message.fromRole === 'inspector';
-              return (
-                <li
-                  key={message.id}
-                  className={`max-w-[85%] rounded-ih-card border px-3 py-2 ${
-                    mine
-                      ? 'self-end border-ih-primary bg-ih-primary-tint text-ih-fg-1'
-                      : 'self-start border-ih-border bg-ih-bg-card text-ih-fg-1'
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-ih-fg-2">
-                    {mine ? strings.youLabel : (message.fromName ?? title)}
-                    <span className="font-normal text-ih-fg-3"> · {when(message.createdAt)}</span>
-                  </p>
-                  {message.propertyAddress !== null && <p className="text-sm text-ih-fg-3">{message.propertyAddress}</p>}
-                  <p className="whitespace-pre-wrap text-base leading-relaxed">{message.body}</p>
-                </li>
-              );
-            })}
-          </ul>
+          <HubUiProvider messages={hubMessagesFor(language)}>
+            <HubMessageThread
+              messages={conversation.messages.map((message) => ({
+                id: message.id,
+                // Direction is viewer-relative in the shared thread: staff
+                // wrote the outbound side.
+                direction: message.fromRole === 'inspector' ? ('out' as const) : ('in' as const),
+                contactId: conversation.contactId,
+                fromRole: message.fromRole,
+                fromName: message.fromName,
+                body: message.body,
+                attachments: [],
+                createdAt: message.createdAt,
+              }))}
+              attachmentHref={() => '#'}
+              onSend={send}
+              showAuthorRole
+              emptyTitle={strings.conversationEmpty}
+              emptyBody={strings.messagesNote}
+              locale={locale}
+              timeZone={new Intl.DateTimeFormat(locale).resolvedOptions().timeZone}
+            />
+          </HubUiProvider>
         )}
-        <div className="flex flex-col gap-2">
-          <label htmlFor={replyId} className="text-base font-semibold text-ih-fg-1">
-            {strings.replyLabel}
-          </label>
-          <textarea
-            id={replyId}
-            className={`${INPUT_CLASSES} min-h-24 py-2`}
-            value={draft}
-            maxLength={5000}
-            placeholder={strings.replyPlaceholder}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <Button busy={sending} disabled={draft.trim().length === 0} onClick={() => void send()}>
-            {sending ? strings.replySending : strings.replySend}
-          </Button>
-        </div>
       </Screen>
     );
   }

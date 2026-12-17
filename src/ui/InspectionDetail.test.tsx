@@ -22,6 +22,8 @@ function detail(overrides: Partial<HubDetail> = {}): HubDetail {
     reportStatus: 'published',
     date: '2026-12-17',
     inspectorName: 'Ivy Inspector',
+    inspectorId: 'user-ivy',
+    invoice: null,
     services: [{ id: 'line-1', name: 'Home inspection' }],
     paymentStatus: 'unpaid',
     paymentRequired: true,
@@ -50,8 +52,13 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
     ),
     publish: vi.fn(() => Promise.resolve()),
     retract: vi.fn(() => Promise.resolve()),
-    sendReport: vi.fn(() => Promise.resolve({ sentTo: ['jane@example.test'], skippedCount: 0 })),
-    sendSms: vi.fn(() => Promise.resolve({ sentTo: ['+15551234567'], skippedCount: 1 })),
+    sendReport: vi.fn(() => Promise.resolve({ sentTo: ['jane@example.test'], skipped: [] })),
+    sendSms: vi.fn(() =>
+      Promise.resolve({
+        sentTo: ['+15551234567'],
+        skipped: [{ recipient: 'c2', reason: 'no sms consent', outcome: 'skipped' as const }],
+      }),
+    ),
     ...overrides,
   } as unknown as HubApi;
 }
@@ -77,9 +84,10 @@ describe('InspectionDetail', () => {
     const user = userEvent.setup();
     renderDetail(api);
     await user.click(await screen.findByRole('button', { name: 'Send report by email' }));
-    // Andy has no email, so only Jane is offered, pre-ticked.
+    // The shared dialog pre-ticks the client; Andy has no email, so his
+    // box is shown disabled with the reason.
     expect(screen.getByRole('checkbox', { name: /Jane Doe/ })).toBeChecked();
-    expect(screen.queryByRole('checkbox', { name: /Andy Agent/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /Andy Agent/ })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(api.sendReport).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.sendReport).mock.calls[0]?.[1].map((r) => r.contactId)).toEqual(['c1']);
@@ -91,10 +99,14 @@ describe('InspectionDetail', () => {
     const user = userEvent.setup();
     renderDetail(api);
     await user.click(await screen.findByRole('button', { name: 'Send a text message' }));
-    expect(screen.getByRole('checkbox', { name: /Andy Agent/ })).toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    // Nobody is pre-ticked for a text; tick both phone recipients.
+    await user.click(screen.getByRole('checkbox', { name: /Jane Doe/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Andy Agent/ }));
+    await user.click(screen.getByRole('button', { name: 'Send text' }));
     await waitFor(() => expect(api.sendSms).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(/1 recipient could not be reached/)).toBeInTheDocument();
+    // The shared result view names who was not reached and why.
+    expect((await screen.findAllByText('Reached 1 of 2.')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Not reached')).toBeInTheDocument();
   });
 
   it('retracts only after confirmation', async () => {
@@ -126,5 +138,60 @@ describe('InspectionDetail', () => {
     await screen.findByText('123 Main St');
     expect(screen.queryByRole('button', { name: 'Publish report' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Retract report' })).toBeNull();
+  });
+  it('reassigns the inspector from the detail page, keeping the booked day', async () => {
+    const user = userEvent.setup();
+    const reassign = vi.fn(() => Promise.resolve());
+    const api = fakeApi({
+      listInspectors: vi.fn(() =>
+        Promise.resolve([
+          { id: 'user-ivy', email: 'ivy@example.test', role: 'inspector' },
+          { id: 'user-max', email: 'max@example.test', role: 'inspector' },
+        ]),
+      ),
+      reassign,
+    });
+    renderDetail(api);
+    await user.click(await screen.findByRole('button', { name: 'Reassign' }));
+    const picker = await screen.findByLabelText('Inspector');
+    expect(picker).toHaveValue('user-ivy');
+    await user.selectOptions(picker, 'user-max');
+    await user.click(screen.getByRole('button', { name: 'Save inspector' }));
+    await waitFor(() => expect(reassign).toHaveBeenCalledWith('insp-1', new Date(2026, 11, 17, 9, 0).getTime(), 'user-max'));
+    expect(await screen.findByText('Inspector updated.')).toBeInTheDocument();
+  });
+
+  it('sends a payment request and shares the payment link when the hub carries one', async () => {
+    const user = userEvent.setup();
+    const requestPayment = vi.fn(() => Promise.resolve({ status: 'sent', amountCents: 45000 }));
+    const api = fakeApi({
+      getDetail: vi.fn(() =>
+        Promise.resolve(
+          detail({
+            invoice: {
+              id: 'inv-1',
+              status: 'sent',
+              amountCents: 45000,
+              amountPaidCents: 0,
+              currency: 'USD',
+              payUrl: 'https://example.test/invoice/insp-1?token=secret-token',
+              payUrlUnavailable: null,
+            },
+          }),
+        ),
+      ),
+      requestPayment,
+    });
+    const share = vi.fn(() => Promise.resolve('copied' as const));
+    render(
+      <InspectionDetail api={api} kv={createMemoryKeyValue()} origin={ORIGIN} inspectionId="insp-1" role="inspector" onBack={vi.fn()} share={share} />,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Share payment link' }));
+    await waitFor(() => expect(share).toHaveBeenCalledWith('https://example.test/invoice/insp-1?token=secret-token', 'Share payment link'));
+    await user.click(screen.getByRole('button', { name: 'Send payment request' }));
+    const confirms = screen.getAllByRole('button', { name: 'Send payment request' });
+    await user.click(confirms[confirms.length - 1] as HTMLElement);
+    await waitFor(() => expect(requestPayment).toHaveBeenCalledWith('insp-1'));
+    expect(await screen.findByText(/Payment request sent/)).toBeInTheDocument();
   });
 });

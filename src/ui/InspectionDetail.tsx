@@ -1,15 +1,26 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
-import { useCallback, useEffect, useState } from 'react';
-import type { DeliveryRecord, HubApi, HubDetail, Recipient } from '../hub/api';
+import { useCallback, useEffect, useId, useState } from 'react';
+import {
+  HubUiProvider,
+  SendReportModal,
+  SendSmsModal,
+  type DeliveryOutcome,
+  type HubPerson,
+  type SendRecipient,
+} from '@inspectorhub/hub-ui';
+import { HubError, type DeliveryRecord, type HubApi, type HubDetail, type InspectorOption, type Recipient } from '../hub/api';
+import { hubMessagesFor } from '../hub/hub-messages';
 import { detailCacheKey, readCache, writeCache } from '../hub/cache';
 import type { KeyValue } from '../platform/kv';
 import type { Network } from '../platform/network';
 import { dayLabel, statusLabel } from './CalendarScreen';
 import { ConfirmDialog } from './ConfirmDialog';
-import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
+import { BackLink, Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings, type ShellStrings } from './shell-strings';
 import { useOnline } from './worklist/useOnline';
 import type { LocalNotifier } from '../platform/notifications';
+import { copyLink } from '../hub/share-link';
+import { moneyLabel } from './InvoicesScreen';
 import { useBackHandler } from './use-back-handler';
 
 export interface InspectionDetailProps {
@@ -26,6 +37,8 @@ export interface InspectionDetailProps {
   /** Local confirmation for a publish or a send finished here. Absent means silent. */
   notifier?: LocalNotifier;
   now?: () => number;
+  /** Hands the payment link to the share sheet or clipboard. Tests only. */
+  share?: (url: string, title: string) => Promise<'shared' | 'copied' | null>;
 }
 
 function agreementText(detail: HubDetail, strings: ShellStrings): string {
@@ -42,13 +55,29 @@ function paymentText(detail: HubDetail, strings: ShellStrings): string {
 type SendKind = 'email' | 'sms';
 
 /**
+ * The roles a free-typed report recipient can be sent as — the same
+ * other-kind role profiles the web send dialog offers, and the only ones
+ * the server will mint a link for. Labels are the profile names, as on
+ * the web.
+ */
+const AD_HOC_ROLES = [
+  { key: 'attorney', label: 'Attorney' },
+  { key: 'transaction_coordinator', label: 'Transaction Coordinator' },
+  { key: 'insurance_agent', label: 'Insurance Agent' },
+  { key: 'title_company', label: 'Title Company' },
+];
+
+/**
  * The light inspection page: status, the agreement and payment gates,
  * delivery records, and the delivery actions — publish (behind the same
  * readiness check the web publish uses), retract, send the report by email,
- * and send a text. Reads are online-first with a labelled saved copy;
- * actions refuse clearly offline.
+ * and send a text. Sending uses the shared hub dialogs
+ * (@inspectorhub/hub-ui), the same recipient picking and delivery result
+ * as the web app; this screen supplies the people, the words and the
+ * transport. Reads are online-first with a labelled saved copy; actions
+ * refuse clearly offline.
  */
-export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, notifier, now = Date.now }: InspectionDetailProps) {
+export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, notifier, now = Date.now, share = copyLink }: InspectionDetailProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
@@ -67,8 +96,15 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
   const [busy, setBusy] = useState<string | null>(null);
   const [retracting, setRetracting] = useState(false);
   const [sendKind, setSendKind] = useState<SendKind | null>(null);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [delivery, setDelivery] = useState<DeliveryOutcome | null>(null);
+  const [sendError, setSendError] = useState<string | undefined>(undefined);
   const [reloads, setReloads] = useState(0);
+  const inspectorFieldId = useId();
+  const [reassigning, setReassigning] = useState(false);
+  const [inspectors, setInspectors] = useState<InspectorOption[] | null>(null);
+  const [reassignRefused, setReassignRefused] = useState(false);
+  const [nextInspectorId, setNextInspectorId] = useState('');
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -108,38 +144,153 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
       const message = await run();
       if (message !== null) setNotice(message);
       setReloads((count) => count + 1);
-    } catch {
-      setError(strings.actionFailed);
+    } catch (actError) {
+      setError(
+        actError instanceof Error && (actError.message === strings.reassignConflict || actError.message === strings.paymentRequestFailed)
+          ? actError.message
+          : strings.actionFailed,
+      );
     } finally {
       setBusy(null);
     }
   }
 
   function openSend(kind: SendKind): void {
-    const eligible = recipients.filter((recipient) => (kind === 'email' ? recipient.email !== null : recipient.phone !== null && recipient.contactId !== null));
-    setSelected(new Set(eligible.map((recipient) => recipient.contactId ?? recipient.email ?? recipient.name)));
+    setDelivery(null);
+    setSendError(undefined);
     setSendKind(kind);
     setError(null);
   }
 
-  async function send(): Promise<void> {
+  /**
+   * The shared send dialogs own recipient picking and the delivery result;
+   * this host owns the transport. A chosen recipient is mapped back to the
+   * inspection's own list where it came from there (a person with no
+   * contact record is keyed by email, which is how the dialog echoes them
+   * back), and a free-typed address becomes an ad-hoc recipient.
+   */
+  async function send(chosen: SendRecipient[]): Promise<void> {
     if (sendKind === null) return;
-    const chosen = recipients.filter((recipient) => selected.has(recipient.contactId ?? recipient.email ?? recipient.name));
     const kind = sendKind;
-    await act(kind, async () => {
-      const outcome = kind === 'email' ? await api.sendReport(inspectionId, chosen) : await api.sendSms(inspectionId, chosen);
-      setSendKind(null);
-      if (outcome.sentTo.length > 0) void notifier?.notify(strings.notifySentTitle, detail?.address ?? '');
-      const sent = outcome.sentTo.length === 1 ? strings.sentOkOne : fill(strings.sentOk, { count: String(outcome.sentTo.length) });
-      if (outcome.skippedCount === 0) return sent;
-      const skipped = outcome.skippedCount === 1 ? strings.sentSkippedOne : fill(strings.sentSkipped, { count: String(outcome.skippedCount) });
-      return `${sent} ${skipped}`;
+    if (online === false) {
+      setSendError(strings.actionOffline);
+      return;
+    }
+    const mapped: Recipient[] = chosen.flatMap((pick) => {
+      const known = recipients.find(
+        (recipient) =>
+          recipient.roleKey === pick.roleKey &&
+          ((pick.contactId !== undefined && recipient.contactId === pick.contactId) ||
+            (pick.contactId !== undefined && recipient.contactId === null && recipient.email === pick.contactId) ||
+            (pick.email !== undefined && recipient.email === pick.email && recipient.contactId === null)),
+      );
+      if (known !== undefined) return [known];
+      if (pick.email !== undefined) {
+        return [{ contactId: null, name: pick.email, role: 'client' as const, roleKey: pick.roleKey, email: pick.email, phone: null }];
+      }
+      return [];
     });
+    setBusy(kind);
+    setSendError(undefined);
+    try {
+      const outcome = kind === 'email' ? await api.sendReport(inspectionId, mapped) : await api.sendSms(inspectionId, mapped);
+      if (outcome.sentTo.length > 0) void notifier?.notify(strings.notifySentTitle, detail?.address ?? '');
+      setReloads((count) => count + 1);
+      if (outcome.skipped.length === 0) {
+        setSendKind(null);
+        setNotice(
+          outcome.sentTo.length === 1 ? strings.sentOkOne : fill(strings.sentOk, { count: String(outcome.sentTo.length) }),
+        );
+      } else {
+        // Someone was not reached: the dialog stays open on its result
+        // view, naming who and why, as on the web.
+        setDelivery({ sent: outcome.sentTo.length, skipped: outcome.skipped });
+      }
+    } catch {
+      setSendError(strings.actionFailed);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function openReassign(): void {
+    setReassigning(true);
+    setReassignRefused(false);
+    setInspectors(null);
+    setNextInspectorId(detail?.inspectorId ?? '');
+    void api
+      .listInspectors()
+      .then(setInspectors)
+      .catch((loadError: unknown) => {
+        if (loadError instanceof HubError && loadError.kind === 'refused') setReassignRefused(true);
+        else setError(strings.reassignFailed);
+      });
+  }
+
+  /** The booked start the schedule route needs: the date's own time, else 09:00 local — the calendar move's default. */
+  function bookedStartMs(): number | null {
+    if (detail?.date === null || detail?.date === undefined) return null;
+    const [day, time] = detail.date.split('T');
+    const [year, month, date] = (day ?? '').split('-').map(Number);
+    const [hour, minute] = (time ?? '09:00').slice(0, 5).split(':').map(Number);
+    const start = new Date(year ?? 1970, (month ?? 1) - 1, date ?? 1, hour ?? 9, minute ?? 0);
+    return Number.isFinite(start.getTime()) ? start.getTime() : null;
+  }
+
+  async function saveReassign(): Promise<void> {
+    const startMs = bookedStartMs();
+    if (startMs === null) {
+      setError(strings.reassignFailed);
+      return;
+    }
+    await act('reassign', async () => {
+      try {
+        await api.reassign(inspectionId, startMs, nextInspectorId === '' ? null : nextInspectorId);
+      } catch (saveError) {
+        if (saveError instanceof HubError && saveError.status === 409) throw new Error(strings.reassignConflict);
+        throw saveError;
+      }
+      setReassigning(false);
+      return strings.reassignDone;
+    });
+  }
+
+  async function sharePaymentLink(): Promise<void> {
+    const payUrl = detail?.invoice?.payUrl ?? null;
+    if (payUrl === null) {
+      setError(strings.paymentLinkUnavailable);
+      return;
+    }
+    setError(null);
+    const outcome = await share(payUrl, strings.sharePaymentLink);
+    if (outcome === 'copied') setNotice(strings.paymentLinkCopied);
+    else if (outcome === null) setError(strings.actionFailed);
   }
 
   const published = detail?.reportStatus === 'published';
   const canPublish = role !== 'staff';
-  const eligible = sendKind === null ? [] : recipients.filter((recipient) => (sendKind === 'email' ? recipient.email !== null : recipient.phone !== null && recipient.contactId !== null));
+  const hubMessages = hubMessagesFor(language);
+  // The people on the inspection, in the shared dialogs' shape. A person
+  // with no contact record is keyed by email so the send port can map the
+  // pick back; a text can only go to a contact, so the SMS dialog is
+  // offered contacts only.
+  const people: HubPerson[] = recipients
+    .filter((recipient) => sendKind !== 'sms' || recipient.contactId !== null)
+    .map((recipient) => ({
+      id: recipient.contactId ?? recipient.email ?? recipient.name,
+      contactId: recipient.contactId ?? recipient.email ?? '',
+      roleKey: recipient.roleKey,
+      roleLabel:
+        recipient.role === 'client'
+          ? hubMessages.comm_role_client()
+          : recipient.role === 'agent_buyer'
+            ? "Buyer's Agent"
+            : 'Listing Agent',
+      kind: recipient.role === 'client' ? ('client' as const) : ('agent' as const),
+      name: recipient.name,
+      email: recipient.email,
+      phone: recipient.phone,
+    }));
 
   return (
     <Screen wide>
@@ -204,6 +355,65 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
             </Button>
           )}
 
+          <Button variant="secondary" onClick={openReassign}>
+            {strings.reassign}
+          </Button>
+          {reassigning && (
+            <fieldset className="flex flex-col gap-3 rounded-ih-card border border-ih-border bg-ih-bg-card p-3">
+              <legend className="px-1 text-base font-semibold text-ih-fg-1">{strings.reassignTitle}</legend>
+              {reassignRefused ? (
+                <Body>{strings.reassignRefused}</Body>
+              ) : inspectors === null ? (
+                <Body>{strings.scheduleLoading}</Body>
+              ) : (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor={inspectorFieldId} className="text-base font-semibold text-ih-fg-1">
+                      {strings.inspector}
+                    </label>
+                    <select
+                      id={inspectorFieldId}
+                      className={INPUT_CLASSES}
+                      value={nextInspectorId}
+                      onChange={(event) => setNextInspectorId(event.target.value)}
+                    >
+                      <option value="">{strings.inspectorUnassigned}</option>
+                      {inspectors.map((inspector) => (
+                        <option key={inspector.id} value={inspector.id}>
+                          {inspector.email}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <Button variant="secondary" className="sm:flex-1" onClick={() => setReassigning(false)}>
+                      {strings.cancel}
+                    </Button>
+                    <Button className="sm:flex-1" busy={busy === 'reassign'} onClick={() => void saveReassign()}>
+                      {strings.reassignSave}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </fieldset>
+          )}
+
+          {detail.invoice !== null && (
+            <Body>
+              {`${strings.invoicesTitle}: ${moneyLabel(detail.invoice.amountCents, detail.invoice.currency, locale)}`}
+            </Body>
+          )}
+          {detail.paymentStatus !== 'paid' && (
+            <Button variant="secondary" busy={busy === 'payment'} onClick={() => setConfirmingPayment(true)}>
+              {strings.sendPaymentRequest}
+            </Button>
+          )}
+          {detail.invoice?.payUrl != null && (
+            <Button variant="secondary" onClick={() => void sharePaymentLink()}>
+              {strings.sharePaymentLink}
+            </Button>
+          )}
+
           {!published && canPublish && (
             <>
               <Body>
@@ -246,46 +456,30 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
           )}
 
           {sendKind !== null && (
-            <fieldset className="flex flex-col gap-3 rounded-ih-card border border-ih-border bg-ih-bg-card p-3">
-              <legend className="px-1 text-base font-semibold text-ih-fg-1">{sendKind === 'email' ? strings.sendReport : strings.sendSms}</legend>
-              <p className="text-sm font-semibold text-ih-fg-2">{strings.recipients}</p>
-              {eligible.length === 0 ? (
-                <Body>{strings.noRecipients}</Body>
+            <HubUiProvider messages={hubMessages}>
+              {sendKind === 'email' ? (
+                <SendReportModal
+                  people={people}
+                  submitting={busy === 'email'}
+                  error={sendError}
+                  delivery={delivery}
+                  onSend={send}
+                  onDeliveryBack={() => setDelivery(null)}
+                  onClose={() => setSendKind(null)}
+                  adHocRoles={AD_HOC_ROLES}
+                />
               ) : (
-                eligible.map((recipient) => {
-                  const key = recipient.contactId ?? recipient.email ?? recipient.name;
-                  return (
-                    <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 text-base text-ih-fg-1">
-                      <input
-                        type="checkbox"
-                        checked={selected.has(key)}
-                        onChange={(event) => {
-                          setSelected((current) => {
-                            const next = new Set(current);
-                            if (event.target.checked) next.add(key);
-                            else next.delete(key);
-                            return next;
-                          });
-                        }}
-                        className="h-5 w-5 accent-current"
-                      />
-                      <span>
-                        {recipient.name}
-                        <span className="block text-sm text-ih-fg-3">{sendKind === 'email' ? recipient.email : recipient.phone}</span>
-                      </span>
-                    </label>
-                  );
-                })
+                <SendSmsModal
+                  people={people}
+                  submitting={busy === 'sms'}
+                  error={sendError}
+                  delivery={delivery}
+                  onSend={send}
+                  onDeliveryBack={() => setDelivery(null)}
+                  onClose={() => setSendKind(null)}
+                />
               )}
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <Button variant="secondary" className="sm:flex-1" onClick={() => setSendKind(null)}>
-                  {strings.cancel}
-                </Button>
-                <Button className="sm:flex-1" busy={busy === sendKind} disabled={selected.size === 0} onClick={() => void send()}>
-                  {strings.sendConfirm}
-                </Button>
-              </div>
-            </fieldset>
+            </HubUiProvider>
           )}
 
           <section aria-label={strings.deliveryRecords} className="flex flex-col gap-2">
@@ -296,15 +490,15 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
               <Body>{strings.noDeliveries}</Body>
             ) : (
               <ul className="flex flex-col gap-2">
-                {deliveries.map((delivery) => (
-                  <li key={delivery.id} className="rounded-ih-card border border-ih-border bg-ih-bg-card px-3 py-2 text-base text-ih-fg-1">
-                    <span className="font-semibold">{delivery.recipient}</span>
+                {deliveries.map((record) => (
+                  <li key={record.id} className="rounded-ih-card border border-ih-border bg-ih-bg-card px-3 py-2 text-base text-ih-fg-1">
+                    <span className="font-semibold">{record.recipient}</span>
                     <span className="block text-sm text-ih-fg-3">
                       {[
-                        delivery.channel,
-                        statusLabel(delivery.status),
-                        delivery.roleLabel,
-                        new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(delivery.deliveredAt ?? delivery.sendAt),
+                        record.channel,
+                        statusLabel(record.status),
+                        record.roleLabel,
+                        new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(record.deliveredAt ?? record.sendAt),
                       ]
                         .filter((part): part is string => part !== null && part.length > 0)
                         .join(' · ')}
@@ -315,6 +509,29 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
             )}
           </section>
 
+          {confirmingPayment && (
+            <ConfirmDialog
+              title={strings.sendPaymentRequestTitle}
+              description={strings.sendPaymentRequestBody}
+              confirmLabel={strings.sendPaymentRequest}
+              cancelLabel={strings.cancel}
+              busy={busy === 'payment'}
+              error={null}
+              onConfirm={() =>
+                void act('payment', async () => {
+                  try {
+                    await api.requestPayment(inspectionId);
+                  } catch {
+                    setConfirmingPayment(false);
+                    throw new Error(strings.paymentRequestFailed);
+                  }
+                  setConfirmingPayment(false);
+                  return strings.paymentRequestSent;
+                })
+              }
+              onCancel={() => setConfirmingPayment(false)}
+            />
+          )}
           {retracting && (
             <ConfirmDialog
               title={strings.retractTitle}

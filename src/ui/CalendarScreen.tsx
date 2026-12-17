@@ -1,6 +1,6 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { HubError, type HubApi, type ScheduleEntry } from '../hub/api';
+import { HubError, type HubApi, type InspectorOption, type ScheduleEntry } from '../hub/api';
 import { readCache, scheduleCacheKey, writeCache } from '../hub/cache';
 import type { KeyValue } from '../platform/kv';
 import { Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from './kit';
@@ -105,7 +105,7 @@ export function ScheduleEntries({
                 >
                   <span className="block font-ih-display text-base font-semibold leading-snug text-ih-fg-1">{entry.address}</span>
                   <span className="mt-1 block text-sm text-ih-fg-3">
-                    {[entryTime(entry, locale), entry.clientName, statusLabel(entry.status), entry.publishedVersionNumber === null ? null : `${strings.reportPublished} v${String(entry.publishedVersionNumber)}`]
+                    {[entryTime(entry, locale), entry.clientName, entry.inspectorName, statusLabel(entry.status), entry.publishedVersionNumber === null ? null : `${strings.reportPublished} v${String(entry.publishedVersionNumber)}`]
                       .filter((part): part is string => part !== null && part.length > 0)
                       .join(' · ')}
                   </span>
@@ -164,6 +164,13 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
   const [moveBusy, setMoveBusy] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moveNotice, setMoveNotice] = useState<string | null>(null);
+  const inspectorFieldId = useId();
+  // The assignee picker, loaded when a move opens. Null means the server
+  // refused the list (no schedule-others capability): the move stays a
+  // reschedule of one's own job, with no picker offered.
+  const [inspectors, setInspectors] = useState<InspectorOption[] | null>(null);
+  const [moveInspectorId, setMoveInspectorId] = useState<string>('');
+  const [moveInspectorTouched, setMoveInspectorTouched] = useState(false);
 
   function openMove(entry: ScheduleEntry): void {
     setMoving(entry);
@@ -171,6 +178,13 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
     setMoveTime(entryTimeValue(entry));
     setMoveError(null);
     setMoveNotice(null);
+    setInspectors(null);
+    setMoveInspectorId(entry.inspectorId ?? '');
+    setMoveInspectorTouched(false);
+    void api
+      .listInspectors()
+      .then(setInspectors)
+      .catch(() => setInspectors(null));
   }
 
   async function saveMove(): Promise<void> {
@@ -189,7 +203,12 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
     setMoveBusy(true);
     setMoveError(null);
     try {
-      await api.reschedule(moving.id, start.getTime());
+      const leadInspectorId = moveInspectorId === '' ? null : moveInspectorId;
+      if (inspectors !== null && moveInspectorTouched && leadInspectorId !== moving.inspectorId) {
+        await api.reassign(moving.id, start.getTime(), leadInspectorId);
+      } else {
+        await api.reschedule(moving.id, start.getTime());
+      }
       setMoving(null);
       setMoveNotice(strings.rescheduleDone);
       setAnchor(civilDay(start));
@@ -289,6 +308,26 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
             </label>
             <input id={timeFieldId} type="time" className={INPUT_CLASSES} value={moveTime} onChange={(event) => setMoveTime(event.target.value)} />
           </div>
+          {inspectors !== null && (
+            <div className="flex flex-col gap-2">
+              <label htmlFor={inspectorFieldId} className="text-base font-semibold text-ih-fg-1">
+                {strings.inspector}
+              </label>
+              <select
+                id={inspectorFieldId}
+                className={INPUT_CLASSES}
+                value={moveInspectorId}
+                onChange={(event) => { setMoveInspectorId(event.target.value); setMoveInspectorTouched(true); }}
+              >
+                <option value="">{strings.inspectorUnassigned}</option>
+                {inspectors.map((inspector) => (
+                  <option key={inspector.id} value={inspector.id}>
+                    {inspector.email}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="flex flex-col gap-3 sm:flex-row">
             <Button variant="secondary" className="sm:flex-1" onClick={() => setMoving(null)}>
               {strings.cancel}

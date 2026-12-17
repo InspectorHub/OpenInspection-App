@@ -3,6 +3,7 @@ import { Browser } from '@capacitor/browser';
 import { createCapacitorAuthSession } from '../auth/auth-session-capacitor';
 import { realSocketFactory } from '../collab/real';
 import { createRealSharer } from '../export/share-capacitor';
+import { createRealShareLink } from '../export/share-link-capacitor';
 import type { AppStatePort } from '../offline/lock-monitor';
 import { systemClock } from '../platform/clock';
 import type { Db } from '../platform/db';
@@ -70,6 +71,7 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     localNotifier: createRealLocalNotifier(toClientPlatform(Capacitor.getPlatform())),
     openExternal: (url) => Browser.open({ url }),
     sharer: createRealSharer(),
+    shareLink: createRealShareLink(),
     // Null in a browser: the default (nothing can be saved, nothing offers to) stays.
     photoGallery: createRealGallery() ?? undefined,
     closeDb: adapters.closeDb,

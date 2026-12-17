@@ -91,8 +91,6 @@ export interface ShellStrings {
   retractBody: string;
   sendReport: string;
   sendSms: string;
-  recipients: string;
-  sendConfirm: string;
   cancel: string;
   deliveryRecords: string;
   noDeliveries: string;
@@ -107,11 +105,8 @@ export interface ShellStrings {
   reportNotPublished: string;
   sentOk: string;
   sentOkOne: string;
-  sentSkipped: string;
-  sentSkippedOne: string;
   actionFailed: string;
   actionOffline: string;
-  noRecipients: string;
   messagesEmpty: string;
   messagesLoading: string;
   messagesLoadFailed: string;
@@ -121,11 +116,6 @@ export interface ShellStrings {
   conversationLoading: string;
   conversationLoadFailed: string;
   conversationEmpty: string;
-  replyLabel: string;
-  replyPlaceholder: string;
-  replySend: string;
-  replySending: string;
-  replyFailed: string;
   youLabel: string;
   contactsTitle: string;
   contactsHint: string;
@@ -170,6 +160,71 @@ export interface ShellStrings {
   languageEnglish: string;
   languageSpanish: string;
   languagePartialNote: string;
+  invoicesTitle: string;
+  invoicesHint: string;
+  invoicesEmpty: string;
+  invoicesLoading: string;
+  invoicesLoadFailed: string;
+  invoicesRefused: string;
+  invoiceAll: string;
+  invoiceNumber: string;
+  invoiceAmount: string;
+  invoicePaidAmount: string;
+  invoiceBalance: string;
+  invoiceDue: string;
+  invoiceSentOn: string;
+  invoicePaidOn: string;
+  invoiceLineItems: string;
+  invoiceNotes: string;
+  invoiceViewInspection: string;
+  invoiceStatusDraft: string;
+  invoiceStatusSent: string;
+  invoiceStatusPartial: string;
+  invoiceStatusPaid: string;
+  invoiceStatusVoid: string;
+  sendPaymentRequest: string;
+  sendPaymentRequestTitle: string;
+  sendPaymentRequestBody: string;
+  paymentRequestSent: string;
+  paymentRequestFailed: string;
+  paymentRequestNoEmail: string;
+  sharePaymentLink: string;
+  paymentLinkCopied: string;
+  paymentLinkUnavailable: string;
+  reassign: string;
+  reassignTitle: string;
+  reassignSave: string;
+  reassignDone: string;
+  reassignFailed: string;
+  reassignRefused: string;
+  reassignConflict: string;
+  inspectorUnassigned: string;
+  accountTitle: string;
+  accountHint: string;
+  profileTitle: string;
+  profileName: string;
+  profileEmail: string;
+  profilePhone: string;
+  profileSignature: string;
+  profileSignatureHint: string;
+  profileTimezone: string;
+  profileTimezoneHint: string;
+  profileDateFormat: string;
+  profileTimeFormat: string;
+  formatCompany: string;
+  profileSave: string;
+  profileSaved: string;
+  profileSaveFailed: string;
+  profileLoadFailed: string;
+  notifPrefsTitle: string;
+  notifPrefsHint: string;
+  notifAlwaysSent: string;
+  notifAlwaysSentHint: string;
+  notifYouChoose: string;
+  notifPrefFailed: string;
+  channelEmail: string;
+  channelSms: string;
+  channelInApp: string;
 }
 
 const EN: ShellStrings = {
@@ -255,8 +310,6 @@ const EN: ShellStrings = {
   retractBody: 'Clients and agents lose access at once and the report goes back to a draft. You can publish it again later.',
   sendReport: 'Send report by email',
   sendSms: 'Send a text message',
-  recipients: 'Recipients',
-  sendConfirm: 'Send',
   cancel: 'Cancel',
   deliveryRecords: 'Delivery records',
   noDeliveries: 'Nothing has been sent for this inspection yet.',
@@ -271,11 +324,8 @@ const EN: ShellStrings = {
   reportNotPublished: 'Not published yet',
   sentOk: 'Sent to {count} recipients.',
   sentOkOne: 'Sent to 1 recipient.',
-  sentSkipped: '{count} recipients could not be reached.',
-  sentSkippedOne: '1 recipient could not be reached.',
   actionFailed: 'That did not work. Check your connection and try again.',
   actionOffline: 'You are offline. This needs a connection — reconnect and try again.',
-  noRecipients: 'Nobody on this inspection can receive this yet. Add their email or phone in the web app.',
   messagesEmpty: 'No conversations yet. When a client or agent writes, it shows here.',
   messagesLoading: 'Loading conversations…',
   messagesLoadFailed: 'Conversations could not be loaded. Check your connection and try again.',
@@ -285,11 +335,6 @@ const EN: ShellStrings = {
   conversationLoading: 'Loading the conversation…',
   conversationLoadFailed: 'This conversation could not be loaded. Check your connection and try again.',
   conversationEmpty: 'No messages yet. Write the first one below.',
-  replyLabel: 'Reply',
-  replyPlaceholder: 'Write a message…',
-  replySend: 'Send message',
-  replySending: 'Sending…',
-  replyFailed: 'The message could not be sent. Check your connection and try again.',
   youLabel: 'You',
   contactsTitle: 'Contacts',
   contactsHint: 'Clients, agents and other people on your inspections.',
@@ -334,6 +379,71 @@ const EN: ShellStrings = {
   languageEnglish: 'English',
   languageSpanish: 'Spanish',
   languagePartialNote: 'The tabs, schedule, booking, inspection details and the editor follow this language. Some older screens are still English only.',
+  invoicesTitle: 'Invoices',
+  invoicesHint: 'What clients owe, newest first. Creating and editing invoices stays in the web app.',
+  invoicesEmpty: 'No invoices yet.',
+  invoicesLoading: 'Loading invoices…',
+  invoicesLoadFailed: 'Invoices could not be loaded. Check your connection and try again.',
+  invoicesRefused: 'Invoices are not available for your role. Use the web app for company finances.',
+  invoiceAll: 'All',
+  invoiceNumber: 'Invoice {number}',
+  invoiceAmount: 'Total',
+  invoicePaidAmount: 'Received',
+  invoiceBalance: 'Still owed',
+  invoiceDue: 'Due',
+  invoiceSentOn: 'Sent',
+  invoicePaidOn: 'Paid',
+  invoiceLineItems: 'Charges',
+  invoiceNotes: 'Notes',
+  invoiceViewInspection: 'View inspection',
+  invoiceStatusDraft: 'Draft',
+  invoiceStatusSent: 'Sent',
+  invoiceStatusPartial: 'Partly paid',
+  invoiceStatusPaid: 'Paid',
+  invoiceStatusVoid: 'Void',
+  sendPaymentRequest: 'Send payment request',
+  sendPaymentRequestTitle: 'Send a payment request?',
+  sendPaymentRequestBody: 'The client is emailed a link to pay this invoice online. No card details are entered in this app.',
+  paymentRequestSent: 'Payment request sent. The client has the payment link by email.',
+  paymentRequestFailed: 'The payment request could not be sent. It may already be paid, or the inspection may have no amount or client email yet.',
+  paymentRequestNoEmail: 'Add a client email before sending a payment request.',
+  sharePaymentLink: 'Share payment link',
+  paymentLinkCopied: 'Payment link copied.',
+  paymentLinkUnavailable: 'No payment link yet. Send the payment request first, then the link can be shared.',
+  reassign: 'Reassign',
+  reassignTitle: 'Reassign inspector',
+  reassignSave: 'Save inspector',
+  reassignDone: 'Inspector updated.',
+  reassignFailed: 'That did not work. Check your connection and try again.',
+  reassignRefused: 'Reassigning is not available for your role. An owner or manager can change who works this job.',
+  reassignConflict: 'That inspector already has overlapping work and your company blocks overlapping bookings.',
+  inspectorUnassigned: 'Unassigned',
+  accountTitle: 'Profile and notifications',
+  accountHint: 'Your name and phone on reports and emails, and what the server sends you.',
+  profileTitle: 'Your profile',
+  profileName: 'Name',
+  profileEmail: 'Email',
+  profilePhone: 'Phone',
+  profileSignature: 'Email signature',
+  profileSignatureHint: 'Add your business-card footer to outbound emails.',
+  profileTimezone: 'Timezone',
+  profileTimezoneHint: 'For example America/New_York. Leave empty to use the company timezone.',
+  profileDateFormat: 'Date format',
+  profileTimeFormat: 'Clock',
+  formatCompany: 'Company setting',
+  profileSave: 'Save profile',
+  profileSaved: 'Profile saved.',
+  profileSaveFailed: 'The profile could not be saved. Check the timezone and try again.',
+  profileLoadFailed: 'Your profile could not be loaded. Check your connection and try again.',
+  notifPrefsTitle: 'What we send you',
+  notifPrefsHint: 'These follow you to every device. They are the same choices as in the web app.',
+  notifAlwaysSent: 'Always sent',
+  notifAlwaysSentHint: 'These cannot be switched off.',
+  notifYouChoose: 'Your choice',
+  notifPrefFailed: 'That change could not be saved. Check your connection and try again.',
+  channelEmail: 'Email',
+  channelSms: 'Text',
+  channelInApp: 'In app',
 };
 
 const ES: ShellStrings = {
@@ -419,8 +529,6 @@ const ES: ShellStrings = {
   retractBody: 'Los clientes y agentes pierden el acceso de inmediato y el informe vuelve a ser un borrador. Puedes publicarlo de nuevo más tarde.',
   sendReport: 'Enviar informe por correo',
   sendSms: 'Enviar un mensaje de texto',
-  recipients: 'Destinatarios',
-  sendConfirm: 'Enviar',
   cancel: 'Cancelar',
   deliveryRecords: 'Registros de entrega',
   noDeliveries: 'Aún no se ha enviado nada para esta inspección.',
@@ -435,11 +543,8 @@ const ES: ShellStrings = {
   reportNotPublished: 'Aún no publicado',
   sentOk: 'Enviado a {count} destinatarios.',
   sentOkOne: 'Enviado a 1 destinatario.',
-  sentSkipped: 'No se pudo contactar a {count} destinatarios.',
-  sentSkippedOne: 'No se pudo contactar a 1 destinatario.',
   actionFailed: 'Eso no funcionó. Revisa tu conexión e inténtalo de nuevo.',
   actionOffline: 'Estás sin conexión. Esto necesita conexión: vuelve a conectarte e inténtalo de nuevo.',
-  noRecipients: 'Nadie en esta inspección puede recibir esto todavía. Agrega su correo o teléfono en la app web.',
   messagesEmpty: 'Aún no hay conversaciones. Cuando un cliente o agente escriba, aparecerá aquí.',
   messagesLoading: 'Cargando conversaciones…',
   messagesLoadFailed: 'No se pudieron cargar las conversaciones. Revisa tu conexión e inténtalo de nuevo.',
@@ -449,11 +554,6 @@ const ES: ShellStrings = {
   conversationLoading: 'Cargando la conversación…',
   conversationLoadFailed: 'No se pudo cargar esta conversación. Revisa tu conexión e inténtalo de nuevo.',
   conversationEmpty: 'Aún no hay mensajes. Escribe el primero abajo.',
-  replyLabel: 'Responder',
-  replyPlaceholder: 'Escribe un mensaje…',
-  replySend: 'Enviar mensaje',
-  replySending: 'Enviando…',
-  replyFailed: 'No se pudo enviar el mensaje. Revisa tu conexión e inténtalo de nuevo.',
   youLabel: 'Tú',
   contactsTitle: 'Contactos',
   contactsHint: 'Clientes, agentes y otras personas de tus inspecciones.',
@@ -498,6 +598,71 @@ const ES: ShellStrings = {
   languageEnglish: 'Inglés',
   languageSpanish: 'Español',
   languagePartialNote: 'Las pestañas, el horario, la reserva, los detalles de la inspección y el editor siguen este idioma. Algunas pantallas anteriores aún están solo en inglés.',
+  invoicesTitle: 'Facturas',
+  invoicesHint: 'Lo que deben los clientes, lo más reciente primero. Crear y editar facturas sigue en la app web.',
+  invoicesEmpty: 'Aún no hay facturas.',
+  invoicesLoading: 'Cargando facturas…',
+  invoicesLoadFailed: 'No se pudieron cargar las facturas. Revisa tu conexión e inténtalo de nuevo.',
+  invoicesRefused: 'Las facturas no están disponibles para tu rol. Usa la app web para las finanzas de la empresa.',
+  invoiceAll: 'Todas',
+  invoiceNumber: 'Factura {number}',
+  invoiceAmount: 'Total',
+  invoicePaidAmount: 'Recibido',
+  invoiceBalance: 'Aún se debe',
+  invoiceDue: 'Vence',
+  invoiceSentOn: 'Enviada',
+  invoicePaidOn: 'Pagada',
+  invoiceLineItems: 'Cargos',
+  invoiceNotes: 'Notas',
+  invoiceViewInspection: 'Ver inspección',
+  invoiceStatusDraft: 'Borrador',
+  invoiceStatusSent: 'Enviada',
+  invoiceStatusPartial: 'Pago parcial',
+  invoiceStatusPaid: 'Pagada',
+  invoiceStatusVoid: 'Anulada',
+  sendPaymentRequest: 'Enviar solicitud de pago',
+  sendPaymentRequestTitle: '¿Enviar una solicitud de pago?',
+  sendPaymentRequestBody: 'Se envía al cliente un enlace por correo para pagar esta factura en línea. En esta app no se ingresan datos de tarjeta.',
+  paymentRequestSent: 'Solicitud de pago enviada. El cliente tiene el enlace de pago por correo.',
+  paymentRequestFailed: 'No se pudo enviar la solicitud de pago. Puede que ya esté pagada, o que la inspección aún no tenga monto o correo del cliente.',
+  paymentRequestNoEmail: 'Agrega un correo del cliente antes de enviar una solicitud de pago.',
+  sharePaymentLink: 'Compartir enlace de pago',
+  paymentLinkCopied: 'Enlace de pago copiado.',
+  paymentLinkUnavailable: 'Aún no hay enlace de pago. Envía primero la solicitud de pago y luego podrás compartir el enlace.',
+  reassign: 'Reasignar',
+  reassignTitle: 'Reasignar inspector',
+  reassignSave: 'Guardar inspector',
+  reassignDone: 'Inspector actualizado.',
+  reassignFailed: 'Eso no funcionó. Revisa tu conexión e inténtalo de nuevo.',
+  reassignRefused: 'Reasignar no está disponible para tu rol. Un propietario o gerente puede cambiar quién hace este trabajo.',
+  reassignConflict: 'Ese inspector ya tiene trabajo que se solapa y tu empresa bloquea las reservas solapadas.',
+  inspectorUnassigned: 'Sin asignar',
+  accountTitle: 'Perfil y notificaciones',
+  accountHint: 'Tu nombre y teléfono en informes y correos, y lo que te envía el servidor.',
+  profileTitle: 'Tu perfil',
+  profileName: 'Nombre',
+  profileEmail: 'Correo',
+  profilePhone: 'Teléfono',
+  profileSignature: 'Firma de correo',
+  profileSignatureHint: 'Agrega tu pie de tarjeta de presentación a los correos salientes.',
+  profileTimezone: 'Zona horaria',
+  profileTimezoneHint: 'Por ejemplo America/New_York. Déjalo vacío para usar la zona horaria de la empresa.',
+  profileDateFormat: 'Formato de fecha',
+  profileTimeFormat: 'Reloj',
+  formatCompany: 'Ajuste de la empresa',
+  profileSave: 'Guardar perfil',
+  profileSaved: 'Perfil guardado.',
+  profileSaveFailed: 'No se pudo guardar el perfil. Revisa la zona horaria e inténtalo de nuevo.',
+  profileLoadFailed: 'No se pudo cargar tu perfil. Revisa tu conexión e inténtalo de nuevo.',
+  notifPrefsTitle: 'Lo que te enviamos',
+  notifPrefsHint: 'Estas opciones te siguen en todos tus dispositivos. Son las mismas que en la app web.',
+  notifAlwaysSent: 'Siempre se envía',
+  notifAlwaysSentHint: 'Esto no se puede desactivar.',
+  notifYouChoose: 'Tu elección',
+  notifPrefFailed: 'No se pudo guardar ese cambio. Revisa tu conexión e inténtalo de nuevo.',
+  channelEmail: 'Correo',
+  channelSms: 'Texto',
+  channelInApp: 'En la app',
 };
 
 export const SHELL_STRINGS: Record<AppLanguage, ShellStrings> = { en: EN, es: ES };

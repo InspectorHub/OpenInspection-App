@@ -375,6 +375,25 @@ and points Tailwind's `@source` at the package build, and Vite resolves the two 
 | Read-only | With an update required (see above) the editor shows a notice; commands, uploads and media saves are refused with "Editing is turned off until you update the app.". The editor is read-only (field-ui `readOnly`): no edits to the shared document, no host writes, write controls hidden; the data source's refusal stays as a second guard. |
 | Removed inspection | Remove or quarantine the open inspection from another session and reconcile: the editor leaves for the list. |
 
+## The shared hub surfaces
+
+Sending a report or a text, the message thread, and the invoice status and amount cells are
+`@inspectorhub/hub-ui` (with `@inspectorhub/shared-ui` under it) — the same surfaces the web app
+renders, so the operation logic cannot drift between the phone and the desktop. The screens in
+`src/ui/` supply the data, the words (`src/hub/hub-messages.ts`, generated from the engine
+catalogue in both app languages) and the transport ports; the packages import no router and no
+i18n runtime. Their styles ride the field-ui theme: `src/styles.css` points Tailwind's `@source`
+at both package builds.
+
+The two packages are not published to npm yet, so they are carried as packed tarballs under
+`vendor/` and referenced with `file:` in `package.json` — a link to a sibling checkout would not
+resolve in CI or on another machine, while a committed tarball installs identically everywhere
+with plain `npm ci`. To refresh them from an engine checkout, run
+`npm run hub-ui:vendor -- --engine <path-to-engine-checkout>`, then `npm install` here, and commit
+`vendor/`, `package.json`, `package-lock.json` and `src/hub/hub-messages.ts` together. Once the
+packages are published, replace the two `file:` entries with the registry ranges, delete
+`vendor/` and the vendor script, and keep regenerating the dictionary the same way.
+
 ## Trying Settings and the platform details on a device
 
 Open Settings from the work list. Check each of these in the light and the dark scheme, on a phone and a tablet width, at font scale 1.3 and with
@@ -513,6 +532,6 @@ The tests run on your working tree, so the hook refuses when the pushed commit i
 
 ## Script entry points
 
-Developer tools under `scripts/` are registered in `package.json` and run with `npm run <name>`; pass tool arguments after `--`. Related variants share one entry point and take the variant as the first argument after `--`: `npm run build` builds the web client, and `npm run build -- dev`, `npm run build -- electron`, `npm run build -- electron-renderer` and `npm run build -- icons` build the development-mode web client, the Electron bundles, only the Electron renderer, and the app icons; `npm run build:heic` builds the Windows HEIC helper and `npm run build:heic -- e2e` the end-to-end test helper; `npm run check -- bundle`, `npm run check -- electron-bundle` and `npm run check -- electron-package` check the release web bundle, the Electron renderer bundle and the packaged Windows output; `npm run ios -- sync-version` and `npm run ios -- release-preflight` are the iOS version sync and release preflight; and `npm run api:types -- --check` checks the generated API types against the engine contract instead of rewriting them. Arguments after the variant are forwarded to the underlying tool. The remaining standalone tools keep their own names: `field-ui:upgrade`, `serve:update-feed`, `smoke:installer`, `capture:blocking-screenshots` and `measure:electron-db-ipc`.
+Developer tools under `scripts/` are registered in `package.json` and run with `npm run <name>`; pass tool arguments after `--`. Related variants share one entry point and take the variant as the first argument after `--`: `npm run build` builds the web client, and `npm run build -- dev`, `npm run build -- electron`, `npm run build -- electron-renderer` and `npm run build -- icons` build the development-mode web client, the Electron bundles, only the Electron renderer, and the app icons; `npm run build:heic` builds the Windows HEIC helper and `npm run build:heic -- e2e` the end-to-end test helper; `npm run check -- bundle`, `npm run check -- electron-bundle` and `npm run check -- electron-package` check the release web bundle, the Electron renderer bundle and the packaged Windows output; `npm run ios -- sync-version` and `npm run ios -- release-preflight` are the iOS version sync and release preflight; and `npm run api:types -- --check` checks the generated API types against the engine contract instead of rewriting them. Arguments after the variant are forwarded to the underlying tool. The remaining standalone tools keep their own names: `field-ui:upgrade`, `hub-ui:vendor`, `serve:update-feed`, `smoke:installer`, `capture:blocking-screenshots` and `measure:electron-db-ipc`.
 
 The remaining files under `scripts/` are deliberately not npm scripts. The Android emulator and iOS simulator shell scripts are CI entry points that workflows call directly with positional arguments. The reviewed-trailer and pre-push checks are called by the git hooks in `.githooks/`. The packaged Windows import smoke is manual only and must not gain an npm script or workflow caller; a test enforces that. `dev-env.ps1` is sourced into a PowerShell session rather than run as a child process. The HEIC fixture generators need platform tooling described beside the fixtures they regenerate. Everything under `scripts/lib/`, the `*.test.*` files, and the JSON, C++ and template files are libraries, tests, fixtures or inputs for the entry points above, not entry points themselves.
