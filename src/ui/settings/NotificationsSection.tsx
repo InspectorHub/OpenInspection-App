@@ -5,17 +5,23 @@ import { Body, Button } from '../kit';
 import { useActionLatch } from '../latch';
 
 export const NOTIFICATIONS_OFF =
-  'Notifications are off for this app. Android keeps uploads running in the background and shows them as a notification. To turn them on, open Android Settings, then Apps, InspectorHub, Notifications.';
-export const NOTIFICATIONS_OPEN = 'Android shows a notification while photos upload in the background. Turn notifications on to see it.';
+  'Notifications are off for this app. Android keeps uploads running in the background and shows them as a notification, and a client message or a new booking cannot reach a closed app. To turn them on, open Android Settings, then Apps, InspectorHub, Notifications.';
+export const NOTIFICATIONS_OPEN =
+  'Android shows a notification while photos upload in the background, and notifications let a client message or a new booking reach a closed app. Turn them on to see both.';
+export const NOTIFICATIONS_OFF_IOS =
+  'Notifications are off for this app, so a client message or a new booking cannot reach a closed app. To turn them on, open Settings, then Notifications, InspectorHub.';
+export const NOTIFICATIONS_OPEN_IOS =
+  'Notifications let a client message or a new booking reach a closed app. Turn them on to hear about both.';
 
 export interface NotificationsSectionProps {
-  services: Pick<AppServices, 'notifications' | 'notificationAsk'>;
+  services: Pick<AppServices, 'notifications' | 'notificationAsk' | 'platform'>;
 }
 
 /**
- * The state of the notification permission. Shown only where the app needs one (Android). When the question is still open a button
- * asks it; once Android has refused, the system does not show its prompt again, so the way back is described in words. The state is
- * read again whenever the app becomes visible, which is how a change made in Android Settings shows up here.
+ * The state of the notification permission. Shown only where the app needs one (Android and iOS; push
+ * registration waits on the same permission). When the question is still open a button asks it; once the
+ * system has refused, it does not show its prompt again, so the way back is described in words. The state is
+ * read again whenever the app becomes visible, which is how a change made in system Settings shows up here.
  */
 export function NotificationsSection({ services }: NotificationsSectionProps) {
   const headingId = useId();
@@ -53,7 +59,17 @@ export function NotificationsSection({ services }: NotificationsSectionProps) {
       <p data-testid="notification-state" className="text-base font-semibold text-ih-fg-1">
         {state === 'granted' ? 'On' : 'Off'}
       </p>
-      {state !== 'granted' && <Body>{state === 'prompt' ? NOTIFICATIONS_OPEN : NOTIFICATIONS_OFF}</Body>}
+      {state !== 'granted' && (
+        <Body>
+          {services.platform === 'ios'
+            ? state === 'prompt'
+              ? NOTIFICATIONS_OPEN_IOS
+              : NOTIFICATIONS_OFF_IOS
+            : state === 'prompt'
+              ? NOTIFICATIONS_OPEN
+              : NOTIFICATIONS_OFF}
+        </Body>
+      )}
       {state === 'prompt' && (
         <Button variant="secondary" onClick={() => void latch(turnOn)}>
           Turn on notifications

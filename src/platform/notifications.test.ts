@@ -31,18 +31,17 @@ describe('createNotificationPermission', () => {
     expect(p.checkPermissions).not.toHaveBeenCalled();
   });
 
-  it('is unsupported off Android and never touches the plugin there (control: Android does)', async () => {
-    const p = plugin('prompt');
+  it('asks on iOS too — push needs the same permission there — and is unsupported only on Windows', async () => {
+    const p = plugin('prompt', 'granted');
     const ios = createNotificationPermission(p, 'ios');
-    expect(await ios.check()).toBe('unsupported');
-    expect(await ios.request()).toBe('unsupported');
+    expect(await ios.check()).toBe('prompt');
+    expect(await ios.request()).toBe('granted');
     const windows = createNotificationPermission(p, 'windows');
     expect(await windows.check()).toBe('unsupported');
     expect(await windows.request()).toBe('unsupported');
-    expect(p.checkPermissions).not.toHaveBeenCalled();
-    expect(p.requestPermissions).not.toHaveBeenCalled();
-    await createNotificationPermission(p, 'android').check();
+    // Windows never touched the plugin: one check and one request, both iOS.
     expect(p.checkPermissions).toHaveBeenCalledTimes(1);
+    expect(p.requestPermissions).toHaveBeenCalledTimes(1);
   });
 
   it('a plugin that fails reads as unsupported, so nothing nags and nothing throws', async () => {

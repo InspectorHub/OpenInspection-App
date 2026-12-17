@@ -13,6 +13,7 @@ import { recordRefreshed, recordVerified, setRevoked } from '../offline/lock-sta
 import type { Sharer } from '../export/share-package';
 import { copyLink, type ShareLink } from '../hub/share-link';
 import { silentNotifier, type LocalNotifier, type NotificationPermissionPort } from '../platform/notifications';
+import { unsupportedPush, type PushPort } from '../platform/push';
 import { unavailableGallery, type PhotoGallery } from '../platform/photo-gallery';
 import { createGallerySetting, type GallerySetting } from '../field/gallery-copy';
 import type { DecodeImage } from '@inspectorhub/field-ui';
@@ -43,8 +44,10 @@ export interface AppServices {
   refreshCompat(origin: string, options?: { timeoutMs?: number }): Promise<void>;
   /** Non-secret app state kept across launches (dismissed notices, the notification question). */
   kv: KeyValue;
-  /** The system's notification permission (Android only; `unsupported` elsewhere). */
+  /** The system's notification permission (Android and iOS; `unsupported` on Windows). */
   notifications: NotificationPermissionPort;
+  /** Push registration and taps. Unsupported on Windows; registration waits on the notification permission. */
+  push: PushPort;
   /** Local confirmations for acts finished in the app (publish, delivery). Silent where unsupported. */
   localNotifier: LocalNotifier;
   /** When to explain the notification permission and the memory of the answer. */
@@ -84,6 +87,8 @@ export interface ComposeParts {
   /** The notification permission. Defaults to one that reports `unsupported`. */
   notifications?: NotificationPermissionPort;
   localNotifier?: LocalNotifier;
+  /** Defaults to unsupported, so nothing registers in tests or on Windows. */
+  push?: PushPort;
   /** The gallery a copy of a photo can be saved to. Defaults to one that is not available, so nothing offers to save. */
   photoGallery?: PhotoGallery;
   builtAt?: string;
@@ -166,6 +171,7 @@ export function composeWith(parts: ComposeParts): AppServices {
     kv,
     notifications,
     localNotifier: parts.localNotifier ?? silentNotifier,
+    push: parts.push ?? unsupportedPush,
     notificationAsk: createNotificationAsk({ kv, permission: notifications }),
     photoGallery: parts.photoGallery ?? unavailableGallery,
     gallerySetting: createGallerySetting(kv),

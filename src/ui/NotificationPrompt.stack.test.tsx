@@ -45,11 +45,10 @@ describe('the notification explanation over the real work list and the real perm
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('never shows on iOS, and never asks the plugin there', async () => {
+  it('shows on iOS too: the permission mapping no longer reports unsupported there', async () => {
     const { plugin } = await mountOverList('prompt', 'ios');
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(plugin.checkPermissions).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(plugin.checkPermissions).toHaveBeenCalled();
   });
 
   it('"Not now" records declined and the explanation does not come back after a fresh mount of the same device', async () => {

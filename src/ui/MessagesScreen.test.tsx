@@ -36,6 +36,7 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
             fromRole: 'client',
             fromName: 'Jane Doe',
             body: 'Can we move to Friday?',
+            attachments: [{ id: 'a1', name: 'floor-plan.pdf', size: 2048, type: 'application/pdf' }],
             createdAt: new Date(2026, 11, 17, 10, 0).getTime(),
             readAt: null,
           },
@@ -43,6 +44,10 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
       }),
     ),
     sendMessage: vi.fn(() => Promise.resolve()),
+    uploadMessageAttachment: vi.fn(() =>
+      Promise.resolve({ id: 'a2', key: 't/messages/contact-c1/a2.pdf', name: 'notes.pdf', size: 10, type: 'application/pdf', uploadedAt: 1 }),
+    ),
+    downloadMessageAttachment: vi.fn(() => Promise.resolve(new Uint8Array([1, 2, 3]))),
     ...overrides,
   } as unknown as HubApi;
 }
@@ -68,6 +73,45 @@ describe('MessagesScreen', () => {
     const api = fakeApi({ listThreads: vi.fn(() => Promise.reject(new HubError('refused', 403))) });
     render(<MessagesScreen api={api} />);
     expect(await screen.findByText(/not available for your role/)).toBeInTheDocument();
+  });
+
+  it('shows attachments, opens one through the system viewer, and attaches a file', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    const files = {
+      writeCacheChunks: vi.fn(async (path: string, chunks: AsyncIterable<Uint8Array>) => {
+        for await (const chunk of chunks) void chunk;
+        return `file:///cache/${path}`;
+      }),
+      removeCache: vi.fn(() => Promise.resolve()),
+    };
+    const sharer = { share: vi.fn(() => Promise.resolve()) };
+    render(<MessagesScreen api={api} initialContactId="c1" files={files} sharer={sharer} />);
+    const link = await screen.findByRole('link', { name: /floor-plan\.pdf/ });
+    await user.click(link);
+    expect(api.downloadMessageAttachment).toHaveBeenCalledWith('c1', 'a1');
+    expect(files.writeCacheChunks).toHaveBeenCalledWith('message-attachments/a1-floor-plan.pdf', expect.anything());
+    expect(sharer.share).toHaveBeenCalledWith('file:///cache/message-attachments/a1-floor-plan.pdf');
+    expect(files.removeCache).toHaveBeenCalledWith('message-attachments/a1-floor-plan.pdf');
+
+    const input = screen.getByLabelText(/attach/i, { selector: 'input' });
+    await user.upload(input, new File(['x'], 'notes.pdf', { type: 'application/pdf' }));
+    expect(api.uploadMessageAttachment).toHaveBeenCalledWith('c1', expect.any(File));
+    expect(api.sendMessage).toHaveBeenCalledWith('c1', 'notes.pdf', [
+      expect.objectContaining({ id: 'a2', name: 'notes.pdf' }),
+    ]);
+  });
+
+  it('refuses an attachment offline and uploads nothing', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    render(<MessagesScreen api={api} initialContactId="c1" network={{ online: () => Promise.resolve(false), onChange: () => () => undefined }} />);
+    expect(await screen.findByRole('heading', { name: 'Jane Doe' })).toBeInTheDocument();
+    const input = screen.getByLabelText(/attach/i, { selector: 'input' });
+    await user.upload(input, new File(['x'], 'notes.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText(/You are offline/)).toBeInTheDocument();
+    expect(api.uploadMessageAttachment).not.toHaveBeenCalled();
+    expect(api.sendMessage).not.toHaveBeenCalled();
   });
 
   it('refuses a reply offline and sends nothing', async () => {

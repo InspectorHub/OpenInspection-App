@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Push notifications. Xcode writes the production value into an
+	     archive build when the provisioning profile carries it; the
+	     development value here is what a debug build registers with.
+	     The Push Notifications capability must be enabled on the app
+	     identifier for signing to accept this. -->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>

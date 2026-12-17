@@ -670,6 +670,14 @@ than the plugin's own documentation promises.
 
 
 
+## Push notifications
+
+The app registers for push once the notification permission is granted and the person is signed in; signing out unregisters the device. Delivery needs three things outside this repository, and without any of them the app still works — registration answers, nothing arrives, and the in-app inbox is unaffected:
+
+- **Android:** a Firebase project whose `google-services.json` is placed in `android/app/` (the Gradle build already applies the google-services plugin only when the file is present). Without it the device gets no FCM token.
+- **iOS:** the Push Notifications capability enabled on the `io.inspectorhub.app` app identifier. The `aps-environment` entitlement is already in `ios/App/App/App.entitlements` and the registration forwarding is in `AppDelegate.swift`; signing refuses the entitlement until the capability exists on the identifier.
+- **Server:** the deployment's push credentials (`PUSH_FCM_SERVICE_ACCOUNT` for Android; `PUSH_APNS_KEY`, `PUSH_APNS_KEY_ID` and `PUSH_APNS_TEAM_ID` for iOS), documented with the server's integration guides. The credentials belong to the app identity that issued the device token, so only the publisher's deployment can push to the published app.
+
 ## Memory
 
 

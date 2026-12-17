@@ -6,7 +6,7 @@ import { useActionLatch } from './latch';
 import { useWaitingCount } from './use-waiting-count';
 
 export interface NotificationPromptProps {
-  services: Pick<AppServices, 'db' | 'notificationAsk'>;
+  services: Pick<AppServices, 'db' | 'notificationAsk' | 'platform'>;
   /** How many exports have been closed so far. The first one is a moment to explain the permission. */
   exportsClosed: number;
   /** True while another dialog is open: the explanation waits and shows when the way is clear. */
@@ -29,7 +29,8 @@ function UnsentWatcher({ db, timers, onUnsent }: { db: AppServices['db']; timers
 
 /**
  * Asks for the notification permission at a moment the person can see why: the first time something is waiting to upload, or the
- * first time an export closes. A short explanation of our own comes first, then Android's prompt. Only a deliberate answer ends
+ * first time an export closes. A short explanation of our own comes first, then the system's prompt. The words name what the
+ * permission is for on that platform: upload progress on Android, reaching a closed app on iOS. Only a deliberate answer ends
  * it: "Not now" and the system's reply are both remembered, so this never comes back (Settings keeps the way to turn it on
  * later). Back, Escape and a tap outside only put the question off: the next export close, or the next fresh batch of waiting
  * work, asks again. Renders nothing where no permission is needed.
@@ -81,8 +82,12 @@ export function NotificationPrompt({ services, exportsClosed, suspended, timers 
       {due && <UnsentWatcher db={services.db} timers={timers} onUnsent={() => setWanted(true)} />}
       {due && wanted && !suspended && (
         <ConfirmDialog
-          title="Show upload progress?"
-          description="While photos and videos upload in the background, Android shows a notification. Allow notifications to see it. You can change this later in Settings."
+          title={services.platform === 'ios' ? 'Hear about new messages?' : 'Show upload progress?'}
+          description={
+            services.platform === 'ios'
+              ? 'Allow notifications so a client message or a new booking can reach this app while it is closed. You can change this later in Settings.'
+              : 'While photos and videos upload in the background, Android shows a notification. Allow notifications to see it, and so a client message or a new booking can reach a closed app. You can change this later in Settings.'
+          }
           confirmLabel="Allow notifications"
           cancelLabel="Not now"
           busy={busy}

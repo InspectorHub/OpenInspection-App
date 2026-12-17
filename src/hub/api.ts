@@ -154,8 +154,27 @@ export interface ThreadMessage {
   fromRole: string;
   fromName: string | null;
   body: string;
+  /** Files carried by the message, as the thread lists them. */
+  attachments: MessageAttachment[];
   createdAt: number;
   readAt: number | null;
+}
+
+/** One file on a message, as shown in the thread. The bytes come from `downloadMessageAttachment`. */
+export interface MessageAttachment {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+}
+
+/**
+ * The descriptor an upload answers with; posting it back with the message
+ * attaches the file. Only the id and key are believed by the server.
+ */
+export interface MessageAttachmentDescriptor extends MessageAttachment {
+  key: string;
+  uploadedAt: number;
 }
 
 export interface MessageConversation {
@@ -388,7 +407,20 @@ export interface HubApi {
   reschedule(inspectionId: string, startMs: number): Promise<void>;
   listThreads(): Promise<MessageThread[]>;
   getThread(contactId: string): Promise<MessageConversation>;
-  sendMessage(contactId: string, body: string): Promise<void>;
+  sendMessage(contactId: string, body: string, attachments?: MessageAttachmentDescriptor[]): Promise<void>;
+  /** Uploads one file into the contact thread; the descriptor attaches it to the next message sent there. */
+  uploadMessageAttachment(contactId: string, file: File): Promise<MessageAttachmentDescriptor>;
+  /** The attachment's bytes, for handing to the system viewer. */
+  downloadMessageAttachment(contactId: string, attachmentId: string): Promise<Uint8Array>;
+  /**
+   * Registers this device for push with the signed-in workspace.
+   * `pushConfigured` is false when the server has no push credentials for
+   * this platform: the registration is stored, but nothing will arrive
+   * until the server is configured.
+   */
+  registerPushDevice(platform: 'android' | 'ios', token: string): Promise<{ registered: boolean; pushConfigured: boolean }>;
+  /** Drops this device's registration for the signed-in workspace (sign-out). */
+  unregisterPushDevice(token: string): Promise<void>;
   unreadMessageCount(): Promise<number>;
   listContacts(query: string): Promise<ContactSummary[]>;
   getContact(contactId: string): Promise<ContactDetail>;
@@ -539,6 +571,35 @@ export function createHubApi(deps: HubApiDeps): HubApi {
     }
     if (res.status < 200 || res.status >= 300) throw new HubError('server', res.status);
     return res.json;
+  }
+
+  /** The same answer rules as `request`, for an upload or a binary download. */
+  async function rawRequest(
+    method: 'GET' | 'POST',
+    path: string,
+    options: { form?: FormData; binary?: boolean; maxBytes: number },
+  ): Promise<{ json: unknown; bytes: Uint8Array | null }> {
+    const token = await deps.tokens.getAccessToken(deps.origin).catch(() => null);
+    if (token === null) throw new HubError('auth');
+    let res;
+    try {
+      res = await deps.http.request({
+        url: `${deps.origin}${path}`,
+        method,
+        headers: { ...headers, Authorization: `Bearer ${token}` },
+        ...(options.form === undefined ? {} : { form: options.form }),
+        ...(options.binary === true ? { binary: true } : {}),
+        maxBytes: options.maxBytes,
+      });
+    } catch {
+      throw new HubError('unreachable');
+    }
+    if (res.status === 401) throw new HubError('auth', res.status);
+    if (res.status === 403 || res.status === 400 || res.status === 404 || res.status === 409 || res.status === 413 || res.status === 422 || res.status === 429) {
+      throw new HubError('refused', res.status, errorCodeOf(res.json));
+    }
+    if (res.status < 200 || res.status >= 300) throw new HubError('server', res.status);
+    return { json: res.json, bytes: res.bytes ?? null };
   }
 
   return {
@@ -780,6 +841,7 @@ export function createHubApi(deps: HubApiDeps): HubApi {
             fromRole: str(row.fromRole) ?? '',
             fromName: strOrNull(row.fromName),
             body: row.body,
+            attachments: messageAttachments(row.attachments),
             createdAt,
             readAt: epochMs(row.readAt),
           }];
@@ -787,8 +849,54 @@ export function createHubApi(deps: HubApiDeps): HubApi {
       };
     },
 
-    async sendMessage(contactId, body) {
-      await request('POST', `/api/messages/threads/${encodeURIComponent(contactId)}`, { body });
+    async sendMessage(contactId, body, attachments) {
+      await request('POST', `/api/messages/threads/${encodeURIComponent(contactId)}`, {
+        body,
+        ...(attachments === undefined || attachments.length === 0 ? {} : { attachments }),
+      });
+    },
+
+    async uploadMessageAttachment(contactId, file) {
+      const form = new FormData();
+      form.append('file', file);
+      const { json } = await rawRequest(
+        'POST', `/api/messages/threads/${encodeURIComponent(contactId)}/upload`,
+        { form, maxBytes: MAX_BYTES },
+      );
+      const data = dataOf(json);
+      if (!isRecord(data)) throw new HubError('invalid');
+      const id = str(data.id);
+      const key = str(data.key);
+      if (id === null || key === null) throw new HubError('invalid');
+      return {
+        id,
+        key,
+        name: str(data.name) ?? file.name,
+        size: num(data.size) ?? file.size,
+        type: str(data.type) ?? file.type,
+        uploadedAt: num(data.uploadedAt) ?? Date.now(),
+      };
+    },
+
+    async downloadMessageAttachment(contactId, attachmentId) {
+      const { bytes } = await rawRequest(
+        'GET',
+        `/api/messages/threads/${encodeURIComponent(contactId)}/attachments/${encodeURIComponent(attachmentId)}`,
+        // The server's attachment cap is 10 MB; a little headroom, no more.
+        { binary: true, maxBytes: 11 * 1024 * 1024 },
+      );
+      if (bytes === null) throw new HubError('invalid');
+      return bytes;
+    },
+
+    async registerPushDevice(platform, token) {
+      const data = dataOf(await request('POST', '/api/notifications/devices', { platform, token }));
+      if (!isRecord(data)) throw new HubError('invalid');
+      return { registered: data.registered === true, pushConfigured: data.pushConfigured === true };
+    },
+
+    async unregisterPushDevice(token) {
+      await request('POST', '/api/notifications/devices/unregister', { token });
     },
 
     async unreadMessageCount() {
@@ -1165,6 +1273,21 @@ function sendOutcome(data: unknown): SendOutcome {
         })
       : [],
   };
+}
+
+/** Attachments on a message row; a malformed entry is dropped, never guessed at. */
+function messageAttachments(value: unknown): MessageAttachment[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).flatMap((row) => {
+    const id = str(row.id);
+    if (id === null) return [];
+    return [{
+      id,
+      name: str(row.name) ?? 'Attachment',
+      size: num(row.size) ?? 0,
+      type: str(row.type) ?? 'application/octet-stream',
+    }];
+  });
 }
 
 /** Message timestamps arrive as epoch-ms numbers or ISO strings depending on the row's age; both read the same. */

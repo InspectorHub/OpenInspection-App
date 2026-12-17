@@ -137,6 +137,42 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     refreshUnread();
   }, [refreshUnread, tab, moreSurface]);
   useEffect(() => services.onTokenVerified(refreshUnread), [services, refreshUnread]);
+  // Push: register this device with the workspace whenever the sign-in is
+  // known good (and once on mount for a stored session), so a token the
+  // system rotated reaches the server. Registration never prompts — the
+  // permission question stays with the ask and Settings — and a server
+  // without push credentials simply answers that nothing will arrive.
+  useEffect(() => {
+    const platform = services.platform;
+    if (!services.push.supported || platform === 'windows') return;
+    const register = (): void => {
+      void services.push.start((token) => {
+        void hubApi.registerPushDevice(platform, token).catch(() => undefined);
+      });
+    };
+    register();
+    return services.onTokenVerified(register);
+  }, [services, hubApi]);
+  // A tapped notification opens the inspection it names; one that names
+  // none lands on the notifications list. A foreground arrival only
+  // refreshes the badges — the notice is already in the inbox.
+  useEffect(() => {
+    const offTap = services.push.onTap((tap) => {
+      refreshUnread();
+      if (tap.inspectionId !== null) {
+        setDetailId(tap.inspectionId);
+      } else {
+        setDetailId(null);
+        setTab('more');
+        setMoreSurface('notifications');
+      }
+    });
+    const offForeground = services.push.onForeground(refreshUnread);
+    return () => {
+      offTap();
+      offForeground();
+    };
+  }, [services, refreshUnread]);
   // Which direction the guided move flow was opened in. It is set when leaving
   // Settings and read only by the move view.
   const [moveMode, setMoveMode] = useState<'leave' | 'arrive'>('leave');
@@ -458,6 +494,8 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           key={messageContactId ?? 'inbox'}
           api={hubApi}
           initialContactId={messageContactId}
+          files={services.files}
+          sharer={services.sharer}
           onUnreadMayChange={refreshUnread}
           {...(network === undefined ? {} : { network })}
         />

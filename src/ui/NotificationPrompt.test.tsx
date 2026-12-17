@@ -24,7 +24,7 @@ describe('NotificationPrompt', () => {
     await seedLocalData(world.db);
     const kv = createMemoryKeyValue();
     const permission = port();
-    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }) };
+    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }), platform: 'android' as const };
     const timers = createManualTimers();
     const view = render(<NotificationPrompt services={services} exportsClosed={0} suspended timers={timers} />);
     await waitFor(() => expect(timers.pending()).toBe(1));
@@ -40,7 +40,7 @@ describe('NotificationPrompt', () => {
     await seedLocalData(world.db);
     const kv = createMemoryKeyValue();
     const permission = port(() => Promise.reject(new Error('no activity')));
-    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }) };
+    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }), platform: 'android' as const };
     render(<NotificationPrompt services={services} exportsClosed={0} suspended={false} timers={createManualTimers()} />);
     const dialog = await screen.findByRole('alertdialog');
     await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Allow notifications' }));
@@ -53,7 +53,7 @@ describe('NotificationPrompt', () => {
     await seedLocalData(world.db);
     const kv = createMemoryKeyValue();
     const permission = port();
-    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }) };
+    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }), platform: 'android' as const };
     const layersBefore = escapeLayerCount();
     const view = render(<NotificationPrompt services={services} exportsClosed={0} suspended={false} timers={createManualTimers()} />);
     await screen.findByRole('alertdialog');
@@ -80,7 +80,7 @@ describe('NotificationPrompt', () => {
     await seedLocalData(world.db);
     const kv = createMemoryKeyValue();
     const permission = port();
-    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }) };
+    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }), platform: 'android' as const };
     const view = render(<NotificationPrompt services={services} exportsClosed={0} suspended={false} timers={createManualTimers()} />);
     const dialog = await screen.findByRole('alertdialog');
     await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Not now' }));
@@ -90,5 +90,18 @@ describe('NotificationPrompt', () => {
     view.rerender(<NotificationPrompt services={services} exportsClosed={1} suspended={false} timers={createManualTimers()} />);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('NotificationPrompt on iOS', () => {
+  it('words the question for push, not upload progress', async () => {
+    const world = await createSignedInWorld();
+    await seedLocalData(world.db);
+    const kv = createMemoryKeyValue();
+    const permission = port();
+    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }), platform: 'ios' as const };
+    render(<NotificationPrompt services={services} exportsClosed={1} suspended={false} timers={createManualTimers()} />);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Hear about new messages?' });
+    expect(within(dialog).getByText(/reach this app while it is closed/)).toBeInTheDocument();
   });
 });

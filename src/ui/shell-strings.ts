@@ -143,6 +143,7 @@ export interface ShellStrings {
   conversationLoading: string;
   conversationLoadFailed: string;
   conversationEmpty: string;
+  attachmentOpenFailed: string;
   youLabel: string;
   contactsTitle: string;
   contactsHint: string;
@@ -429,6 +430,7 @@ const EN: ShellStrings = {
   conversationLoading: 'Loading the conversation…',
   conversationLoadFailed: 'This conversation could not be loaded. Check your connection and try again.',
   conversationEmpty: 'No messages yet. Write the first one below.',
+  attachmentOpenFailed: 'That attachment could not be opened. Check your connection and try again.',
   youLabel: 'You',
   contactsTitle: 'Contacts',
   contactsHint: 'Clients, agents and other people on your inspections.',
@@ -715,6 +717,7 @@ const ES: ShellStrings = {
   conversationLoading: 'Cargando la conversación…',
   conversationLoadFailed: 'No se pudo cargar esta conversación. Revisa tu conexión e inténtalo de nuevo.',
   conversationEmpty: 'Aún no hay mensajes. Escribe el primero abajo.',
+  attachmentOpenFailed: 'No se pudo abrir ese adjunto. Revisa tu conexión e inténtalo de nuevo.',
   youLabel: 'Tú',
   contactsTitle: 'Contactos',
   contactsHint: 'Clientes, agentes y otras personas de tus inspecciones.',

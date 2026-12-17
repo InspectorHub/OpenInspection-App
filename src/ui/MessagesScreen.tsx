@@ -4,6 +4,8 @@ import { HubUiProvider, MessageThread as HubMessageThread } from '@inspectorhub/
 import { HubError, type HubApi, type MessageConversation, type MessageThread } from '../hub/api';
 import { hubMessagesFor } from '../hub/hub-messages';
 import type { Network } from '../platform/network';
+import type { Files } from '../platform/files';
+import type { Sharer } from '../export/share-package';
 import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings } from './shell-strings';
 import { useBackHandler } from './use-back-handler';
@@ -16,6 +18,9 @@ export interface MessagesScreenProps {
   network?: Pick<Network, 'online' | 'onChange'>;
   /** Told after a conversation is read or a reply lands, so unread badges can refresh. */
   onUnreadMayChange?(): void;
+  /** Where a downloaded attachment is staged for the system viewer. Without both, opening one says it cannot. */
+  files?: Pick<Files, 'writeCacheChunks' | 'removeCache'>;
+  sharer?: Sharer;
 }
 
 function isRefused(error: unknown): boolean {
@@ -28,10 +33,13 @@ function isRefused(error: unknown): boolean {
  * the shared hub thread (@inspectorhub/hub-ui), the same bubbles and
  * composer as the web app; this screen supplies the messages, the words
  * and the transport. Reading a thread marks it read on the server; a
- * reply posts into the same thread. Online only — a reply refuses
- * clearly offline and is never queued.
+ * reply posts into the same thread, and an attachment uploads into the
+ * thread then sends as a message carrying it — the same two steps as the
+ * web inbox. Online only — a reply or an attachment refuses clearly
+ * offline and is never queued. Opening an attachment downloads it and
+ * hands it to the system viewer.
  */
-export function MessagesScreen({ api, initialContactId = null, network, onUnreadMayChange }: MessagesScreenProps) {
+export function MessagesScreen({ api, initialContactId = null, network, onUnreadMayChange, files, sharer }: MessagesScreenProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
@@ -103,6 +111,69 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
     onUnreadMayChange?.();
   }
 
+  /**
+   * Attach: upload first, then send a message carrying the file. Offline
+   * refuses like a reply. Never throws — the shared thread does not catch
+   * an attach failure, so the refusal is said here.
+   */
+  async function attach(file: File): Promise<void> {
+    if (openId === null) return;
+    if (online === false) {
+      setError(strings.actionOffline);
+      return;
+    }
+    setError(null);
+    try {
+      const descriptor = await api.uploadMessageAttachment(openId, file);
+      await api.sendMessage(openId, descriptor.name, [descriptor]);
+    } catch {
+      setError(strings.attachmentOpenFailed);
+      return;
+    }
+    await loadConversation(openId);
+    onUnreadMayChange?.();
+  }
+
+  /**
+   * The shared thread renders an attachment as a link; there is no page to
+   * link to in the app, so the click is caught here, the bytes are
+   * downloaded through the signed-in API, staged in the cache and handed
+   * to the system viewer. The staged copy is removed afterwards.
+   */
+  async function openAttachment(attachmentId: string): Promise<void> {
+    if (openId === null) return;
+    const attachment = conversation?.messages
+      .flatMap((message) => message.attachments)
+      .find((entry) => entry.id === attachmentId);
+    if (attachment === undefined || files === undefined || sharer === undefined) {
+      setError(strings.attachmentOpenFailed);
+      return;
+    }
+    if (online === false) {
+      setError(strings.actionOffline);
+      return;
+    }
+    setError(null);
+    // The name comes from the server row; only its last segment is used as
+    // a file name, so it can never address outside the cache folder.
+    const safeName = attachment.name.split(/[\\/]/).pop() || 'attachment';
+    const path = `message-attachments/${attachment.id}-${safeName}`;
+    try {
+      const bytes = await api.downloadMessageAttachment(openId, attachmentId);
+      async function* chunks(): AsyncIterable<Uint8Array> {
+        yield bytes;
+      }
+      const uri = await files.writeCacheChunks(path, chunks());
+      try {
+        await sharer.share(uri);
+      } finally {
+        await files.removeCache(path).catch(() => undefined);
+      }
+    } catch {
+      setError(strings.attachmentOpenFailed);
+    }
+  }
+
   const when = (ms: number): string =>
     new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(ms);
 
@@ -135,6 +206,14 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
             <Body>{strings.conversationLoading}</Body>
           </div>
         ) : (
+          <div
+            onClickCapture={(event) => {
+              const anchor = (event.target as HTMLElement).closest?.('a[href^="#attachment-"]');
+              if (anchor === null || anchor === undefined) return;
+              event.preventDefault();
+              void openAttachment(anchor.getAttribute('href')?.slice('#attachment-'.length) ?? '');
+            }}
+          >
           <HubUiProvider messages={hubMessagesFor(language)}>
             <HubMessageThread
               messages={conversation.messages.map((message) => ({
@@ -146,11 +225,12 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
                 fromRole: message.fromRole,
                 fromName: message.fromName,
                 body: message.body,
-                attachments: [],
+                attachments: message.attachments,
                 createdAt: message.createdAt,
               }))}
-              attachmentHref={() => '#'}
+              attachmentHref={(attachmentId) => `#attachment-${attachmentId}`}
               onSend={send}
+              onAttach={attach}
               showAuthorRole
               emptyTitle={strings.conversationEmpty}
               emptyBody={strings.messagesNote}
@@ -158,6 +238,7 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
               timeZone={new Intl.DateTimeFormat(locale).resolvedOptions().timeZone}
             />
           </HubUiProvider>
+          </div>
         )}
       </Screen>
     );

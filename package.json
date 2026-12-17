@@ -51,6 +51,7 @@
     "@capacitor/local-notifications": "^9.0.0",
     "@capacitor/network": "^9.0.0",
     "@capacitor/preferences": "^9.0.0",
+    "@capacitor/push-notifications": "^9.0.0",
     "@capacitor/share": "^9.0.0",
     "@capawesome/capacitor-tab-bar": "^0.2.0",
     "@capgo/capacitor-file-sharer": "^9.0.0",
