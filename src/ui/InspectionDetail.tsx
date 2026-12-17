@@ -1,3 +1,4 @@
+import { FORMAT_LOCALE } from '../platform/format-locale';
 import { useCallback, useEffect, useState } from 'react';
 import type { DeliveryRecord, HubApi, HubDetail, Recipient } from '../hub/api';
 import { detailCacheKey, readCache, writeCache } from '../hub/cache';
@@ -47,7 +48,7 @@ type SendKind = 'email' | 'sms';
 export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, now = Date.now }: InspectionDetailProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
-  const locale = language === 'es' ? 'es-419' : 'en-US';
+  const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
   const online = useOnline(network);
   useBackHandler(() => {
     onBack();

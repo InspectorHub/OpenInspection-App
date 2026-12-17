@@ -1,3 +1,4 @@
+import { FORMAT_LOCALE } from '../platform/format-locale';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { HubApi, ScheduleEntry } from '../hub/api';
 import { readCache, scheduleCacheKey, writeCache } from '../hub/cache';
@@ -107,7 +108,7 @@ export interface CalendarScreenProps {
 export function CalendarScreen({ api, kv, origin, onOpenDetail, now = Date.now }: CalendarScreenProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
-  const locale = language === 'es' ? 'es-419' : 'en-US';
+  const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
   const [mode, setMode] = useState<'day' | 'week'>('week');
   const [anchor, setAnchor] = useState(() => civilDay(new Date(now())));
   const [entries, setEntries] = useState<ScheduleEntry[] | null>(null);

@@ -1,3 +1,4 @@
+import { FORMAT_LOCALE } from '../platform/format-locale';
 import { useCallback, useEffect, useState } from 'react';
 import type { HubApi, ScheduleEntry } from '../hub/api';
 import { readCache, scheduleCacheKey, writeCache } from '../hub/cache';
@@ -23,7 +24,7 @@ export interface OrdersScreenProps {
 export function OrdersScreen({ api, kv, origin, onOpenDetail, onCreate, now = Date.now }: OrdersScreenProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
-  const locale = language === 'es' ? 'es-419' : 'en-US';
+  const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
   const [entries, setEntries] = useState<ScheduleEntry[] | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
