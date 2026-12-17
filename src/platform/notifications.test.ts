@@ -64,7 +64,7 @@ describe('createNotificationPermission', () => {
 
 describe('createLocalNotifier', () => {
   it('schedules one immediate confirmation when permission is granted', async () => {
-    const schedule = vi.fn(() => Promise.resolve({}));
+    const schedule = vi.fn((_options: { notifications: { title: string; body: string; schedule: { at: Date } }[] }) => Promise.resolve({}));
     const pluginLike: NotificationPluginLike = {
       checkPermissions: () => Promise.resolve({ display: 'granted' }),
       requestPermissions: () => Promise.resolve({ display: 'granted' }),
@@ -72,9 +72,9 @@ describe('createLocalNotifier', () => {
     };
     await createLocalNotifier(pluginLike, 'android', () => 1000).notify('Report published', '1 Main St');
     expect(schedule).toHaveBeenCalledTimes(1);
-    const arg = schedule.mock.calls[0]?.[0] as { notifications: { title: string; body: string; schedule: { at: Date } }[] };
-    expect(arg.notifications[0]?.title).toBe('Report published');
-    expect(arg.notifications[0]?.schedule.at.getTime()).toBe(1500);
+    const arg = schedule.mock.calls[0]?.[0];
+    expect(arg?.notifications[0]?.title).toBe('Report published');
+    expect(arg?.notifications[0]?.schedule.at.getTime()).toBe(1500);
   });
 
   it('stays silent without permission, on Windows, and when the plugin fails', async () => {
