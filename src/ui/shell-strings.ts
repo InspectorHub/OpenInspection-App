@@ -112,6 +112,55 @@ export interface ShellStrings {
   actionFailed: string;
   actionOffline: string;
   noRecipients: string;
+  messagesEmpty: string;
+  messagesLoading: string;
+  messagesLoadFailed: string;
+  messagesRefused: string;
+  messagesUnread: string;
+  messagesUnreadOne: string;
+  conversationLoading: string;
+  conversationLoadFailed: string;
+  conversationEmpty: string;
+  replyLabel: string;
+  replyPlaceholder: string;
+  replySend: string;
+  replySending: string;
+  replyFailed: string;
+  youLabel: string;
+  contactsTitle: string;
+  contactsHint: string;
+  contactsSearch: string;
+  contactsSearchHint: string;
+  contactsEmpty: string;
+  contactsLoading: string;
+  contactsLoadFailed: string;
+  contactsRefused: string;
+  contactTypeClient: string;
+  contactTypeAgent: string;
+  contactTypeOther: string;
+  contactInspections: string;
+  contactInspectionsOne: string;
+  contactNoInspections: string;
+  contactNotes: string;
+  contactMessage: string;
+  notificationsTitle: string;
+  notificationsHint: string;
+  notificationsEmpty: string;
+  notificationsLoading: string;
+  notificationsLoadFailed: string;
+  notificationsUnread: string;
+  markAllRead: string;
+  reschedule: string;
+  rescheduleTitle: string;
+  rescheduleSave: string;
+  rescheduleSaving: string;
+  rescheduleDone: string;
+  rescheduleFailed: string;
+  rescheduleConflict: string;
+  newDate: string;
+  newTime: string;
+  notifyPublishedTitle: string;
+  notifySentTitle: string;
   appearanceTitle: string;
   theme: string;
   themeSystem: string;
@@ -135,8 +184,8 @@ const EN: ShellStrings = {
   role: 'Role',
   server: 'Server',
   messagesTitle: 'Messages',
-  messagesBody: 'Conversations with clients and agents are not in the app yet.',
-  messagesNote: 'For now, use the web app for messages. What was sent for an inspection — report emails and texts — is listed under Delivery records on its detail page.',
+  messagesBody: 'Conversations with clients and agents, newest first.',
+  messagesNote: 'What was sent for an inspection — report emails and texts — is listed under Delivery records on its detail page.',
   calendarTitle: 'Calendar',
   calendarDay: 'Day',
   calendarWeek: 'Week',
@@ -227,6 +276,55 @@ const EN: ShellStrings = {
   actionFailed: 'That did not work. Check your connection and try again.',
   actionOffline: 'You are offline. This needs a connection — reconnect and try again.',
   noRecipients: 'Nobody on this inspection can receive this yet. Add their email or phone in the web app.',
+  messagesEmpty: 'No conversations yet. When a client or agent writes, it shows here.',
+  messagesLoading: 'Loading conversations…',
+  messagesLoadFailed: 'Conversations could not be loaded. Check your connection and try again.',
+  messagesRefused: 'Messages are not available for your role. Use the web app for conversations.',
+  messagesUnread: '{count} unread',
+  messagesUnreadOne: '1 unread',
+  conversationLoading: 'Loading the conversation…',
+  conversationLoadFailed: 'This conversation could not be loaded. Check your connection and try again.',
+  conversationEmpty: 'No messages yet. Write the first one below.',
+  replyLabel: 'Reply',
+  replyPlaceholder: 'Write a message…',
+  replySend: 'Send message',
+  replySending: 'Sending…',
+  replyFailed: 'The message could not be sent. Check your connection and try again.',
+  youLabel: 'You',
+  contactsTitle: 'Contacts',
+  contactsHint: 'Clients, agents and other people on your inspections.',
+  contactsSearch: 'Search contacts',
+  contactsSearchHint: 'Search by name.',
+  contactsEmpty: 'No contacts match.',
+  contactsLoading: 'Loading contacts…',
+  contactsLoadFailed: 'Contacts could not be loaded. Check your connection and try again.',
+  contactsRefused: 'Contacts are not available for your role. Use the web app for contacts.',
+  contactTypeClient: 'Client',
+  contactTypeAgent: 'Agent',
+  contactTypeOther: 'Other',
+  contactInspections: '{count} inspections',
+  contactInspectionsOne: '1 inspection',
+  contactNoInspections: 'No inspections for this contact yet.',
+  contactNotes: 'Notes',
+  contactMessage: 'Message',
+  notificationsTitle: 'Notifications',
+  notificationsHint: 'What the server has flagged for you.',
+  notificationsEmpty: 'Nothing here yet.',
+  notificationsLoading: 'Loading notifications…',
+  notificationsLoadFailed: 'Notifications could not be loaded. Check your connection and try again.',
+  notificationsUnread: 'Unread',
+  markAllRead: 'Mark all read',
+  reschedule: 'Reschedule',
+  rescheduleTitle: 'Reschedule {address}',
+  rescheduleSave: 'Save new time',
+  rescheduleSaving: 'Saving…',
+  rescheduleDone: 'Rescheduled. The schedule below is up to date.',
+  rescheduleFailed: 'That did not work. Check the date and your connection, then try again.',
+  rescheduleConflict: 'That time overlaps other work and your company blocks overlapping bookings. Pick another time.',
+  newDate: 'New date',
+  newTime: 'New time',
+  notifyPublishedTitle: 'Report published',
+  notifySentTitle: 'Report sent',
   appearanceTitle: 'Appearance',
   theme: 'Theme',
   themeSystem: 'System',
@@ -250,8 +348,8 @@ const ES: ShellStrings = {
   role: 'Rol',
   server: 'Servidor',
   messagesTitle: 'Mensajes',
-  messagesBody: 'Las conversaciones con clientes y agentes aún no están en la app.',
-  messagesNote: 'Por ahora, usa la app web para los mensajes. Lo que se envió para una inspección — correos y mensajes de texto del informe — aparece en Registros de entrega, en su página de detalles.',
+  messagesBody: 'Conversaciones con clientes y agentes, las más recientes primero.',
+  messagesNote: 'Lo que se envió para una inspección — correos y mensajes de texto del informe — aparece en Registros de entrega, en su página de detalles.',
   calendarTitle: 'Calendario',
   calendarDay: 'Día',
   calendarWeek: 'Semana',
@@ -342,6 +440,55 @@ const ES: ShellStrings = {
   actionFailed: 'Eso no funcionó. Revisa tu conexión e inténtalo de nuevo.',
   actionOffline: 'Estás sin conexión. Esto necesita conexión: vuelve a conectarte e inténtalo de nuevo.',
   noRecipients: 'Nadie en esta inspección puede recibir esto todavía. Agrega su correo o teléfono en la app web.',
+  messagesEmpty: 'Aún no hay conversaciones. Cuando un cliente o agente escriba, aparecerá aquí.',
+  messagesLoading: 'Cargando conversaciones…',
+  messagesLoadFailed: 'No se pudieron cargar las conversaciones. Revisa tu conexión e inténtalo de nuevo.',
+  messagesRefused: 'Los mensajes no están disponibles para tu rol. Usa la app web para las conversaciones.',
+  messagesUnread: '{count} sin leer',
+  messagesUnreadOne: '1 sin leer',
+  conversationLoading: 'Cargando la conversación…',
+  conversationLoadFailed: 'No se pudo cargar esta conversación. Revisa tu conexión e inténtalo de nuevo.',
+  conversationEmpty: 'Aún no hay mensajes. Escribe el primero abajo.',
+  replyLabel: 'Responder',
+  replyPlaceholder: 'Escribe un mensaje…',
+  replySend: 'Enviar mensaje',
+  replySending: 'Enviando…',
+  replyFailed: 'No se pudo enviar el mensaje. Revisa tu conexión e inténtalo de nuevo.',
+  youLabel: 'Tú',
+  contactsTitle: 'Contactos',
+  contactsHint: 'Clientes, agentes y otras personas de tus inspecciones.',
+  contactsSearch: 'Buscar contactos',
+  contactsSearchHint: 'Busca por nombre.',
+  contactsEmpty: 'Ningún contacto coincide.',
+  contactsLoading: 'Cargando contactos…',
+  contactsLoadFailed: 'No se pudieron cargar los contactos. Revisa tu conexión e inténtalo de nuevo.',
+  contactsRefused: 'Los contactos no están disponibles para tu rol. Usa la app web para los contactos.',
+  contactTypeClient: 'Cliente',
+  contactTypeAgent: 'Agente',
+  contactTypeOther: 'Otro',
+  contactInspections: '{count} inspecciones',
+  contactInspectionsOne: '1 inspección',
+  contactNoInspections: 'Aún no hay inspecciones para este contacto.',
+  contactNotes: 'Notas',
+  contactMessage: 'Mensaje',
+  notificationsTitle: 'Notificaciones',
+  notificationsHint: 'Lo que el servidor ha marcado para ti.',
+  notificationsEmpty: 'Aún no hay nada aquí.',
+  notificationsLoading: 'Cargando notificaciones…',
+  notificationsLoadFailed: 'No se pudieron cargar las notificaciones. Revisa tu conexión e inténtalo de nuevo.',
+  notificationsUnread: 'Sin leer',
+  markAllRead: 'Marcar todo como leído',
+  reschedule: 'Reprogramar',
+  rescheduleTitle: 'Reprogramar {address}',
+  rescheduleSave: 'Guardar la nueva hora',
+  rescheduleSaving: 'Guardando…',
+  rescheduleDone: 'Reprogramado. El horario de abajo está actualizado.',
+  rescheduleFailed: 'Eso no funcionó. Revisa la fecha y tu conexión, luego inténtalo de nuevo.',
+  rescheduleConflict: 'Esa hora se solapa con otro trabajo y tu empresa bloquea las reservas solapadas. Elige otra hora.',
+  newDate: 'Nueva fecha',
+  newTime: 'Nueva hora',
+  notifyPublishedTitle: 'Informe publicado',
+  notifySentTitle: 'Informe enviado',
   appearanceTitle: 'Apariencia',
   theme: 'Tema',
   themeSystem: 'Sistema',

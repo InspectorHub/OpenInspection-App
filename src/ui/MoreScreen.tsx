@@ -1,36 +1,39 @@
 import type { ReactNode } from 'react';
 import { Body, Button, Heading, Screen } from './kit';
-import { useShellStrings } from './shell-strings';
-
-/** Messages are not in the app yet; the tab says so plainly and points at where delivery records live. */
-export function MessagesScreen() {
-  const strings = useShellStrings();
-  return (
-    <Screen wide>
-      <Heading>{strings.messagesTitle}</Heading>
-      <Body>{strings.messagesBody}</Body>
-      <Body>{strings.messagesNote}</Body>
-    </Screen>
-  );
-}
+import { fill, useShellStrings } from './shell-strings';
 
 export interface MoreScreenProps {
   roleLabel: string;
   origin: string;
   onSettings(): void;
+  onContacts(): void;
+  onNotifications(): void;
+  /** Unread server notifications, when known. */
+  unreadNotifications?: number;
   /** The sign-out control, supplied by the shell so its confirmation contract stays in one place. */
   signOut: ReactNode;
 }
 
-/** The More tab: Settings, the account facts, and sign out. */
-export function MoreScreen({ roleLabel, origin, onSettings, signOut }: MoreScreenProps) {
+/** The More tab: Contacts, Notifications, Settings, the account facts, and sign out. */
+export function MoreScreen({ roleLabel, origin, onSettings, onContacts, onNotifications, unreadNotifications = 0, signOut }: MoreScreenProps) {
   const strings = useShellStrings();
   return (
     <Screen wide>
       <Heading>{strings.moreTitle}</Heading>
-      <Button variant="secondary" onClick={onSettings}>
-        {strings.moreSettings}
-      </Button>
+      <div className="flex flex-col gap-3">
+        <Button variant="secondary" onClick={onContacts}>
+          {strings.contactsTitle}
+        </Button>
+        <Button variant="secondary" onClick={onNotifications}>
+          {strings.notificationsTitle}
+          {unreadNotifications > 0
+            ? ` — ${unreadNotifications === 1 ? strings.messagesUnreadOne : fill(strings.messagesUnread, { count: String(unreadNotifications) })}`
+            : ''}
+        </Button>
+        <Button variant="secondary" onClick={onSettings}>
+          {strings.moreSettings}
+        </Button>
+      </div>
       <Body>{strings.moreSettingsHint}</Body>
       <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-base">
         <dt className="text-ih-fg-3">{strings.role}</dt>
