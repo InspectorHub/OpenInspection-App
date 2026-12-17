@@ -1,6 +1,6 @@
 # OpenInspection App
 
-The native client for [OpenInspection](https://github.com/InspectorHub/OpenInspection): the inspector's mobile workbench. Android and iOS use Capacitor; Windows uses Electron. The field editor is offline-first — inspectors capture data without a network and sync when one is available — and the workbench around it (schedule and rescheduling, booking a new inspection, inspection detail, sending or retracting a report, messages with clients and agents, contacts, and notifications) works online against the server, showing the last saved copy when the server cannot be reached.
+The native client for [OpenInspection](https://github.com/InspectorHub/OpenInspection): the inspector's mobile workbench. Android and iOS use Capacitor; Windows uses Electron. The field editor is offline-first — inspectors capture data without a network and sync when one is available — and the workbench around it (schedule, rescheduling and reassignment, booking a new inspection, inspection detail, sending or retracting a report, collecting the client's agreement signature on site, messages with clients and agents including file attachments, contacts, notifications and push registration, invoices with payment requests and recording payments taken on site, and the recycle bin) works online against the server, showing the last saved copy of the schedule and an inspection's detail when the server cannot be reached. Workbench writes refuse clearly offline instead of queueing. Push delivery also needs the server and platform setup described in [docs/guides/development.md](docs/guides/development.md); without it nothing arrives and the in-app inbox is unaffected.
 
 - App ID: `io.inspectorhub.app`
 - Stack: Vite, React 19, TypeScript, Capacitor 9
@@ -8,7 +8,7 @@ The native client for [OpenInspection](https://github.com/InspectorHub/OpenInspe
 
 ## Downloads and platforms
 
-The current published release is [v0.1.2](https://github.com/InspectorHub/OpenInspection-App/releases/tag/v0.1.2).
+The current published release is [v0.1.2](https://github.com/InspectorHub/OpenInspection-App/releases/tag/v0.1.2). This page describes `main`: the mobile-workbench expansion above (and the staff sign-in below) is on `main` and is **not in the v0.1.2 downloads** — `package.json` still carries version 0.1.2, and no release containing the workbench has been cut yet.
 
 | Platform | Availability | Minimum version |
 |---|---|---|
@@ -21,7 +21,7 @@ On first run, the app defaults to the hosted InspectorHub service at `https://ap
 
 ## Who can sign in
 
-**Owner**, **manager**, **inspector**, and **staff** (office staff) accounts can sign in to the app. Staff see the booking and delivery side — the order list, the schedule, booking, and report sending — without the offline download and editor actions, which belong to field roles. **Agent** accounts cannot sign in: after signing in on the server's page, the app refuses the account with "This account type cannot use the app." That is expected, not a password or server problem — agents use the web report links instead.
+**Owner**, **manager**, **inspector**, and **staff** (office staff) accounts can sign in to the app. Staff get the same four workbench tabs (Work, Calendar, Messages, More), with the online order list on Work instead of the offline work list, and without the offline download, editor, publish or retract actions, which belong to field roles. The other workbench surfaces stay subject to the server's permissions: for example the recycle bin is refused for staff, recording a payment needs the company-finance permission, and on-site agreement signing is gated like sending the agreement. **Agent** accounts cannot sign in: after signing in on the server's page, the app refuses the account with "This account type cannot use the app." That is expected, not a password or server problem — agents use the web report links instead.
 
 The complete tenant data-package export, restore, and guided move tools are desktop-only and are available in the Windows app under Settings. They are not available in the Android or iOS app.
 

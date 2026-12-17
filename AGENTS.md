@@ -1,6 +1,6 @@
 # OpenInspection App agent guide
 
-This repository contains the native client for Android, iOS, and Windows: an offline-first field editor inside an online-first mobile workbench (schedule, booking, inspection detail, report delivery). See `DESIGN.md` for the positioning and which surfaces are offline-first versus online-first with a read cache.
+This repository contains the native client for Android, iOS, and Windows: an offline-first field editor inside an online-first mobile workbench (schedule, booking, inspection detail, report delivery, on-site agreement signing, messages with attachments, contacts, notifications and push registration, invoices and payments, and the recycle bin). It is not a field-only tool: owner, manager, inspector and staff accounts sign in (staff get the online order list and no editor actions; agents cannot sign in). See `DESIGN.md` for the positioning and which surfaces are offline-first versus online-first with a read cache.
 
 ## Commands
 

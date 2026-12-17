@@ -590,6 +590,14 @@ with a team of your own; this repository does not document that path.
 
 
 
+### The iOS native tab bar
+
+On iOS the signed-in bottom tabs are the native `UITabBar` — Liquid Glass on iOS 26, the classic bar before it — through `@capawesome/capacitor-tab-bar` (version range in `package.json`), driven from `src/ui/native-tab-bar.ts` and enabled only when the platform is iOS. `npx cap sync ios` copies the plugin's Swift package into `ios/App/CapApp-SPM`, so a sync is required after installing or updating it. The four tabs carry the same worded labels as the web bar, SF Symbol icons, and system badges for unread messages and notifications (capped at `99+`). The bar stays visible over pushed detail and list surfaces and hides for task flows (the editor, booking, Settings, import).
+
+Android, Windows and web keep the web tab bar (`src/ui/TabBar.tsx`). It is also the iOS fallback: if the plugin fails to load, or a `setTabs`/`show` call fails, the hook reports inactive and the caller renders the web bar instead, so navigation never disappears. There is no switch to force the fallback by hand; `src/ui/native-tab-bar.test.tsx` covers it with a fake plugin, together with the label/icon/badge mapping, selection sync and tap forwarding.
+
+**Verification.** The simulator smoke job signs in to nothing and screenshots the server-setup screen, so it does not verify the signed-in native bar's appearance, taps or badges. Check those signed in, on a simulator or a device: the four tabs with worded labels, tapping each tab, unread badges, the bar hiding in the editor and booking and returning afterwards, and both looks — iOS 26 (Liquid Glass) and an earlier iOS (classic bar). Until that check is recorded for a build, treat the native bar's on-device appearance as unverified; the unit tests prove the wiring, not the rendering.
+
 ### Inspecting the web view
 
 
@@ -674,7 +682,7 @@ than the plugin's own documentation promises.
 
 The app registers for push once the notification permission is granted and the person is signed in; signing out unregisters the device. Delivery needs three things outside this repository, and without any of them the app still works — registration answers, nothing arrives, and the in-app inbox is unaffected:
 
-- **Android:** a Firebase project whose `google-services.json` is placed in `android/app/` (the Gradle build already applies the google-services plugin only when the file is present). Without it the device gets no FCM token.
+- **Android:** a Firebase project whose `google-services.json` is placed in `android/app/` (the Gradle build already applies the google-services plugin only when the file is present). Without it the device gets no FCM token. The file is git-ignored and no workflow injects it, so a workflow-built release APK has no FCM configuration until the release process supplies one — see `docs/guides/release.md`.
 - **iOS:** the Push Notifications capability enabled on the `io.inspectorhub.app` app identifier. The `aps-environment` entitlement is already in `ios/App/App/App.entitlements` and the registration forwarding is in `AppDelegate.swift`; signing refuses the entitlement until the capability exists on the identifier.
 - **Server:** the deployment's push credentials (`PUSH_FCM_SERVICE_ACCOUNT` for Android; `PUSH_APNS_KEY`, `PUSH_APNS_KEY_ID` and `PUSH_APNS_TEAM_ID` for iOS), documented with the server's integration guides. The credentials belong to the app identity that issued the device token, so only the publisher's deployment can push to the published app.
 
