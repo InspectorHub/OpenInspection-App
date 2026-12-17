@@ -22,6 +22,7 @@ import type { LocalNotifier } from '../platform/notifications';
 import { copyLink } from '../hub/share-link';
 import { moneyLabel } from './InvoicesScreen';
 import { useBackHandler } from './use-back-handler';
+import { AgreementSign } from './AgreementSign';
 
 export interface InspectionDetailProps {
   api: HubApi;
@@ -83,6 +84,10 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
   const online = useOnline(network);
   useBackHandler(() => {
+    if (signing) {
+      setSigning(false);
+      return true;
+    }
     onBack();
     return true;
   });
@@ -105,6 +110,7 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
   const [reassignRefused, setReassignRefused] = useState(false);
   const [nextInspectorId, setNextInspectorId] = useState('');
   const [confirmingPayment, setConfirmingPayment] = useState(false);
+  const [signing, setSigning] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -292,6 +298,20 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
       phone: recipient.phone,
     }));
 
+  if (signing) {
+    return (
+      <Screen wide>
+        <AgreementSign
+          api={api}
+          inspectionId={inspectionId}
+          onBack={() => setSigning(false)}
+          onSigned={() => setReloads((count) => count + 1)}
+          {...(network === undefined ? {} : { network })}
+        />
+      </Screen>
+    );
+  }
+
   return (
     <Screen wide>
       <BackLink label={strings.backLabel} ariaLabel={`${strings.backLabel}: ${strings.detailTitle}`} onClick={onBack} />
@@ -352,6 +372,22 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
           {onOpenEditor !== undefined && (
             <Button variant="secondary" onClick={onOpenEditor}>
               {strings.openEditor}
+            </Button>
+          )}
+
+          {detail.agreementSigned !== true && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (online === false) {
+                  setError(strings.actionOffline);
+                  return;
+                }
+                setError(null);
+                setSigning(true);
+              }}
+            >
+              {strings.signOnSite}
             </Button>
           )}
 

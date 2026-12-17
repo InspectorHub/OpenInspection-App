@@ -194,4 +194,24 @@ describe('InspectionDetail', () => {
     await waitFor(() => expect(requestPayment).toHaveBeenCalledWith('insp-1'));
     expect(await screen.findByText(/Payment request sent/)).toBeInTheDocument();
   });
+
+  it('offers on-site agreement signing until the agreement is signed', async () => {
+    const user = userEvent.setup();
+    const getAgreement = vi.fn(() =>
+      Promise.resolve({
+        name: 'Standard Agreement',
+        content: '<p>Terms</p>',
+        signers: [{ id: 's1', name: 'Jane Doe', email: 'jane@example.test', role: 'client', status: 'sent' }],
+        disclosure: null,
+      }),
+    );
+    renderDetail(fakeApi({ getAgreement }));
+    await user.click(await screen.findByRole('button', { name: 'Sign agreement on site' }));
+    expect(await screen.findByText('Sign the agreement on site')).toBeInTheDocument();
+    expect(getAgreement).toHaveBeenCalledWith('insp-1');
+    cleanup();
+    renderDetail(fakeApi({ getDetail: vi.fn(() => Promise.resolve(detail({ agreementSigned: true }))) }));
+    await screen.findByText('123 Main St');
+    expect(screen.queryByRole('button', { name: 'Sign agreement on site' })).toBeNull();
+  });
 });

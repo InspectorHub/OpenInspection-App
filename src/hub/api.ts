@@ -298,6 +298,39 @@ export interface FinanceContext {
   canManageFinance: boolean;
 }
 
+
+/** One signer on the inspection's agreement envelope, as the on-site surface lists them. */
+export interface AgreementSigner {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  /** pending / sent / viewed / signed / declined / expired (display status). */
+  status: string;
+}
+
+/**
+ * The on-site signing surface: the pinned agreement snapshot the signer
+ * reads, the envelope's signers, and the platform language disclosure
+ * that sits beside the agreement (served by the server so the app shows
+ * the current copy, never its own). Null when no agreement template
+ * exists yet.
+ */
+export interface OnSiteAgreement {
+  name: string;
+  content: string;
+  signers: AgreementSigner[];
+  disclosure: { label: string; html: string } | null;
+}
+
+export interface SignAgreementInput {
+  signerId: string;
+  /** PNG data-URL of the drawn signature. */
+  signatureBase64: string;
+  onBehalfOf?: string;
+  onBehalfDisclaimer?: string;
+}
+
 export interface InspectorOption {
   id: string;
   email: string;
@@ -408,6 +441,20 @@ export interface HubApi {
     paymentId: string,
     input: { correctedAmountCents: number; reason: string },
   ): Promise<PaymentLedgerRow>;
+  /**
+   * The on-site signing surface for one inspection. Fetching it
+   * find-or-creates the signing envelope, so it is gated like sending:
+   * refused (403) when the caller is not on the inspection and does not
+   * hold scheduleOthers. Null when no agreement template exists yet.
+   */
+  getAgreement(inspectionId: string): Promise<OnSiteAgreement | null>;
+  /**
+   * Records a signature drawn on this device against the envelope's
+   * signer — the same record the emailed link would have produced.
+   * Signing again for an already-signed signer answers success without
+   * recording anything new; a declined or expired signer refuses (409).
+   */
+  signAgreement(inspectionId: string, input: SignAgreementInput): Promise<{ alreadySigned: boolean }>;
   /** The assignee picker's list; refused without the schedule-others capability. */
   listInspectors(): Promise<InspectorOption[]>;
   /** Reassign the lead inspector (null unassigns), keeping the booked start. */
@@ -933,6 +980,47 @@ export function createHubApi(deps: HubApiDeps): HubApi {
       const payment = isRecord(data) ? paymentLedgerRow(data) : null;
       if (payment === null) throw new HubError('invalid');
       return payment;
+    },
+
+
+    async getAgreement(inspectionId) {
+      const data = dataOf(await request('GET', `/api/inspections/${encodeURIComponent(inspectionId)}/agreement`));
+      if (!isRecord(data)) throw new HubError('invalid');
+      if (data.agreement === null || data.agreement === undefined) return null;
+      if (!isRecord(data.agreement)) throw new HubError('invalid');
+      const name = str(data.agreement.name);
+      const content = typeof data.agreement.content === 'string' ? data.agreement.content : null;
+      if (name === null || content === null) throw new HubError('invalid');
+      const signers = Array.isArray(data.signers) ? data.signers.filter(isRecord) : [];
+      const disclosure = isRecord(data.disclosure) ? data.disclosure : null;
+      return {
+        name,
+        content,
+        signers: signers.flatMap((row) => {
+          const id = str(row.id);
+          const signerName = str(row.name);
+          if (id === null || signerName === null) return [];
+          return [{
+            id,
+            name: signerName,
+            email: typeof row.email === 'string' ? row.email : '',
+            role: str(row.role) ?? '',
+            status: str(row.status) ?? '',
+          }];
+        }),
+        disclosure:
+          disclosure !== null && typeof disclosure.label === 'string' && typeof disclosure.html === 'string'
+            ? { label: disclosure.label, html: disclosure.html }
+            : null,
+      };
+    },
+
+    async signAgreement(inspectionId, input) {
+      const data = dataOf(
+        await request('POST', `/api/inspections/${encodeURIComponent(inspectionId)}/sign`, input),
+      );
+      if (!isRecord(data) || data.signed !== true) throw new HubError('invalid');
+      return { alreadySigned: data.alreadySigned === true };
     },
 
     async listInspectors() {
