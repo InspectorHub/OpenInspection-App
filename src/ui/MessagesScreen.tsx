@@ -155,7 +155,7 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
               emptyTitle={strings.conversationEmpty}
               emptyBody={strings.messagesNote}
               locale={locale}
-              timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+              timeZone={new Intl.DateTimeFormat(locale).resolvedOptions().timeZone}
             />
           </HubUiProvider>
         )}
