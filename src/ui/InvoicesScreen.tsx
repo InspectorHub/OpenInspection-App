@@ -92,9 +92,10 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
   const [confirmingSend, setConfirmingSend] = useState(false);
   const [reloads, setReloads] = useState(0);
   // The payments dialog: the ledger rows, the company's timezone (the date
-  // on a payment is read in that zone, never the phone's), the last write's
-  // outcome for its banner, and a refused overpayment waiting on the
-  // person's deliberate confirm.
+  // on a payment is read in that zone, never the phone's) and the last
+  // write's outcome for its banner. A refused overpayment is reported to
+  // the dialog as a structured flag, and the dialog itself offers the
+  // deliberate confirm — the same surface as the web app.
   const [paymentsOpen, setPaymentsOpen] = useState(false);
   const [payments, setPayments] = useState<PaymentLedgerRow[]>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
@@ -102,7 +103,6 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
   const [paymentResult, setPaymentResult] = useState<PaymentsResult | undefined>(undefined);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const paymentInFlight = useRef(false);
-  const [pendingOverpayment, setPendingOverpayment] = useState<RecordPaymentInput | null>(null);
 
   const load = useCallback(async () => {
     setFailed(null);
@@ -189,7 +189,6 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
   function closePayments(): void {
     setPaymentsOpen(false);
     setPaymentResult(undefined);
-    setPendingOverpayment(null);
   }
 
   // Opening needs the ledger AND the company timezone: without the zone the
@@ -216,7 +215,6 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
       setCompanyTimeZone(context.companyTimeZone);
       setPayments(rows);
       setPaymentResult(undefined);
-      setPendingOverpayment(null);
       setPaymentsOpen(true);
     } catch (loadError) {
       setError(
@@ -271,7 +269,6 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
           note: input.note.trim() || null,
           allowOverpayment: input.allowOverpayment,
         });
-        setPendingOverpayment(null);
         setPaymentResult({ intent: 'record-payment', ok: true, error: null });
         setNotice(strings.paymentRecorded);
         await reloadPayments(input.invoiceId);
@@ -279,10 +276,16 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
         // The server refuses an amount over the balance until it is
         // confirmed, because it is far more often a decimal typo. Older
         // servers answer the same 422 without the code; on this endpoint
-        // that status is the overpayment refusal either way.
+        // that status is the overpayment refusal either way. The flag is
+        // what tells the dialog to offer recording it anyway, in the
+        // app's language, without matching the server's sentence.
         if (writeError instanceof HubError && writeError.status === 422 && !input.allowOverpayment) {
-          setPendingOverpayment(input);
-          setPaymentResult({ intent: 'record-payment', ok: false, error: strings.paymentOverpaymentBody });
+          setPaymentResult({
+            intent: 'record-payment',
+            ok: false,
+            error: strings.paymentOverpaymentBody,
+            overpaymentRefused: true,
+          });
         } else if (writeError instanceof HubError && writeError.status === 409) {
           setPaymentResult({ intent: 'record-payment', ok: false, error: strings.paymentInvoiceVoid });
         } else if (writeError instanceof HubError && writeError.status === 403) {
@@ -459,22 +462,6 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
               onClose={closePayments}
             />
           </HubUiProvider>
-        )}
-        {pendingOverpayment !== null && (
-          <ConfirmDialog
-            title={strings.paymentOverpaymentTitle}
-            description={strings.paymentOverpaymentBody}
-            confirmLabel={strings.paymentRecordAnyway}
-            cancelLabel={strings.cancel}
-            busy={paymentBusy}
-            error={null}
-            onConfirm={() => {
-              const input = pendingOverpayment;
-              setPendingOverpayment(null);
-              recordPayment({ ...input, allowOverpayment: true });
-            }}
-            onCancel={() => setPendingOverpayment(null)}
-          />
         )}
         {confirmingSend && (
           <ConfirmDialog

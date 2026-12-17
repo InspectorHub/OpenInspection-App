@@ -83,31 +83,11 @@ export interface ShellStrings {
   agreementWaiting: string;
   signOnSite: string;
   signOnSiteTitle: string;
-  signOnSiteIntro: string;
-  signSignerLabel: string;
-  signSignerSigned: string;
-  signSignerDeclined: string;
-  signDrawPrompt: string;
-  signSubmit: string;
-  signSubmitting: string;
   signDone: string;
-  signAllSigned: string;
   signNoTemplate: string;
   signLoadFailed: string;
   signFailed: string;
   signRefused: string;
-  signDrawFirst: string;
-  signOnBehalf: string;
-  signOnBehalfName: string;
-  signOnBehalfNamePlaceholder: string;
-  signOnBehalfDisclaimer: string;
-  signOnBehalfDisclaimerPlaceholder: string;
-  signPadHeading: string;
-  signPadHint: string;
-  signPadAria: string;
-  signUndo: string;
-  signRedo: string;
-  signClear: string;
   paymentNotRequired: string;
   paymentPaid: string;
   paymentPartial: string;
@@ -256,9 +236,7 @@ export interface ShellStrings {
   paymentInvoiceVoid: string;
   paymentAlreadyCorrected: string;
   paymentCorrectionInvalid: string;
-  paymentOverpaymentTitle: string;
   paymentOverpaymentBody: string;
-  paymentRecordAnyway: string;
   reassign: string;
   reassignTitle: string;
   reassignSave: string;
@@ -370,31 +348,11 @@ const EN: ShellStrings = {
   agreementWaiting: 'Waiting for signature',
   signOnSite: 'Sign agreement on site',
   signOnSiteTitle: 'Sign the agreement on site',
-  signOnSiteIntro: 'Hand this device to the signer. They read the agreement and sign below; the signature is recorded straight away.',
-  signSignerLabel: 'Who is signing',
-  signSignerSigned: '{name} — already signed',
-  signSignerDeclined: '{name} — declined',
-  signDrawPrompt: 'Draw your signature below:',
-  signSubmit: 'Sign agreement',
-  signSubmitting: 'Signing…',
   signDone: 'Agreement signed.',
-  signAllSigned: 'Everyone on this agreement has signed.',
   signNoTemplate: 'No agreement template exists yet. Create one in Settings on the web before collecting signatures.',
   signLoadFailed: 'The agreement could not be loaded. Check your connection and try again.',
   signFailed: 'Signing failed. Please try again.',
   signRefused: 'Signing on site is not available for your account on this inspection. An owner, manager or the inspector on the job can collect the signature.',
-  signDrawFirst: 'Please draw your signature before submitting.',
-  signOnBehalf: 'I am signing on behalf of someone else',
-  signOnBehalfName: 'Name of the person you represent',
-  signOnBehalfNamePlaceholder: 'e.g. Jane Buyer',
-  signOnBehalfDisclaimer: 'Authorization (optional)',
-  signOnBehalfDisclaimerPlaceholder: 'Describe your authority to sign for this person.',
-  signPadHeading: 'Sign here',
-  signPadHint: 'sign above the line',
-  signPadAria: 'Signature pad — draw your signature here',
-  signUndo: 'Undo',
-  signRedo: 'Redo',
-  signClear: 'Clear',
   paymentNotRequired: 'Not required',
   paymentPaid: 'Paid',
   paymentPartial: 'Partly paid',
@@ -543,9 +501,7 @@ const EN: ShellStrings = {
   paymentInvoiceVoid: 'This invoice is void, so it cannot take a payment.',
   paymentAlreadyCorrected: 'That payment has already been corrected.',
   paymentCorrectionInvalid: 'A correction must lower the recorded amount.',
-  paymentOverpaymentTitle: 'More than the balance still owed?',
   paymentOverpaymentBody: 'This amount is more than what is still owed on this invoice. Record it only if the client really paid that much.',
-  paymentRecordAnyway: 'Record it anyway',
   reassign: 'Reassign',
   reassignTitle: 'Reassign inspector',
   reassignSave: 'Save inspector',
@@ -657,31 +613,11 @@ const ES: ShellStrings = {
   agreementWaiting: 'Esperando la firma',
   signOnSite: 'Firmar el acuerdo en el lugar',
   signOnSiteTitle: 'Firmar el acuerdo en el lugar',
-  signOnSiteIntro: 'Entrega este dispositivo a la persona que firma. Lee el acuerdo y firma abajo; la firma se registra de inmediato.',
-  signSignerLabel: 'Quién firma',
-  signSignerSigned: '{name} — ya firmó',
-  signSignerDeclined: '{name} — lo rechazó',
-  signDrawPrompt: 'Dibuja tu firma abajo:',
-  signSubmit: 'Firmar el acuerdo',
-  signSubmitting: 'Firmando…',
   signDone: 'Acuerdo firmado.',
-  signAllSigned: 'Todas las personas de este acuerdo ya firmaron.',
   signNoTemplate: 'Aún no hay una plantilla de acuerdo. Crea una en Configuración en la web antes de recoger firmas.',
   signLoadFailed: 'No se pudo cargar el acuerdo. Revisa tu conexión e inténtalo de nuevo.',
   signFailed: 'La firma falló. Inténtalo de nuevo.',
   signRefused: 'Firmar en el lugar no está disponible para tu cuenta en esta inspección. Un propietario, gerente o el inspector del trabajo puede recoger la firma.',
-  signDrawFirst: 'Dibuja tu firma antes de enviarla.',
-  signOnBehalf: 'Estoy firmando en nombre de otra persona',
-  signOnBehalfName: 'Nombre de la persona que representas',
-  signOnBehalfNamePlaceholder: 'p. ej., Ana Compradora',
-  signOnBehalfDisclaimer: 'Autorización (opcional)',
-  signOnBehalfDisclaimerPlaceholder: 'Describe tu facultad para firmar por esta persona.',
-  signPadHeading: 'Firma aquí',
-  signPadHint: 'firma sobre la línea',
-  signPadAria: 'Panel de firma: dibuja tu firma aquí',
-  signUndo: 'Deshacer',
-  signRedo: 'Rehacer',
-  signClear: 'Borrar',
   paymentNotRequired: 'No requerido',
   paymentPaid: 'Pagado',
   paymentPartial: 'Pago parcial',
@@ -830,9 +766,7 @@ const ES: ShellStrings = {
   paymentInvoiceVoid: 'Esta factura está anulada, así que no puede recibir un pago.',
   paymentAlreadyCorrected: 'Ese pago ya fue corregido.',
   paymentCorrectionInvalid: 'Una corrección debe reducir el monto registrado.',
-  paymentOverpaymentTitle: '¿Más que el saldo pendiente?',
   paymentOverpaymentBody: 'Este monto es mayor que lo que aún se debe en esta factura. Regístralo solo si el cliente realmente pagó esa cantidad.',
-  paymentRecordAnyway: 'Registrarlo de todos modos',
   reassign: 'Reasignar',
   reassignTitle: 'Reasignar inspector',
   reassignSave: 'Guardar inspector',
