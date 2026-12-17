@@ -465,4 +465,53 @@ describe('hub read cache', () => {
     expect(failure).toBeInstanceOf(HubError);
     expect(failure).toMatchObject({ kind: 'refused', status: 422, code: 'overpayment_unconfirmed' });
   });
+
+  it('loads the on-site signing surface and records a signature against its signer', async () => {
+    const { api, requests } = rig((req) =>
+      req.method === 'GET'
+        ? response(200, {
+            success: true,
+            data: {
+              agreement: { id: 'agr-1', name: 'Standard Agreement', content: '<p>Terms</p>' },
+              requestId: 'req-1',
+              completionPolicy: 'all',
+              signers: [
+                { id: 's1', name: 'Jane Doe', email: 'jane@example.test', role: 'client', status: 'sent' },
+                { id: '', name: 'Broken', email: '', role: 'client', status: 'sent' },
+              ],
+              disclosure: { label: 'Not part of this agreement', html: '<section role="note"><p>English.</p></section>' },
+            },
+          })
+        : response(200, { success: true, data: { signed: true, signerId: 's1', envelopeStatus: 'signed' } }),
+    );
+    await expect(api.getAgreement('insp-1')).resolves.toEqual({
+      name: 'Standard Agreement',
+      content: '<p>Terms</p>',
+      signers: [{ id: 's1', name: 'Jane Doe', email: 'jane@example.test', role: 'client', status: 'sent' }],
+      disclosure: { label: 'Not part of this agreement', html: '<section role="note"><p>English.</p></section>' },
+    });
+    expect(requests[0]?.url).toBe(`${ORIGIN}/api/inspections/insp-1/agreement`);
+
+    await expect(
+      api.signAgreement('insp-1', { signerId: 's1', signatureBase64: 'data:image/png;base64,AAAA' }),
+    ).resolves.toEqual({ alreadySigned: false });
+    expect(requests[1]?.method).toBe('POST');
+    expect(requests[1]?.url).toBe(`${ORIGIN}/api/inspections/insp-1/sign`);
+    expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({
+      signerId: 's1',
+      signatureBase64: 'data:image/png;base64,AAAA',
+    });
+  });
+
+  it('reads no template as null and a repeat signature as already signed', async () => {
+    const { api } = rig((req) =>
+      req.method === 'GET'
+        ? response(200, { success: true, data: { agreement: null } })
+        : response(200, { success: true, data: { signed: true, alreadySigned: true, envelopeStatus: 'signed' } }),
+    );
+    await expect(api.getAgreement('insp-1')).resolves.toBeNull();
+    await expect(
+      api.signAgreement('insp-1', { signerId: 's1', signatureBase64: 'data:image/png;base64,AAAA' }),
+    ).resolves.toEqual({ alreadySigned: true });
+  });
 });
