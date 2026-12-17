@@ -1,6 +1,6 @@
 # OpenInspection App
 
-The native client for [OpenInspection](https://github.com/InspectorHub/OpenInspection): the inspector's mobile workbench. Android and iOS use Capacitor; Windows uses Electron. The field editor is offline-first — inspectors capture data without a network and sync when one is available — and the workbench around it (schedule, booking a new inspection, inspection detail, sending or retracting a report) works online against the server, showing the last saved copy when the server cannot be reached.
+The native client for [OpenInspection](https://github.com/InspectorHub/OpenInspection): the inspector's mobile workbench. Android and iOS use Capacitor; Windows uses Electron. The field editor is offline-first — inspectors capture data without a network and sync when one is available — and the workbench around it (schedule and rescheduling, booking a new inspection, inspection detail, sending or retracting a report, messages with clients and agents, contacts, and notifications) works online against the server, showing the last saved copy when the server cannot be reached.
 
 - App ID: `io.inspectorhub.app`
 - Stack: Vite, React 19, TypeScript, Capacitor 9
