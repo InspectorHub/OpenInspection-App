@@ -223,6 +223,53 @@ export async function startRendererEngine(options: RendererEngineOptions = {}): 
     // The workbench's unread badges; zero here, in the engine's own shape.
     if (request.method === 'GET' && route === '/api/messages/unread-count') { json({ success: true, data: { count: 0 } }); return; }
     if (request.method === 'GET' && route === '/api/notifications/unread-count') { json({ success: true, data: { count: 0 } }); return; }
+    // The workbench's invoices, dispatch and account settings, in the engine's
+    // own shapes with synthetic rows, so the screens can be walked and shot.
+    if (request.method === 'GET' && route === '/api/invoices') {
+      json({ success: true, data: [
+        { id: 'inv-1', inspectionId: 'insp-7', invoiceNumber: 1042, clientName: 'Jane Doe', clientEmail: 'jane@example.test', amountCents: 45000, amountPaidCents: 10000, lineItems: [{ description: 'Home inspection', amountCents: 45000 }], dueDate: '2026-12-24', notes: null, sentAt: '2026-12-17T10:00:00.000Z', paidAt: null, createdAt: '2026-12-17T09:00:00.000Z', status: 'partial', currency: 'USD' },
+        { id: 'inv-2', inspectionId: null, invoiceNumber: 1043, clientName: 'Ben Roe', clientEmail: 'ben@example.test', amountCents: 30000, amountPaidCents: 30000, lineItems: [{ description: 'Radon test', amountCents: 30000 }], dueDate: null, notes: null, sentAt: '2026-12-15T10:00:00.000Z', paidAt: '2026-12-16T10:00:00.000Z', createdAt: '2026-12-15T09:00:00.000Z', status: 'paid', currency: 'USD' },
+      ] });
+      return;
+    }
+    if (request.method === 'POST' && route === '/api/invoices/request-payment') {
+      void readBody(request).then(() => json({ success: true, data: { id: 'inv-1', status: 'sent', amountCents: 35000, sentAt: new Date().toISOString() } }));
+      return;
+    }
+    if (request.method === 'GET' && route === '/api/inspections/inspectors') {
+      json({ success: true, data: [
+        { id: 'renderer-user', email: 'renderer@example.test', role: 'inspector' },
+        { id: 'user-max', email: 'max@example.test', role: 'inspector' },
+      ] });
+      return;
+    }
+    if (request.method === 'PATCH' && /^\/api\/inspections\/[^/]+\/schedule$/.test(route)) {
+      void readBody(request).then(() => json({ success: true, data: { date: '2026-12-17', scheduledStartMs: Date.now(), scheduledEndMs: null, durationMin: null, conflicts: [] } }));
+      return;
+    }
+    if (request.method === 'GET' && route === '/api/profile') {
+      json({ success: true, data: { name: 'Renderer User', email: 'renderer@example.test', phone: '+15551234567', slug: null, photoUrl: null, signatureEnabled: true, savedSignature: null, signaturePreviewHtml: '', timezone: null, locale: null, dateFormat: null, timeFormat: null, statutoryLicenseType: null, statutoryQualification: null } });
+      return;
+    }
+    if (request.method === 'PATCH' && route === '/api/profile') {
+      void readBody(request).then(() => json({ success: true, data: { ok: true } }));
+      return;
+    }
+    if (request.method === 'GET' && route === '/api/notification-preferences') {
+      json({ success: true, data: {
+        alwaysSent: [{ id: 'password-reset', label: 'Password reset', channels: ['email'] }],
+        youChoose: [
+          { id: 'booking-created', label: 'New booking', channels: { email: 'on', sms: 'off', in_app: 'on' } },
+          { id: 'report-published', label: 'Report published', channels: { email: 'on', sms: 'on', in_app: 'on' } },
+        ],
+        smsConsent: null,
+      } });
+      return;
+    }
+    if (request.method === 'PUT' && route === '/api/notification-preferences') {
+      void readBody(request).then(() => json({ success: true }));
+      return;
+    }
     // The per-inspection tag map (itemId -> tags) the app downloads with an inspection; empty here. Without it the app logged a 404 on every download.
     if (request.method === 'GET' && route === '/api/inspections/insp-7/tags') { json(contract<'/api/inspections/{id}/tags', 'get'>()({ success: true, data: {} })); return; }
     if (request.method === 'GET' && route === '/api/recommendations') { json(contract<'/api/recommendations', 'get'>()({ success: true, data: [] })); return; }
