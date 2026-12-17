@@ -11,7 +11,7 @@ import { createMemoryKeyValue, type KeyValue } from '../platform/kv';
 import type { SecureStore } from '../platform/secure-store';
 import { recordRefreshed, recordVerified, setRevoked } from '../offline/lock-state';
 import type { Sharer } from '../export/share-package';
-import type { NotificationPermissionPort } from '../platform/notifications';
+import { silentNotifier, type LocalNotifier, type NotificationPermissionPort } from '../platform/notifications';
 import { unavailableGallery, type PhotoGallery } from '../platform/photo-gallery';
 import { createGallerySetting, type GallerySetting } from '../field/gallery-copy';
 import type { DecodeImage } from '@inspectorhub/field-ui';
@@ -44,6 +44,8 @@ export interface AppServices {
   kv: KeyValue;
   /** The system's notification permission (Android only; `unsupported` elsewhere). */
   notifications: NotificationPermissionPort;
+  /** Local confirmations for acts finished in the app (publish, delivery). Silent where unsupported. */
+  localNotifier: LocalNotifier;
   /** When to explain the notification permission and the memory of the answer. */
   notificationAsk: NotificationAsk;
   /** Where a copy of a photo taken in the app can be put (the phone's gallery, a pictures folder). `available()` is false where this build cannot. */
@@ -78,6 +80,7 @@ export interface ComposeParts {
   kv?: KeyValue;
   /** The notification permission. Defaults to one that reports `unsupported`. */
   notifications?: NotificationPermissionPort;
+  localNotifier?: LocalNotifier;
   /** The gallery a copy of a photo can be saved to. Defaults to one that is not available, so nothing offers to save. */
   photoGallery?: PhotoGallery;
   builtAt?: string;
@@ -157,6 +160,7 @@ export function composeWith(parts: ComposeParts): AppServices {
     clientState,
     kv,
     notifications,
+    localNotifier: parts.localNotifier ?? silentNotifier,
     notificationAsk: createNotificationAsk({ kv, permission: notifications }),
     photoGallery: parts.photoGallery ?? unavailableGallery,
     gallerySetting: createGallerySetting(kv),

@@ -9,6 +9,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings, type ShellStrings } from './shell-strings';
 import { useOnline } from './worklist/useOnline';
+import type { LocalNotifier } from '../platform/notifications';
 import { useBackHandler } from './use-back-handler';
 
 export interface InspectionDetailProps {
@@ -22,6 +23,8 @@ export interface InspectionDetailProps {
   /** Opens the offline editor. Absent for staff, whose work is booking and delivery. */
   onOpenEditor?: () => void;
   network?: Pick<Network, 'online' | 'onChange'>;
+  /** Local confirmation for a publish or a send finished here. Absent means silent. */
+  notifier?: LocalNotifier;
   now?: () => number;
 }
 
@@ -45,7 +48,7 @@ type SendKind = 'email' | 'sms';
  * and send a text. Reads are online-first with a labelled saved copy;
  * actions refuse clearly offline.
  */
-export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, now = Date.now }: InspectionDetailProps) {
+export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, notifier, now = Date.now }: InspectionDetailProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
@@ -126,6 +129,7 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
     await act(kind, async () => {
       const outcome = kind === 'email' ? await api.sendReport(inspectionId, chosen) : await api.sendSms(inspectionId, chosen);
       setSendKind(null);
+      if (outcome.sentTo.length > 0) void notifier?.notify(strings.notifySentTitle, detail?.address ?? '');
       const sent = outcome.sentTo.length === 1 ? strings.sentOkOne : fill(strings.sentOk, { count: String(outcome.sentTo.length) });
       if (outcome.skippedCount === 0) return sent;
       const skipped = outcome.skippedCount === 1 ? strings.sentSkippedOne : fill(strings.sentSkipped, { count: String(outcome.skippedCount) });
@@ -215,6 +219,7 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
                 onClick={() =>
                   void act('publish', async () => {
                     await api.publish(inspectionId);
+                    void notifier?.notify(strings.notifyPublishedTitle, detail.address);
                     return strings.reportPublished;
                   })
                 }
