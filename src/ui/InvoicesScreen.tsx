@@ -1,7 +1,7 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
 import { useCallback, useEffect, useState } from 'react';
 import { HubError, type HubApi, type InvoiceSummary } from '../hub/api';
-import { shareLink } from '../hub/share-link';
+import { copyLink } from '../hub/share-link';
 import type { Network } from '../platform/network';
 import { dayLabel } from './CalendarScreen';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -60,7 +60,7 @@ function invoiceTitle(invoice: InvoiceSummary, strings: ShellStrings): string {
  * entered here; the client pays on the payment page. Creating, editing,
  * marking paid and voiding stay in the web app.
  */
-export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = shareLink }: InvoicesScreenProps) {
+export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = copyLink }: InvoicesScreenProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;

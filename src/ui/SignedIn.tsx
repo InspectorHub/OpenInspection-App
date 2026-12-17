@@ -266,6 +266,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           inspectionId={detailId}
           role={identity.role}
           notifier={services.localNotifier}
+          share={services.shareLink}
           onBack={() => setDetailId(null)}
           {...(isStaff || stack === null
             ? {}
@@ -326,6 +327,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       <>
         <InvoicesScreen
           api={hubApi}
+          share={services.shareLink}
           onBack={() => setMoreSurface(null)}
           onOpenDetail={(inspectionId) => {
             setMoreSurface(null);

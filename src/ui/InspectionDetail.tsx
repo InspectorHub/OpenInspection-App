@@ -10,7 +10,7 @@ import { BackLink, Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from '
 import { fill, useAppearance, useShellStrings, type ShellStrings } from './shell-strings';
 import { useOnline } from './worklist/useOnline';
 import type { LocalNotifier } from '../platform/notifications';
-import { shareLink } from '../hub/share-link';
+import { copyLink } from '../hub/share-link';
 import { moneyLabel } from './InvoicesScreen';
 import { useBackHandler } from './use-back-handler';
 
@@ -52,7 +52,7 @@ type SendKind = 'email' | 'sms';
  * and send a text. Reads are online-first with a labelled saved copy;
  * actions refuse clearly offline.
  */
-export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, notifier, now = Date.now, share = shareLink }: InspectionDetailProps) {
+export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, notifier, now = Date.now, share = copyLink }: InspectionDetailProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;

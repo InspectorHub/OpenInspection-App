@@ -11,6 +11,7 @@ import { createMemoryKeyValue, type KeyValue } from '../platform/kv';
 import type { SecureStore } from '../platform/secure-store';
 import { recordRefreshed, recordVerified, setRevoked } from '../offline/lock-state';
 import type { Sharer } from '../export/share-package';
+import { copyLink, type ShareLink } from '../hub/share-link';
 import { silentNotifier, type LocalNotifier, type NotificationPermissionPort } from '../platform/notifications';
 import { unavailableGallery, type PhotoGallery } from '../platform/photo-gallery';
 import { createGallerySetting, type GallerySetting } from '../field/gallery-copy';
@@ -54,6 +55,8 @@ export interface AppServices {
   gallerySetting: GallerySetting;
   /** Hands a finished export file to the system. Rejects when it cannot be opened or was dismissed. */
   sharer: Sharer;
+  /** Hands a payment link to the system share sheet, or the clipboard where there is no sheet. */
+  shareLink: ShareLink;
   /** Hands an https address to the system browser. Callers check the address first (`httpsHref`); rejects when it cannot be opened. */
   openExternal(url: string): Promise<void>;
   /** Optional host decoder for image formats the renderer cannot decode, such as desktop HEIC. */
@@ -87,6 +90,8 @@ export interface ComposeParts {
   openExternal?: (url: string) => Promise<void>;
   /** Defaults to one that always rejects, for a build that cannot share. */
   sharer?: Sharer;
+  /** Defaults to copying the link, for a build with no share sheet. */
+  shareLink?: ShareLink;
   /** Optional host decoder for image formats the renderer cannot decode. */
   decodeImage?: DecodeImage;
   closeDb?: () => Promise<void>;
@@ -169,6 +174,7 @@ export function composeWith(parts: ComposeParts): AppServices {
     ...(parts.decodeImage === undefined ? {} : { decodeImage: parts.decodeImage }),
     onTokenVerified,
     sharer: parts.sharer ?? { share: () => Promise.reject(new Error('This build cannot share files')) },
+    shareLink: parts.shareLink ?? copyLink,
     close: parts.closeDb ?? (() => Promise.resolve()),
   };
 }
