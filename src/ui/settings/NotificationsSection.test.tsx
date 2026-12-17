@@ -20,12 +20,12 @@ function setup(initial: NotificationState, answer: NotificationState = 'granted'
     }),
   } satisfies NotificationPermissionPort;
   const kv = createMemoryKeyValue();
-  render(<NotificationsSection services={{ notifications: permission, notificationAsk: createNotificationAsk({ kv, permission }) }} />);
+  render(<NotificationsSection services={{ notifications: permission, notificationAsk: createNotificationAsk({ kv, permission }), platform: 'android' }} />);
   return { permission, kv, set: (next: NotificationState) => (current = next) };
 }
 
 describe('NotificationsSection', () => {
-  it('is not on the page where no permission is needed (iOS, a browser, a plugin that cannot answer)', async () => {
+  it('is not on the page where no permission is needed (Windows, a browser, a plugin that cannot answer)', async () => {
     const { permission } = setup('unsupported');
     await waitFor(() => expect(permission.check).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 10));

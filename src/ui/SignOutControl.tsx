@@ -8,7 +8,7 @@ import { useActionLatch } from './latch';
 import { messageFor } from './messages';
 
 export interface SignOutControlProps {
-  services: Pick<AppServices, 'tokens' | 'files' | 'clock'>;
+  services: Pick<AppServices, 'tokens' | 'files' | 'clock' | 'push' | 'http' | 'platform' | 'appVersion'>;
   origin: string;
   onSignedOut(): void;
 }

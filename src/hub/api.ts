@@ -389,6 +389,15 @@ export interface HubApi {
   listThreads(): Promise<MessageThread[]>;
   getThread(contactId: string): Promise<MessageConversation>;
   sendMessage(contactId: string, body: string): Promise<void>;
+  /**
+   * Registers this device for push with the signed-in workspace.
+   * `pushConfigured` is false when the server has no push credentials for
+   * this platform: the registration is stored, but nothing will arrive
+   * until the server is configured.
+   */
+  registerPushDevice(platform: 'android' | 'ios', token: string): Promise<{ registered: boolean; pushConfigured: boolean }>;
+  /** Drops this device's registration for the signed-in workspace (sign-out). */
+  unregisterPushDevice(token: string): Promise<void>;
   unreadMessageCount(): Promise<number>;
   listContacts(query: string): Promise<ContactSummary[]>;
   getContact(contactId: string): Promise<ContactDetail>;
@@ -540,6 +549,7 @@ export function createHubApi(deps: HubApiDeps): HubApi {
     if (res.status < 200 || res.status >= 300) throw new HubError('server', res.status);
     return res.json;
   }
+
 
   return {
     async listTemplates() {
@@ -789,6 +799,16 @@ export function createHubApi(deps: HubApiDeps): HubApi {
 
     async sendMessage(contactId, body) {
       await request('POST', `/api/messages/threads/${encodeURIComponent(contactId)}`, { body });
+    },
+
+    async registerPushDevice(platform, token) {
+      const data = dataOf(await request('POST', '/api/notifications/devices', { platform, token }));
+      if (!isRecord(data)) throw new HubError('invalid');
+      return { registered: data.registered === true, pushConfigured: data.pushConfigured === true };
+    },
+
+    async unregisterPushDevice(token) {
+      await request('POST', '/api/notifications/devices/unregister', { token });
     },
 
     async unreadMessageCount() {
