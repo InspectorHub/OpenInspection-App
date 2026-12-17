@@ -1,4 +1,5 @@
 import { safeClientHeaders } from '../auth/client-headers';
+import { FORMAT_LOCALE } from '../platform/format-locale';
 import type { Http } from '../auth/http';
 import type { TokenManager } from '../auth/tokens';
 
@@ -19,11 +20,19 @@ export type HubFailureKind = 'unreachable' | 'auth' | 'refused' | 'invalid' | 's
 export class HubError extends Error {
   readonly kind: HubFailureKind;
   readonly status: number | null;
-  constructor(kind: HubFailureKind, status: number | null = null) {
+  /**
+   * The server's machine-readable error code, when it sent one. A code is
+   * not server text for the screen: it is how a refusal that needs a
+   * question back (an unconfirmed overpayment) is told apart from a plain
+   * failure without reading the English message.
+   */
+  readonly code: string | null;
+  constructor(kind: HubFailureKind, status: number | null = null, code: string | null = null) {
     super(kind);
     this.name = 'HubError';
     this.kind = kind;
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -253,6 +262,42 @@ export interface InvoiceSummary {
   currency: string;
 }
 
+/** One row of an invoice's payment ledger, as the shared payments dialog reads it. */
+export interface PaymentLedgerRow {
+  id: string;
+  kind: 'deposit' | 'balance' | 'adjustment' | 'refund';
+  amountCents: number;
+  method: string;
+  provider: string | null;
+  note: string | null;
+  /** ISO instant the money moved, not when the row was written. */
+  occurredAt: string;
+  recordedBy: string | null;
+  recordedByName: string | null;
+  refundsId: string | null;
+}
+
+/** Money received outside the system, recorded by hand on site. Card is not recordable: those rows come from the provider. */
+export interface RecordPaymentInput {
+  amountCents: number;
+  method: 'cash' | 'check' | 'offline' | 'other';
+  /** ISO instant the money moved, built from the picked day in the company timezone. */
+  occurredAt: string;
+  note: string | null;
+  allowOverpayment: boolean;
+}
+
+/**
+ * What recording a payment needs from the session: the company's timezone
+ * (the date on a payment is a financial record, so the day picked on site
+ * is read in the company's zone, never the phone's) and whether this
+ * person may manage company finance at all.
+ */
+export interface FinanceContext {
+  companyTimeZone: string;
+  canManageFinance: boolean;
+}
+
 export interface InspectorOption {
   id: string;
   email: string;
@@ -347,6 +392,22 @@ export interface HubApi {
    * Refuses (409) when already paid, (422) with no client email or amount.
    */
   requestPayment(inspectionId: string): Promise<{ status: string; amountCents: number | null }>;
+  /** The company timezone and finance permission for the payments dialog; see FinanceContext. */
+  getFinanceContext(): Promise<FinanceContext>;
+  /** Every ledger row on one invoice, oldest movement first. Refused without company finance. */
+  listInvoicePayments(invoiceId: string): Promise<PaymentLedgerRow[]>;
+  /**
+   * Appends one ledger row for money received outside the system. Refuses
+   * (422, code `overpayment_unconfirmed`) an amount over the outstanding
+   * balance until `allowOverpayment` confirms it, and (409) a void invoice.
+   */
+  recordInvoicePayment(invoiceId: string, input: RecordPaymentInput): Promise<PaymentLedgerRow>;
+  /** Corrects a mistyped payment by appending a reversing row; the original stays. */
+  correctInvoicePayment(
+    invoiceId: string,
+    paymentId: string,
+    input: { correctedAmountCents: number; reason: string },
+  ): Promise<PaymentLedgerRow>;
   /** The assignee picker's list; refused without the schedule-others capability. */
   listInspectors(): Promise<InspectorOption[]>;
   /** Reassign the lead inspector (null unassigns), keeping the booked start. */
@@ -427,7 +488,7 @@ export function createHubApi(deps: HubApiDeps): HubApi {
     }
     if (res.status === 401) throw new HubError('auth', res.status);
     if (res.status === 403 || res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422 || res.status === 429) {
-      throw new HubError('refused', res.status);
+      throw new HubError('refused', res.status, errorCodeOf(res.json));
     }
     if (res.status < 200 || res.status >= 300) throw new HubError('server', res.status);
     return res.json;
@@ -831,6 +892,49 @@ export function createHubApi(deps: HubApiDeps): HubApi {
       return { status: str(data.status) ?? 'sent', amountCents: num(data.amountCents) };
     },
 
+    async getFinanceContext() {
+      const data = dataOf(await request('GET', '/api/session/context'));
+      if (!isRecord(data)) throw new HubError('invalid');
+      const branding = isRecord(data.branding) ? data.branding : {};
+      const user = isRecord(data.user) ? data.user : {};
+      const capabilities = isRecord(user.capabilities) ? user.capabilities : {};
+      const companyTimeZone = str(branding.defaultTimezone);
+      // The zone dates a financial record; an answer without a usable one
+      // is refused rather than guessed from the phone.
+      if (companyTimeZone === null || !isTimeZone(companyTimeZone)) throw new HubError('invalid');
+      return { companyTimeZone, canManageFinance: capabilities.companyFinance === true };
+    },
+
+    async listInvoicePayments(invoiceId) {
+      const data = dataOf(await request('GET', `/api/invoices/${encodeURIComponent(invoiceId)}/payments`));
+      return arrayOf(data).flatMap((row) => {
+        const payment = paymentLedgerRow(row);
+        return payment === null ? [] : [payment];
+      });
+    },
+
+    async recordInvoicePayment(invoiceId, input) {
+      const data = dataOf(
+        await request('POST', `/api/invoices/${encodeURIComponent(invoiceId)}/payments`, input),
+      );
+      const payment = isRecord(data) ? paymentLedgerRow(data) : null;
+      if (payment === null) throw new HubError('invalid');
+      return payment;
+    },
+
+    async correctInvoicePayment(invoiceId, paymentId, input) {
+      const data = dataOf(
+        await request(
+          'POST',
+          `/api/invoices/${encodeURIComponent(invoiceId)}/payments/${encodeURIComponent(paymentId)}/corrections`,
+          input,
+        ),
+      );
+      const payment = isRecord(data) ? paymentLedgerRow(data) : null;
+      if (payment === null) throw new HubError('invalid');
+      return payment;
+    },
+
     async listInspectors() {
       const data = dataOf(await request('GET', '/api/inspections/inspectors'));
       return arrayOf(data).flatMap((row) => {
@@ -899,6 +1003,43 @@ export function createHubApi(deps: HubApiDeps): HubApi {
     async setNotificationPreference(classId, channel, enabled) {
       await request('PUT', '/api/notification-preferences', { classId, channel, enabled });
     },
+  };
+}
+
+/** The machine-readable code off an error envelope; anything else the server sent stays unread. */
+function errorCodeOf(json: unknown): string | null {
+  if (!isRecord(json) || !isRecord(json.error)) return null;
+  const code = json.error.code;
+  return typeof code === 'string' && /^[a-z][a-z0-9_]*$/i.test(code) ? code : null;
+}
+
+function isTimeZone(value: string): boolean {
+  try {
+    Intl.DateTimeFormat(FORMAT_LOCALE, { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function paymentLedgerRow(row: Record<string, unknown>): PaymentLedgerRow | null {
+  const id = str(row.id);
+  const amountCents = num(row.amountCents);
+  const occurredAt = str(row.occurredAt);
+  const kind = row.kind;
+  if (id === null || amountCents === null || occurredAt === null) return null;
+  if (kind !== 'deposit' && kind !== 'balance' && kind !== 'adjustment' && kind !== 'refund') return null;
+  return {
+    id,
+    kind,
+    amountCents,
+    method: str(row.method) ?? 'other',
+    provider: strOrNull(row.provider),
+    note: strOrNull(row.note),
+    occurredAt,
+    recordedBy: strOrNull(row.recordedBy),
+    recordedByName: strOrNull(row.recordedByName),
+    refundsId: strOrNull(row.refundsId),
   };
 }
 

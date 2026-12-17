@@ -1,7 +1,16 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
-import { useCallback, useEffect, useState } from 'react';
-import { HubUiProvider, InvoiceAmountCell, InvoiceStatusCell, remainingCents } from '@inspectorhub/hub-ui';
-import { HubError, type HubApi, type InvoiceSummary } from '../hub/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  HubUiProvider,
+  InvoiceAmountCell,
+  InvoiceStatusCell,
+  PaymentsModal,
+  remainingCents,
+  type CorrectPaymentInput,
+  type PaymentsResult,
+  type RecordPaymentInput,
+} from '@inspectorhub/hub-ui';
+import { HubError, type HubApi, type InvoiceSummary, type PaymentLedgerRow } from '../hub/api';
 import { hubMessagesFor } from '../hub/hub-messages';
 import { copyLink } from '../hub/share-link';
 import type { Network } from '../platform/network';
@@ -56,14 +65,16 @@ function invoiceTitle(invoice: InvoiceSummary, strings: ShellStrings): string {
 }
 
 /**
- * Invoices, read-only: who owes what, the charges behind it, and the two
- * payment actions the web app offers — send the payment request (the client
- * is emailed the link) and share that link. The status and amount cells
- * are the shared hub cells (@inspectorhub/hub-ui), so a partly paid
- * invoice states what is still owed the same way as on the web. No card
- * details are ever entered here; the client pays on the payment page.
- * Creating, editing, marking paid, voiding and recording payments stay in
- * the web app.
+ * Invoices: who owes what, the charges behind it, and the payment actions
+ * the web app offers — send the payment request (the client is emailed the
+ * link), share that link, and the shared payments dialog, where money
+ * taken on site (cash, check, other offline methods) is recorded against
+ * the same ledger the web app writes, with the same correction path. The
+ * status and amount cells are the shared hub cells (@inspectorhub/hub-ui),
+ * so a partly paid invoice states what is still owed the same way as on
+ * the web. No card details are ever entered here; the client pays on the
+ * payment page. Creating, editing, marking paid and voiding stay in the
+ * web app.
  */
 export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = copyLink }: InvoicesScreenProps) {
   const strings = useShellStrings();
@@ -80,6 +91,18 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmingSend, setConfirmingSend] = useState(false);
   const [reloads, setReloads] = useState(0);
+  // The payments dialog: the ledger rows, the company's timezone (the date
+  // on a payment is read in that zone, never the phone's), the last write's
+  // outcome for its banner, and a refused overpayment waiting on the
+  // person's deliberate confirm.
+  const [paymentsOpen, setPaymentsOpen] = useState(false);
+  const [payments, setPayments] = useState<PaymentLedgerRow[]>([]);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [companyTimeZone, setCompanyTimeZone] = useState<string | null>(null);
+  const [paymentResult, setPaymentResult] = useState<PaymentsResult | undefined>(undefined);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const paymentInFlight = useRef(false);
+  const [pendingOverpayment, setPendingOverpayment] = useState<RecordPaymentInput | null>(null);
 
   const load = useCallback(async () => {
     setFailed(null);
@@ -117,6 +140,10 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
   }, [api, open]);
 
   useBackHandler(() => {
+    if (paymentsOpen) {
+      closePayments();
+      return true;
+    }
     if (openId !== null) {
       setOpenId(null);
       return true;
@@ -157,6 +184,162 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
     const outcome = await share(payUrl, strings.sharePaymentLink);
     if (outcome === 'copied') setNotice(strings.paymentLinkCopied);
     else if (outcome === null) setError(strings.actionFailed);
+  }
+
+  function closePayments(): void {
+    setPaymentsOpen(false);
+    setPaymentResult(undefined);
+    setPendingOverpayment(null);
+  }
+
+  // Opening needs the ledger AND the company timezone: without the zone the
+  // picked day cannot be dated, and guessing the phone's zone would file
+  // the money in the wrong period. A failure leaves the dialog closed and
+  // says so on the invoice, rather than opening a form that cannot be used.
+  async function openPayments(invoice: InvoiceSummary): Promise<void> {
+    if (online === false) {
+      setError(strings.actionOffline);
+      return;
+    }
+    setBusy('payments');
+    setError(null);
+    setNotice(null);
+    try {
+      const [context, rows] = await Promise.all([
+        api.getFinanceContext(),
+        api.listInvoicePayments(invoice.id),
+      ]);
+      if (!context.canManageFinance) {
+        setError(strings.paymentsRefused);
+        return;
+      }
+      setCompanyTimeZone(context.companyTimeZone);
+      setPayments(rows);
+      setPaymentResult(undefined);
+      setPendingOverpayment(null);
+      setPaymentsOpen(true);
+    } catch (loadError) {
+      setError(
+        loadError instanceof HubError && loadError.status === 403
+          ? strings.paymentsRefused
+          : strings.paymentLedgerLoadFailed,
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function reloadPayments(invoiceId: string): Promise<void> {
+    setPaymentsLoading(true);
+    try {
+      setPayments(await api.listInvoicePayments(invoiceId));
+    } catch {
+      // The write landed; a stale ledger is corrected by reopening, and the
+      // invoice list reload below still moves the balance.
+    } finally {
+      setPaymentsLoading(false);
+    }
+    setReloads((count) => count + 1);
+  }
+
+  // Both money writes go through this latch: a second tap while one is in
+  // flight is refused, never queued, so the same cash cannot be recorded
+  // twice. Returning false tells the dialog the call was not taken.
+  function recordPayment(input: RecordPaymentInput): boolean {
+    if (paymentInFlight.current) return false;
+    const amountDollars = Number(input.amount);
+    if (!Number.isFinite(amountDollars) || amountDollars <= 0) {
+      setPaymentResult({ intent: 'record-payment', ok: false, error: strings.paymentAmountInvalid });
+      return true;
+    }
+    if (!input.occurredAt) {
+      setPaymentResult({ intent: 'record-payment', ok: false, error: strings.paymentDateInvalid });
+      return true;
+    }
+    if (online === false) {
+      setPaymentResult({ intent: 'record-payment', ok: false, error: strings.actionOffline });
+      return true;
+    }
+    paymentInFlight.current = true;
+    setPaymentBusy(true);
+    void (async () => {
+      try {
+        await api.recordInvoicePayment(input.invoiceId, {
+          amountCents: Math.round(amountDollars * 100),
+          method: input.method as 'cash' | 'check' | 'offline' | 'other',
+          occurredAt: input.occurredAt,
+          note: input.note.trim() || null,
+          allowOverpayment: input.allowOverpayment,
+        });
+        setPendingOverpayment(null);
+        setPaymentResult({ intent: 'record-payment', ok: true, error: null });
+        setNotice(strings.paymentRecorded);
+        await reloadPayments(input.invoiceId);
+      } catch (writeError) {
+        // The server refuses an amount over the balance until it is
+        // confirmed, because it is far more often a decimal typo. Older
+        // servers answer the same 422 without the code; on this endpoint
+        // that status is the overpayment refusal either way.
+        if (writeError instanceof HubError && writeError.status === 422 && !input.allowOverpayment) {
+          setPendingOverpayment(input);
+          setPaymentResult({ intent: 'record-payment', ok: false, error: strings.paymentOverpaymentBody });
+        } else if (writeError instanceof HubError && writeError.status === 409) {
+          setPaymentResult({ intent: 'record-payment', ok: false, error: strings.paymentInvoiceVoid });
+        } else if (writeError instanceof HubError && writeError.status === 403) {
+          setPaymentResult({ intent: 'record-payment', ok: false, error: strings.paymentsRefused });
+        } else {
+          setPaymentResult({ intent: 'record-payment', ok: false, error: strings.paymentRecordFailed });
+        }
+      } finally {
+        paymentInFlight.current = false;
+        setPaymentBusy(false);
+      }
+    })();
+    return true;
+  }
+
+  function correctPayment(input: CorrectPaymentInput): boolean {
+    if (paymentInFlight.current) return false;
+    const amountDollars = Number(input.amount);
+    if (!Number.isFinite(amountDollars) || amountDollars < 0) {
+      setPaymentResult({ intent: 'correct-payment', ok: false, error: strings.paymentAmountInvalid });
+      return true;
+    }
+    if (!input.reason.trim()) {
+      setPaymentResult({ intent: 'correct-payment', ok: false, error: strings.paymentReasonInvalid });
+      return true;
+    }
+    if (online === false) {
+      setPaymentResult({ intent: 'correct-payment', ok: false, error: strings.actionOffline });
+      return true;
+    }
+    paymentInFlight.current = true;
+    setPaymentBusy(true);
+    void (async () => {
+      try {
+        await api.correctInvoicePayment(input.invoiceId, input.paymentId, {
+          correctedAmountCents: Math.round(amountDollars * 100),
+          reason: input.reason.trim(),
+        });
+        setPaymentResult({ intent: 'correct-payment', ok: true, error: null });
+        setNotice(strings.paymentCorrected);
+        await reloadPayments(input.invoiceId);
+      } catch (writeError) {
+        if (writeError instanceof HubError && writeError.status === 409) {
+          setPaymentResult({ intent: 'correct-payment', ok: false, error: strings.paymentAlreadyCorrected });
+        } else if (writeError instanceof HubError && writeError.status === 422) {
+          setPaymentResult({ intent: 'correct-payment', ok: false, error: strings.paymentCorrectionInvalid });
+        } else if (writeError instanceof HubError && writeError.status === 403) {
+          setPaymentResult({ intent: 'correct-payment', ok: false, error: strings.paymentsRefused });
+        } else {
+          setPaymentResult({ intent: 'correct-payment', ok: false, error: strings.paymentCorrectFailed });
+        }
+      } finally {
+        paymentInFlight.current = false;
+        setPaymentBusy(false);
+      }
+    })();
+    return true;
   }
 
   if (open !== null) {
@@ -245,6 +428,12 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
             {strings.sendPaymentRequest}
           </Button>
         )}
+        {/* On every invoice, paid ones included, as on the web: which
+            payments arrived, when and by what means is the question a
+            dispute turns on, and a paid invoice is where it gets asked. */}
+        <Button variant="secondary" busy={busy === 'payments'} onClick={() => void openPayments(open)}>
+          {strings.invoicePayments}
+        </Button>
         {(open.status === 'sent' || open.status === 'partial') && open.inspectionId !== null && (
           <Button variant="secondary" onClick={() => void sharePaymentLink()}>
             {strings.sharePaymentLink}
@@ -254,6 +443,38 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
           <Button variant="secondary" onClick={() => onOpenDetail(open.inspectionId ?? '')}>
             {strings.invoiceViewInspection}
           </Button>
+        )}
+        {paymentsOpen && companyTimeZone !== null && (
+          <HubUiProvider messages={hubMessagesFor(language)}>
+            <PaymentsModal
+              invoice={open}
+              payments={payments}
+              loading={paymentsLoading}
+              result={paymentResult}
+              onRecordPayment={recordPayment}
+              onCorrectPayment={correctPayment}
+              busy={paymentBusy}
+              locale={locale}
+              companyTimeZone={companyTimeZone}
+              onClose={closePayments}
+            />
+          </HubUiProvider>
+        )}
+        {pendingOverpayment !== null && (
+          <ConfirmDialog
+            title={strings.paymentOverpaymentTitle}
+            description={strings.paymentOverpaymentBody}
+            confirmLabel={strings.paymentRecordAnyway}
+            cancelLabel={strings.cancel}
+            busy={paymentBusy}
+            error={null}
+            onConfirm={() => {
+              const input = pendingOverpayment;
+              setPendingOverpayment(null);
+              recordPayment({ ...input, allowOverpayment: true });
+            }}
+            onCancel={() => setPendingOverpayment(null)}
+          />
         )}
         {confirmingSend && (
           <ConfirmDialog
