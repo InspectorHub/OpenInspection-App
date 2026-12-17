@@ -1,0 +1,375 @@
+import { useSyncExternalStore } from 'react';
+import { getAppearance, subscribeAppearance, type AppLanguage } from './appearance';
+
+/**
+ * The workbench shell's own copy, in English and Spanish. The shared editor
+ * carries its own catalogue (the same two languages); older screens that have
+ * not been translated yet keep their English copy where they live, and
+ * Settings says so. New shell copy goes here, never inline, so the two
+ * languages cannot drift apart screen by screen.
+ */
+export interface ShellStrings {
+  navLabel: string;
+  tabWork: string;
+  tabCalendar: string;
+  tabMessages: string;
+  tabMore: string;
+  moreTitle: string;
+  moreSettings: string;
+  moreSettingsHint: string;
+  role: string;
+  server: string;
+  messagesTitle: string;
+  messagesBody: string;
+  messagesNote: string;
+  calendarTitle: string;
+  calendarDay: string;
+  calendarWeek: string;
+  calendarToday: string;
+  calendarPrevious: string;
+  calendarNext: string;
+  scheduleLoading: string;
+  scheduleEmpty: string;
+  scheduleSavedCopy: string;
+  scheduleLoadFailed: string;
+  retry: string;
+  ordersTitle: string;
+  ordersEmpty: string;
+  newInspection: string;
+  details: string;
+  createTitle: string;
+  createStepProperty: string;
+  createStepCustomer: string;
+  createStepServices: string;
+  createStepTime: string;
+  address: string;
+  addressHint: string;
+  template: string;
+  templateHint: string;
+  noTemplates: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  customerSearch: string;
+  customerSearchHint: string;
+  customerExisting: string;
+  services: string;
+  servicesHint: string;
+  noServices: string;
+  date: string;
+  time: string;
+  review: string;
+  continueLabel: string;
+  backLabel: string;
+  createAction: string;
+  creating: string;
+  createOffline: string;
+  createLoadFailed: string;
+  addressTooShort: string;
+  templateRequired: string;
+  nameRequired: string;
+  emailInvalid: string;
+  createFailed: string;
+  detailTitle: string;
+  status: string;
+  reportStatus: string;
+  scheduled: string;
+  client: string;
+  inspector: string;
+  agreement: string;
+  payment: string;
+  agreementNotRequired: string;
+  agreementSigned: string;
+  agreementWaiting: string;
+  paymentNotRequired: string;
+  paymentPaid: string;
+  paymentPartial: string;
+  paymentUnpaid: string;
+  publish: string;
+  retract: string;
+  retractTitle: string;
+  retractBody: string;
+  sendReport: string;
+  sendSms: string;
+  recipients: string;
+  sendConfirm: string;
+  cancel: string;
+  deliveryRecords: string;
+  noDeliveries: string;
+  deliveriesUnavailable: string;
+  detailSavedCopy: string;
+  detailLoadFailed: string;
+  openEditor: string;
+  readinessReady: string;
+  readinessBlocked: string;
+  readinessBlockedOne: string;
+  reportPublished: string;
+  reportNotPublished: string;
+  sentOk: string;
+  sentOkOne: string;
+  sentSkipped: string;
+  sentSkippedOne: string;
+  actionFailed: string;
+  actionOffline: string;
+  noRecipients: string;
+  appearanceTitle: string;
+  theme: string;
+  themeSystem: string;
+  themeLight: string;
+  themeDark: string;
+  language: string;
+  languageEnglish: string;
+  languageSpanish: string;
+  languagePartialNote: string;
+}
+
+const EN: ShellStrings = {
+  navLabel: 'Main',
+  tabWork: 'Work',
+  tabCalendar: 'Calendar',
+  tabMessages: 'Messages',
+  tabMore: 'More',
+  moreTitle: 'More',
+  moreSettings: 'Settings',
+  moreSettingsHint: 'Sync, appearance, language, your data and account.',
+  role: 'Role',
+  server: 'Server',
+  messagesTitle: 'Messages',
+  messagesBody: 'Conversations with clients and agents are not in the app yet.',
+  messagesNote: 'For now, use the web app for messages. What was sent for an inspection — report emails and texts — is listed under Delivery records on its detail page.',
+  calendarTitle: 'Calendar',
+  calendarDay: 'Day',
+  calendarWeek: 'Week',
+  calendarToday: 'Today',
+  calendarPrevious: 'Previous',
+  calendarNext: 'Next',
+  scheduleLoading: 'Loading the schedule…',
+  scheduleEmpty: 'No inspections scheduled here.',
+  scheduleSavedCopy: 'Saved copy from {when}. Connect to the internet to refresh it.',
+  scheduleLoadFailed: 'The schedule could not be loaded. Check your connection and try again.',
+  retry: 'Try again',
+  ordersTitle: 'Orders',
+  ordersEmpty: 'No upcoming inspections. Book one with New inspection.',
+  newInspection: 'New inspection',
+  details: 'Details',
+  createTitle: 'New inspection',
+  createStepProperty: 'Property',
+  createStepCustomer: 'Customer',
+  createStepServices: 'Services',
+  createStepTime: 'Time',
+  address: 'Property address',
+  addressHint: 'Street address of the property to inspect.',
+  template: 'Template',
+  templateHint: 'The report template this inspection is built from.',
+  noTemplates: 'No templates are available on this server yet. Add one in the web app first.',
+  customerName: 'Customer name',
+  customerEmail: 'Customer email (optional)',
+  customerPhone: 'Customer phone (optional)',
+  customerSearch: 'Find an existing customer',
+  customerSearchHint: 'Search by name, or fill in the customer below.',
+  customerExisting: 'Using the existing customer {name}.',
+  services: 'Services',
+  servicesHint: 'Optional. Pick what was booked.',
+  noServices: 'No services are set up on this server.',
+  date: 'Date',
+  time: 'Time',
+  review: 'Check the details, then create the inspection.',
+  continueLabel: 'Continue',
+  backLabel: 'Back',
+  createAction: 'Create inspection',
+  creating: 'Creating…',
+  createOffline: 'You are offline. Booking a new inspection needs a connection — reconnect and try again.',
+  createLoadFailed: 'Templates and services could not be loaded. Check your connection and try again.',
+  addressTooShort: 'Enter the property address (at least 5 characters).',
+  templateRequired: 'Choose a template.',
+  nameRequired: 'Enter the customer name.',
+  emailInvalid: 'That email address does not look right.',
+  createFailed: 'The inspection could not be created. Check the details and try again.',
+  detailTitle: 'Inspection details',
+  status: 'Status',
+  reportStatus: 'Report',
+  scheduled: 'Scheduled',
+  client: 'Customer',
+  inspector: 'Inspector',
+  agreement: 'Agreement',
+  payment: 'Payment',
+  agreementNotRequired: 'Not required',
+  agreementSigned: 'Signed',
+  agreementWaiting: 'Waiting for signature',
+  paymentNotRequired: 'Not required',
+  paymentPaid: 'Paid',
+  paymentPartial: 'Partly paid',
+  paymentUnpaid: 'Unpaid',
+  publish: 'Publish report',
+  retract: 'Retract report',
+  retractTitle: 'Retract this report?',
+  retractBody: 'Clients and agents lose access at once and the report goes back to a draft. You can publish it again later.',
+  sendReport: 'Send report by email',
+  sendSms: 'Send a text message',
+  recipients: 'Recipients',
+  sendConfirm: 'Send',
+  cancel: 'Cancel',
+  deliveryRecords: 'Delivery records',
+  noDeliveries: 'Nothing has been sent for this inspection yet.',
+  deliveriesUnavailable: 'Delivery records could not be loaded for this account.',
+  detailSavedCopy: 'Saved copy from {when}. Connect to the internet to refresh it.',
+  detailLoadFailed: 'This inspection could not be loaded. Check your connection and try again.',
+  openEditor: 'Open in editor',
+  readinessReady: 'Ready to publish.',
+  readinessBlocked: '{count} items must be finished before publishing.',
+  readinessBlockedOne: '1 item must be finished before publishing.',
+  reportPublished: 'Published',
+  reportNotPublished: 'Not published yet',
+  sentOk: 'Sent to {count} recipients.',
+  sentOkOne: 'Sent to 1 recipient.',
+  sentSkipped: '{count} recipients could not be reached.',
+  sentSkippedOne: '1 recipient could not be reached.',
+  actionFailed: 'That did not work. Check your connection and try again.',
+  actionOffline: 'You are offline. This needs a connection — reconnect and try again.',
+  noRecipients: 'Nobody on this inspection can receive this yet. Add their email or phone in the web app.',
+  appearanceTitle: 'Appearance',
+  theme: 'Theme',
+  themeSystem: 'System',
+  themeLight: 'Light',
+  themeDark: 'Dark',
+  language: 'Language',
+  languageEnglish: 'English',
+  languageSpanish: 'Spanish',
+  languagePartialNote: 'The tabs, schedule, booking, inspection details and the editor follow this language. Some older screens are still English only.',
+};
+
+const ES: ShellStrings = {
+  navLabel: 'Principal',
+  tabWork: 'Trabajo',
+  tabCalendar: 'Calendario',
+  tabMessages: 'Mensajes',
+  tabMore: 'Más',
+  moreTitle: 'Más',
+  moreSettings: 'Ajustes',
+  moreSettingsHint: 'Sincronización, apariencia, idioma, tus datos y tu cuenta.',
+  role: 'Rol',
+  server: 'Servidor',
+  messagesTitle: 'Mensajes',
+  messagesBody: 'Las conversaciones con clientes y agentes aún no están en la app.',
+  messagesNote: 'Por ahora, usa la app web para los mensajes. Lo que se envió para una inspección — correos y mensajes de texto del informe — aparece en Registros de entrega, en su página de detalles.',
+  calendarTitle: 'Calendario',
+  calendarDay: 'Día',
+  calendarWeek: 'Semana',
+  calendarToday: 'Hoy',
+  calendarPrevious: 'Anterior',
+  calendarNext: 'Siguiente',
+  scheduleLoading: 'Cargando el horario…',
+  scheduleEmpty: 'No hay inspecciones programadas aquí.',
+  scheduleSavedCopy: 'Copia guardada de {when}. Conéctate a internet para actualizarla.',
+  scheduleLoadFailed: 'No se pudo cargar el horario. Revisa tu conexión e inténtalo de nuevo.',
+  retry: 'Intentar de nuevo',
+  ordersTitle: 'Pedidos',
+  ordersEmpty: 'No hay inspecciones próximas. Reserva una con Nueva inspección.',
+  newInspection: 'Nueva inspección',
+  details: 'Detalles',
+  createTitle: 'Nueva inspección',
+  createStepProperty: 'Propiedad',
+  createStepCustomer: 'Cliente',
+  createStepServices: 'Servicios',
+  createStepTime: 'Hora',
+  address: 'Dirección de la propiedad',
+  addressHint: 'Dirección de la propiedad que se va a inspeccionar.',
+  template: 'Plantilla',
+  templateHint: 'La plantilla de informe con la que se crea esta inspección.',
+  noTemplates: 'Aún no hay plantillas disponibles en este servidor. Agrega una primero en la app web.',
+  customerName: 'Nombre del cliente',
+  customerEmail: 'Correo del cliente (opcional)',
+  customerPhone: 'Teléfono del cliente (opcional)',
+  customerSearch: 'Buscar un cliente existente',
+  customerSearchHint: 'Busca por nombre o completa los datos del cliente abajo.',
+  customerExisting: 'Usando el cliente existente {name}.',
+  services: 'Servicios',
+  servicesHint: 'Opcional. Elige lo que se reservó.',
+  noServices: 'No hay servicios configurados en este servidor.',
+  date: 'Fecha',
+  time: 'Hora',
+  review: 'Revisa los datos y luego crea la inspección.',
+  continueLabel: 'Continuar',
+  backLabel: 'Atrás',
+  createAction: 'Crear inspección',
+  creating: 'Creando…',
+  createOffline: 'Estás sin conexión. Reservar una inspección nueva necesita conexión: vuelve a conectarte e inténtalo de nuevo.',
+  createLoadFailed: 'No se pudieron cargar las plantillas y los servicios. Revisa tu conexión e inténtalo de nuevo.',
+  addressTooShort: 'Ingresa la dirección de la propiedad (al menos 5 caracteres).',
+  templateRequired: 'Elige una plantilla.',
+  nameRequired: 'Ingresa el nombre del cliente.',
+  emailInvalid: 'Esa dirección de correo no parece correcta.',
+  createFailed: 'No se pudo crear la inspección. Revisa los datos e inténtalo de nuevo.',
+  detailTitle: 'Detalles de la inspección',
+  status: 'Estado',
+  reportStatus: 'Informe',
+  scheduled: 'Programada',
+  client: 'Cliente',
+  inspector: 'Inspector',
+  agreement: 'Acuerdo',
+  payment: 'Pago',
+  agreementNotRequired: 'No requerido',
+  agreementSigned: 'Firmado',
+  agreementWaiting: 'Esperando la firma',
+  paymentNotRequired: 'No requerido',
+  paymentPaid: 'Pagado',
+  paymentPartial: 'Pago parcial',
+  paymentUnpaid: 'Sin pagar',
+  publish: 'Publicar informe',
+  retract: 'Retirar informe',
+  retractTitle: '¿Retirar este informe?',
+  retractBody: 'Los clientes y agentes pierden el acceso de inmediato y el informe vuelve a ser un borrador. Puedes publicarlo de nuevo más tarde.',
+  sendReport: 'Enviar informe por correo',
+  sendSms: 'Enviar un mensaje de texto',
+  recipients: 'Destinatarios',
+  sendConfirm: 'Enviar',
+  cancel: 'Cancelar',
+  deliveryRecords: 'Registros de entrega',
+  noDeliveries: 'Aún no se ha enviado nada para esta inspección.',
+  deliveriesUnavailable: 'No se pudieron cargar los registros de entrega para esta cuenta.',
+  detailSavedCopy: 'Copia guardada de {when}. Conéctate a internet para actualizarla.',
+  detailLoadFailed: 'No se pudo cargar esta inspección. Revisa tu conexión e inténtalo de nuevo.',
+  openEditor: 'Abrir en el editor',
+  readinessReady: 'Listo para publicar.',
+  readinessBlocked: 'Hay que terminar {count} elementos antes de publicar.',
+  readinessBlockedOne: 'Hay que terminar 1 elemento antes de publicar.',
+  reportPublished: 'Publicado',
+  reportNotPublished: 'Aún no publicado',
+  sentOk: 'Enviado a {count} destinatarios.',
+  sentOkOne: 'Enviado a 1 destinatario.',
+  sentSkipped: 'No se pudo contactar a {count} destinatarios.',
+  sentSkippedOne: 'No se pudo contactar a 1 destinatario.',
+  actionFailed: 'Eso no funcionó. Revisa tu conexión e inténtalo de nuevo.',
+  actionOffline: 'Estás sin conexión. Esto necesita conexión: vuelve a conectarte e inténtalo de nuevo.',
+  noRecipients: 'Nadie en esta inspección puede recibir esto todavía. Agrega su correo o teléfono en la app web.',
+  appearanceTitle: 'Apariencia',
+  theme: 'Tema',
+  themeSystem: 'Sistema',
+  themeLight: 'Claro',
+  themeDark: 'Oscuro',
+  language: 'Idioma',
+  languageEnglish: 'Inglés',
+  languageSpanish: 'Español',
+  languagePartialNote: 'Las pestañas, el horario, la reserva, los detalles de la inspección y el editor siguen este idioma. Algunas pantallas anteriores aún están solo en inglés.',
+};
+
+export const SHELL_STRINGS: Record<AppLanguage, ShellStrings> = { en: EN, es: ES };
+
+export function shellStrings(language: AppLanguage): ShellStrings {
+  return SHELL_STRINGS[language];
+}
+
+/** Fills `{name}` placeholders; an unknown placeholder is left as written. */
+export function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole);
+}
+
+/** The shell copy in the chosen language; re-renders when the choice changes. */
+export function useShellStrings(): ShellStrings {
+  const language = useSyncExternalStore(subscribeAppearance, () => getAppearance().language);
+  return SHELL_STRINGS[language];
+}
+
+export function useAppearance() {
+  return useSyncExternalStore(subscribeAppearance, getAppearance);
+}

@@ -20,6 +20,14 @@ import { NotificationPrompt } from './NotificationPrompt';
 import { Settings } from './Settings';
 import { SignOutControl } from './SignOutControl';
 import { WorkList } from './WorkList';
+import { createHubApi } from '../hub/api';
+import { CalendarScreen } from './CalendarScreen';
+import { CreateInspection } from './CreateInspection';
+import { InspectionDetail } from './InspectionDetail';
+import { MessagesScreen, MoreScreen } from './MoreScreen';
+import { OrdersScreen } from './OrdersScreen';
+import { TabBar, type WorkbenchTab } from './TabBar';
+import { useShellStrings } from './shell-strings';
 
 // The editor and its libraries are a chunk of their own: the lock, sign-in and work-list screens do not load it. The chunk is part
 // of the app's assets, so opening it needs no network.
@@ -64,6 +72,7 @@ const ROLE_LABELS: Record<string, string> = {
   owner: 'Owner',
   manager: 'Manager',
   inspector: 'Inspector',
+  staff: 'Office staff',
 };
 
 const UNKNOWN_ROLE_LABEL = 'Team member';
@@ -75,7 +84,27 @@ export function roleLabel(role: string): string {
 
 /** The home of a signed-in device: the work list (where there is an offline stack), the account, and the sign-out contract. */
 export function SignedIn({ services, origin, identity, onSignedOut, onChangeServer, onWiping, timers, network, desktopSettings, diagnostics, onSignInAgain, scrollMemory, editingMemory, stackFailed = false }: SignedInProps) {
+  const strings = useShellStrings();
   const [view, setView] = useState<'home' | 'settings' | 'move'>('home');
+  // The workbench tabs. Work is the offline work list for field roles and the
+  // online order list for office staff; Settings lives under More and is also
+  // reachable from the work list header.
+  const [tab, setTab] = useState<WorkbenchTab>('work');
+  const [settingsFrom, setSettingsFrom] = useState<WorkbenchTab>('work');
+  // Pushed surfaces above the tabs: an inspection's detail page, and booking.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const isStaff = identity.role === 'staff';
+  const hubApi = useMemo(
+    () =>
+      createHubApi({
+        http: services.http,
+        tokens: services.tokens,
+        origin,
+        clientHeaders: { 'X-Client-Platform': services.platform, 'X-Client-Version': services.appVersion },
+      }),
+    [services, origin],
+  );
   // Which direction the guided move flow was opened in. It is set when leaving
   // Settings and read only by the move view.
   const [moveMode, setMoveMode] = useState<'leave' | 'arrive'>('leave');
@@ -113,9 +142,15 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     setEditing(inspectionId);
   }
 
-  function openSettings(): void {
+  function openSettings(from: WorkbenchTab = 'work'): void {
     listScrollY.current = window.scrollY;
+    setSettingsFrom(from);
     setView('settings');
+  }
+
+  function openDetail(inspectionId: string): void {
+    listScrollY.current = window.scrollY;
+    setDetailId(inspectionId);
   }
 
   // The import needs this session's stack. If the session ends while it is open, the import is over: it must not come back by itself
@@ -134,7 +169,8 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   }, [view]);
 
   function closeSettings(): void {
-    leftSettings.current = true;
+    leftSettings.current = settingsFrom === 'work';
+    setTab(settingsFrom);
     setView('home');
   }
 
@@ -170,6 +206,48 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
         <EditorScreen services={services} stack={stack} origin={origin} inspectionId={editing} onExit={back} {...(network === undefined ? {} : { network })} />
       </Suspense>
       </EditorBoundary>
+    );
+  }
+
+  if (creating) {
+    return (
+      <>
+        <CreateInspection
+          api={hubApi}
+          onBack={() => setCreating(false)}
+          onCreated={(inspectionId) => {
+            setCreating(false);
+            setDetailId(inspectionId);
+          }}
+          {...(network === undefined ? {} : { network })}
+        />
+        {prompt}
+      </>
+    );
+  }
+
+  if (detailId !== null) {
+    return (
+      <>
+        <InspectionDetail
+          api={hubApi}
+          kv={services.kv}
+          origin={origin}
+          inspectionId={detailId}
+          role={identity.role}
+          onBack={() => setDetailId(null)}
+          {...(isStaff || stack === null
+            ? {}
+            : {
+                onOpenEditor: () => {
+                  setDetailId(null);
+                  openInspection(detailId);
+                },
+              })}
+          {...(network === undefined ? {} : { network })}
+        />
+        {prompt}
+      </>
     );
   }
 
@@ -230,8 +308,67 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     );
   }
 
+  const tabBar = <TabBar current={tab} onSelect={setTab} />;
+  // Room for the fixed tab bar, so the last control is never under it.
+  const tabSpacer = <div aria-hidden="true" className="h-20" />;
+
+  if (tab === 'calendar') {
+    return (
+      <>
+        <CalendarScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} />
+        {tabSpacer}
+        {tabBar}
+        {exportFlow}
+        {prompt}
+      </>
+    );
+  }
+
+  if (tab === 'messages') {
+    return (
+      <>
+        <MessagesScreen />
+        {tabSpacer}
+        {tabBar}
+        {exportFlow}
+        {prompt}
+      </>
+    );
+  }
+
+  if (tab === 'more') {
+    return (
+      <>
+        <MoreScreen
+          roleLabel={roleLabel(identity.role)}
+          origin={origin}
+          onSettings={() => openSettings('more')}
+          signOut={<SignOutControl services={services} origin={origin} onSignedOut={onSignedOut} />}
+        />
+        {tabSpacer}
+        {tabBar}
+        {exportFlow}
+        {prompt}
+      </>
+    );
+  }
+
+  if (isStaff) {
+    return (
+      <>
+        <OrdersScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} onCreate={() => setCreating(true)} />
+        {tabSpacer}
+        {tabBar}
+        {exportFlow}
+        {prompt}
+      </>
+    );
+  }
+
   return (
+    <>
     <Screen wide={stack !== null}>
+      <Button onClick={() => setCreating(true)}>{strings.newInspection}</Button>
       {stack === null ? (
         stackFailed ? (
           <>
@@ -257,7 +394,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           </>
         )
       ) : (
-        <WorkList stack={stack} notices={notices} onOpenInspection={openInspection} onSignInAgain={onSignInAgain} restoreScrollY={listScrollY.current} onSettings={openSettings} settingsRef={settingsTrigger} onExportAll={() => setExporting({})} onExport={(inspectionId) => setExporting({ only: [inspectionId] })} />
+        <WorkList stack={stack} notices={notices} onOpenInspection={openInspection} onOpenDetail={openDetail} onSignInAgain={onSignInAgain} restoreScrollY={listScrollY.current} onSettings={() => openSettings('work')} settingsRef={settingsTrigger} onExportAll={() => setExporting({})} onExport={(inspectionId) => setExporting({ only: [inspectionId] })} />
       )}
       <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-base">
         <dt className="text-ih-fg-3">Role</dt>
@@ -269,7 +406,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       </dl>
       <Body>Signing out removes your sign-in from this device. Inspections, photos and anything not yet uploaded stay on the device.</Body>
       {stack === null && (
-        <Button ref={settingsTrigger} variant="secondary" onClick={() => setView('settings')}>
+        <Button ref={settingsTrigger} variant="secondary" onClick={() => openSettings('work')}>
           Settings
         </Button>
       )}
@@ -278,5 +415,8 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       {exportFlow}
       {prompt}
     </Screen>
+    {tabSpacer}
+    {tabBar}
+    </>
   );
 }

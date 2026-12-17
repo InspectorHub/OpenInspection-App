@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { FieldDataSourceProvider, FieldEditor, escapeWillBeHandled, type EditorData, type FieldDataSource, type FieldHostSlots } from '@inspectorhub/field-ui';
+import { FieldDataSourceProvider, FieldEditor, escapeWillBeHandled, setFieldLocale, type EditorData, type FieldDataSource, type FieldHostSlots } from '@inspectorhub/field-ui';
 import { clientPolicy } from '../app/client-state';
 import type { AppServices } from '../app/compose';
 import { appDiagnostics } from '../app/diagnostics';
@@ -25,13 +25,17 @@ import { useToasts } from './EditorToasts';
 import { editorObserver } from './editor-observer';
 import { EditorStatus } from './EditorStatus';
 import { BackLink, Body, Heading, Notice, Screen } from './kit';
+import { LANGUAGE_KV_KEY, fieldLocaleFor } from './appearance';
 import { PublishedReportBanner } from './PublishedReportBanner';
 import { RestoreBackupNotice } from './RestoreBackupNotice';
 import { useOnline } from './worklist/useOnline';
 import { useBackHandler } from './use-back-handler';
 
 /** What the editor screen reads of the app's services. */
-export type EditorServices = Pick<AppServices, 'http' | 'tokens' | 'files' | 'clock' | 'platform' | 'appVersion' | 'openExternal' | 'clientState' | 'decodeImage' | 'photoGallery' | 'gallerySetting'>;
+export type EditorServices = Pick<AppServices, 'http' | 'tokens' | 'files' | 'clock' | 'platform' | 'appVersion' | 'openExternal' | 'clientState' | 'decodeImage' | 'photoGallery' | 'gallerySetting'> & {
+  /** The device key-value store, for the saved language. Optional so older test fakes keep working; absent means English. */
+  kv?: AppServices['kv'];
+};
 
 export interface EditorScreenProps {
   services: EditorServices;
@@ -171,6 +175,21 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
     leave.current();
     return true;
   });
+
+  // The editor speaks the language chosen in Settings. Its catalogue is pinned
+  // here, where the package is already loaded, so the shell never pulls the
+  // editor chunk in just to set a locale.
+  const kv = services.kv;
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const saved = kv === undefined ? null : await kv.get(LANGUAGE_KV_KEY).catch(() => null);
+      if (live) setFieldLocale(fieldLocaleFor(saved === 'es' ? 'es' : 'en'));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [kv]);
 
   useEffect(() => {
     let live = true;

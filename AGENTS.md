@@ -1,6 +1,6 @@
 # OpenInspection App agent guide
 
-This repository contains the offline-first native client for Android, iOS, and Windows.
+This repository contains the native client for Android, iOS, and Windows: an offline-first field editor inside an online-first mobile workbench (schedule, booking, inspection detail, report delivery). See `DESIGN.md` for the positioning and which surfaces are offline-first versus online-first with a read cache.
 
 ## Commands
 
@@ -18,7 +18,7 @@ CI is authoritative for the full platform matrix. Check [docs/guides/development
 
 - Keep browser-rendered code in `src/` free of Node.js and Electron imports. Follow the import boundaries tested in `src/electron-boundaries.test.ts` and use the narrow preload bridge for desktop capabilities.
 - Do not commit credentials, tokens, real user data, or machine-specific paths. Use synthetic test data and local environment files for machine-specific values.
-- Preserve offline-first behavior and encrypted local storage. Treat import, export, sync, and deletion as data-sensitive paths; update their tests and user documentation when behavior changes.
+- Preserve offline-first behavior in the editor and encrypted local storage. Workbench reads may show a labelled cached copy offline; workbench writes must refuse clearly offline, never queue silently. Treat import, export, sync, and deletion as data-sensitive paths; update their tests and user documentation when behavior changes.
 - Keep generated API types in sync with the OpenInspection engine contract; edit their source generator or contract inputs rather than hand-editing generated output.
 - Local SQLite schema changes go through the versioned `MIGRATIONS` list in `src/platform/schema.ts`. Keep versions contiguous; add a new version for post-release columns, and make statements safe to retry after an interrupted upgrade.
 - The server address form uses an `onSubmit` handler. Programmatic submission must call `requestSubmit()`; `form.submit()` bypasses that handler.

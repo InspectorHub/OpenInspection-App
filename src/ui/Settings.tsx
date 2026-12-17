@@ -12,6 +12,7 @@ import { BackLink, Button, Screen } from './kit';
 import { useActionLatch } from './latch';
 import { messageFor } from './messages';
 import { AboutSection } from './settings/AboutSection';
+import { AppearanceSection } from './settings/AppearanceSection';
 import { DeviceSection } from './settings/DeviceSection';
 import { ExternalLink } from './settings/ExternalLink';
 import { GallerySection } from './settings/GallerySection';
@@ -119,6 +120,7 @@ export function Settings({ services, origin, stack, role, onBack, onExport, onIm
         Settings
       </h1>
       <SyncSection services={services} stack={stack} canSync={policy.canSync} />
+      <AppearanceSection services={services} />
       {stack !== null && <InspectionSection prefs={stack.prefs} role={role} />}
       <DeviceSection services={services} origin={origin} waiting={waiting} locale={language} />
       <NotificationsSection services={services} />

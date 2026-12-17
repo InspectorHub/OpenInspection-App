@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: OpenInspection Native Client
-description: An offline field-inspection tool with a quiet, task-first interface built for returning to local work safely.
+description: The inspector mobile workbench: an offline-first field editor plus the online order, schedule and delivery tools around it, in a quiet, task-first interface.
 colors:
   primary: "#6265f0"
   background: "#f8fafc"
@@ -38,23 +38,28 @@ components:
 
 ### Creative North Star
 
-This is the compact field console an inspector returns to between site visits: clear status, familiar controls, and reliable access to work saved on the device. The interface prioritizes a legible task path over decorative branding.
+This is the inspector's mobile workbench: the compact console an inspector returns to between site visits to see the day's work, open a job, book the next one, and send the finished report — with clear status, familiar controls, and reliable access to work saved on the device. The interface prioritizes a legible task path over decorative branding.
+
+Two kinds of surface live here, and they behave differently on purpose:
+
+- **The editor is offline-first.** Downloaded inspections open, edit and queue uploads with no network; the device copy is the working copy and sync reconciles it later. Nothing about the editor may start depending on a live connection.
+- **The workbench around it is online-first with a read cache.** The calendar, the inspection detail page (status, agreement and payment gates, delivery records), booking a new inspection, and sending or retracting a report read and write the server directly. Where a read can be shown stale without misleading — the schedule, an inspection's detail — the last good answer is cached on the device and shown, labelled as saved, when the server cannot be reached. Writes are never queued silently: offline, they say so and do nothing.
 
 ### Product context and register
 
-- **Audience and primary job:** Inspectors setting up a server, signing in, continuing offline work, and recovering device data.
-- **Target market(s) and evidence:** The app is an English-only public native client; see `README.md` and `docs/guides/development.md`.
-- **Locale(s) and language policy:** English UI copy; date presentation follows the app's existing locale helper in `src/platform/format-locale.ts`.
+- **Audience and primary job:** Inspectors and office staff running the day from a phone: today's work, the schedule, booking, report delivery, and offline field work. Owner, manager, inspector and staff accounts sign in; agent accounts do not (agents use the web report links).
+- **Target market(s) and evidence:** The app is a public native client; see `README.md` and `docs/guides/development.md`.
+- **Locale(s) and language policy:** English and Spanish. The shell (tabs, schedule, booking, detail, appearance settings) and the shared editor speak both; older screens are still English-only and say so in Settings until they are translated. Date presentation follows the app's existing locale helper in `src/platform/format-locale.ts`.
 - **Usage scene:** Android and iOS phones and tablets plus a Windows desktop window, often used alongside inspection work and sometimes without a network. iOS is distributed invite-only through TestFlight (see `README.md` for availability); it runs the same interface as Android, not a separate design.
-- **Register:** Product. Server setup, work, account, and recovery tasks use one shared interface across the Android, iOS, and desktop shells.
-- **Memorable signature:** The work list and recovery actions remain available around local inspection data, including when offline.
+- **Register:** Product. Server setup, work, schedule, account, and recovery tasks use one shared interface across the Android, iOS, and desktop shells. The operation logic matches the web app: the same booking fields, the same publish readiness check, the same recipient rules for sending a report or a text — the phone is a smaller window on the same job, not a different workflow.
+- **Memorable signature:** The work list and recovery actions remain available around local inspection data, including when offline; the bottom tabs put the schedule and delivery one tap from the work.
 - **Restraint:** Keep settings compact and scannable. The Electron-only settings block uses the existing section rhythm and semantic theme tokens.
 - **Anti-references:** Avoid marketing-page hero layouts, decorative dashboards, and status colors used without labels.
 - **Token ownership/runtime mapping:** The field-ui package theme remains the canonical source for semantic colors, radii, and shadows. This file records intent and a small subset of values; it does not generate CSS. Runtime mapping is `src/styles.css` importing `@inspectorhub/field-ui/theme.css`, with system-font overrides in `src/styles.css`; shared control conventions are in `src/ui/kit.tsx`.
 
 ## Colors
 
-The light palette uses a cool slate app background, white content surface, dark readable text, and the field-ui indigo primary. The listed colors mirror the package's light scheme; borders and status tones remain owned by that package and are intentionally not duplicated here. Dark mode is selected through `html[data-color-scheme]` and preserves the same hierarchy with the package's dark values. Do not add screen-local color values. Forced-colors mode uses the system highlight outline in `src/styles.css`.
+The light palette uses a cool slate app background, white content surface, dark readable text, and the field-ui indigo primary. The listed colors mirror the package's light scheme; borders and status tones remain owned by that package and are intentionally not duplicated here. Dark mode is selected through `html[data-color-scheme]` and preserves the same hierarchy with the package's dark values. The person chooses System, Light or Dark in Settings (persisted on the device); System follows the device setting, and the native system bars follow the resolved scheme. Do not add screen-local color values. Forced-colors mode uses the system highlight outline in `src/styles.css`.
 
 ## Typography
 
@@ -62,7 +67,7 @@ The native client deliberately overrides the package's web-font-first stacks wit
 
 ## Layout
 
-The shared screen is a centered, single-column card on wider viewports and a full-width column on phones. Existing screen and section gaps come from Tailwind's established spacing rhythm and `src/ui/kit.tsx`; settings remains a natural-height page that can scroll. A compact desktop settings section sits among the existing settings sections. The Electron shell uses the same renderer UI and theme as Android and iOS; only privileged folder actions and updater presentation are desktop-specific. iOS adds no layout of its own: the same screens run in the Capacitor web view on iPhone and iPad, so safe-area insets and the on-screen keyboard are the platform concerns, and there is no hardware or gesture back key to rely on (see "How a surface is left" below).
+Signed in, the app is a bottom-tab workbench: **Work** (the offline work list, or for office staff the online order list), **Calendar** (the read-only schedule), **Messages**, and **More** (Settings, account, sign out). Tabs are trimmed by role: staff see no download or editor actions, because their work is booking and delivery, not field capture. The editor, the booking flow and the inspection detail page are pushed surfaces above the tabs, each with a worded way back; the tab bar hides while they are open so a job fills the screen. The shared screen is a centered, single-column card on wider viewports and a full-width column on phones, with room left at the bottom for the tab bar. Existing screen and section gaps come from Tailwind's established spacing rhythm and `src/ui/kit.tsx`; settings remains a natural-height page that can scroll. A compact desktop settings section sits among the existing settings sections. The Electron shell uses the same renderer UI and theme as Android and iOS; only privileged folder actions and updater presentation are desktop-specific. iOS adds no layout of its own: the same screens run in the Capacitor web view on iPhone and iPad, so safe-area insets and the on-screen keyboard are the platform concerns, and there is no hardware or gesture back key to rely on (see "How a surface is left" below).
 
 ## Elevation & Depth
 
@@ -84,7 +89,7 @@ Use the shared primary, secondary, quiet, and danger variants. Actions name thei
 
 ### Navigation and data display
 
-Screens have one first-level heading and settings sections use second-level headings. Long server addresses wrap; technical values use monospace where the existing screen does so.
+Screens have one first-level heading and settings sections use second-level headings. Long server addresses wrap; technical values use monospace where the existing screen does so. The tab bar is a labelled navigation landmark with worded tabs (never icon-only), at least 44px tall, clear of the safe-area inset; the current tab is marked in text weight and colour and with `aria-current`, not colour alone. Lists that came from the read cache say when they were saved. Status, gate and delivery states are worded badges with one meaning per colour, matching the web app's vocabulary.
 
 ### Forms and overlays
 
@@ -109,7 +114,7 @@ Routine navigation is immediate. Follow system reduced-motion behavior already p
 
 ### Content and data visualization
 
-Write short, direct English copy. Use the exact action name again in feedback, and explain offline or recovery consequences where the existing workflow does.
+Write short, direct copy in the chosen language. Use the exact action name again in feedback, and explain offline or recovery consequences where the existing workflow does.
 
 ## Do's and Don'ts
 

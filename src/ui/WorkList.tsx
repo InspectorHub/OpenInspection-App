@@ -46,6 +46,8 @@ export interface WorkListProps {
   pollMs?: number;
   /** The timers that end a short-lived note. Defaults to the real ones. */
   timers?: TimerPort;
+  /** Opens the inspection detail page from a row. Without it rows offer no Details button. */
+  onOpenDetail?: (inspectionId: string) => void;
   /** Opens Settings, from a button in the header. Without it the header offers none. */
   onSettings?: () => void;
   /** The header's Settings button, so focus can return to it. */
@@ -87,7 +89,7 @@ function Group({ group, rows, children }: { group: GroupKey; rows: readonly Work
  * The home of a signed-in device: today's work, what is on the device, and what has not reached the server. Everything
  * shown is read from the database through the stack; the screen remembers only what it is in the middle of doing.
  */
-export function WorkList({ stack, onOpenInspection, onExport, onExportAll, network, now = Date.now, locale, pollMs = DEFAULT_POLL_MS, timers = realTimers, notices, onSettings, settingsRef, onSignInAgain, restoreScrollY = 0 }: WorkListProps) {
+export function WorkList({ stack, onOpenInspection, onExport, onExportAll, network, now = Date.now, locale, pollMs = DEFAULT_POLL_MS, timers = realTimers, notices, onSettings, settingsRef, onSignInAgain, restoreScrollY = 0, onOpenDetail }: WorkListProps) {
   const language = locale ?? FORMAT_LOCALE;
   const model = useWorkListModel(stack, { now, pollMs });
   // The same poll Settings uses. The reconciler and the uploader publish no change signal, so when the device-wide waiting count
@@ -315,6 +317,7 @@ export function WorkList({ stack, onOpenInspection, onExport, onExportAll, netwo
                       setRemoving(r);
                     }}
                     onExport={onExport}
+                    onOpenDetail={onOpenDetail === undefined ? undefined : (r) => onOpenDetail(r.id)}
                   />
                 </RowBoundary>
               ))}

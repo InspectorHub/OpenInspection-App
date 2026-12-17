@@ -18,6 +18,7 @@ import { ExportFlow } from './ui/ExportFlow';
 import { Locked } from './ui/Locked';
 import { ServerSetup } from './ui/ServerSetup';
 import { SignedIn } from './ui/SignedIn';
+import { loadAppearance } from './ui/appearance';
 import { SignIn } from './ui/SignIn';
 
 export interface AppProps {
@@ -133,6 +134,11 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
     // The session ended: the next sign-in starts at the work list, not in the last job of the last session.
     if (screen.kind === 'sign_in') editingMemory.current = null;
   }, [screen.kind]);
+
+  // The saved theme and language apply as soon as the store that holds them is open.
+  useEffect(() => {
+    if (services) void loadAppearance(services.kv);
+  }, [services]);
 
   const flow = services?.flow;
   useEffect(() => {
