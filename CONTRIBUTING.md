@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve OpenInspection App. The project is an offline-first client for Android, iOS, and Windows, licensed under AGPL-3.0-only.
+Thanks for helping improve OpenInspection App. The project is the inspector's mobile workbench for Android, iOS, and Windows — an offline-first field editor inside an online-first workbench (schedule, booking, delivery, messages, contacts, invoices, the recycle bin) — licensed under AGPL-3.0-only. It is not a field-only tool; see `DESIGN.md` for which surfaces are offline-first and which are online-first with a read cache.
 
 ## Before opening a pull request
 

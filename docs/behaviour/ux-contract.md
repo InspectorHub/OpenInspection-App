@@ -11,7 +11,12 @@ This contract records only user-visible behavior verified in the native client. 
 | Server setup and sign-in interaction | `src/ui/ServerSetup.tsx`, `src/ui/SignIn.tsx` |
 | Signed-in work list and Settings entry | `src/ui/SignedIn.tsx`, `src/ui/Settings.tsx` |
 | Bottom tabs, schedule, booking, inspection detail and report sending | `src/ui/TabBar.tsx`, `src/ui/CalendarScreen.tsx`, `src/ui/CreateInspection.tsx`, `src/ui/InspectionDetail.tsx`, `src/hub/api.ts` |
-| Messages, contacts and notifications | `src/ui/MessagesScreen.tsx`, `src/ui/ContactsScreen.tsx`, `src/ui/NotificationsScreen.tsx`, `src/hub/api.ts` |
+| Messages and their attachments, contacts and notifications | `src/ui/MessagesScreen.tsx`, `src/ui/ContactsScreen.tsx`, `src/ui/NotificationsScreen.tsx`, `src/hub/api.ts` |
+| Recycle bin (trash) | `src/ui/TrashScreen.tsx`, `src/hub/api.ts` |
+| Invoices and payments | `src/ui/InvoicesScreen.tsx`, `src/hub/api.ts` |
+| On-site agreement signing | `src/ui/AgreementSign.tsx`, `src/ui/InspectionDetail.tsx`, `src/hub/api.ts` |
+| Bottom tab bar, including the iOS native bar and its web fallback | `src/ui/TabBar.tsx`, `src/ui/native-tab-bar.ts`, `src/ui/SignedIn.tsx` |
+| Push registration and notification taps | `src/platform/push.ts`, `src/platform/push-capacitor.ts`, `src/hub/api.ts` |
 | Local publish and delivery confirmations | `src/platform/notifications.ts`, `src/ui/InspectionDetail.tsx` |
 | Theme and language choice | `src/ui/appearance.ts`, `src/ui/settings/AppearanceSection.tsx` |
 | Lock and local-data recovery | `src/ui/Locked.tsx`, `src/ui/ClearLocalDataControl.tsx` |

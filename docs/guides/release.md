@@ -108,6 +108,8 @@ number as an update. Either test candidates on throwaway installs only, or bump 
 - [ ] The release signing key still has **two offline backups** (see below).
 - [ ] iOS: the encryption compliance code is recorded in `Info.plist` (see below).
 - [ ] iOS: the TestFlight build is still inside its 90-day window and the 60-day release cadence is kept (see below).
+- [ ] Push: Android `google-services.json` supplied to the release build and the iOS Push Notifications capability on the app identifier, or the release notes say push does not arrive in this build (see "Push notifications" below).
+- [ ] Device verification recorded for this build: the iOS native tab bar signed in (tabs, taps, badges, hiding in the editor/booking; iOS 26 and an earlier iOS), and push end to end on Android and iOS (see below).
 
 ### Gradle wrapper, build tools and alignment
 
@@ -134,6 +136,16 @@ apksigner verify --verbose --print-certs InspectorHub-X.Y.Z.apk
 `apksigner` must report `Verified using v2 scheme (APK Signature Scheme v2): true` and the same for v3. Compare
 `Signer #1 certificate SHA-256 digest` with the fingerprint printed in the release job summary and in the release notes. The
 fingerprint never changes for a given signing key; if it differs from earlier releases, do not install the file.
+
+## Push notifications
+
+The app registers the device for push once the notification permission is granted and the person is signed in, and unregisters on sign-out (`docs/guides/development.md`, "Push notifications"). Registration alone delivers nothing: each platform needs its configuration in the shipped build, and the server needs its push credentials. Neither platform's configuration is in this repository today, so do not claim push works in a release until both sides below are done and verified on a device.
+
+- **Android:** FCM needs `google-services.json` from the publisher's Firebase project in `android/app/` at build time; the Gradle build applies the google-services plugin only when the file is present. The file is git-ignored and `release-android.yml` does not inject it, so a workflow-built APK currently gets no FCM token. Before a release that claims Android push, supply the file to the signing build through the `android-release` environment (for example a base64 secret the workflow decodes into `android/app/` before Gradle runs) and confirm the build log no longer prints the "google-services plugin not applied" line. Do not commit the file.
+- **iOS:** the Push Notifications capability must be enabled on the `io.inspectorhub.app` app identifier, and the provisioning profile the workflow downloads must carry the `aps-environment` entitlement that is already declared in `ios/App/App/App.entitlements`. Signing refuses the entitlement until the capability exists on the identifier, so enable it before tagging and regenerate the profile afterwards; a profile created before the capability was added does not gain it.
+- **Server:** the deployment's push credentials (see the development guide). Only the publisher's deployment can push to the published app, because the credentials belong to the app identity that issued the device token.
+
+Verify on real devices before publishing, with the app closed: a client message or office alert arrives as a push on Android and on iOS, tapping it opens the inspection it names (or the notifications list when it names none), signing out unregisters the device, and a server without push credentials still registers and simply sends nothing, with the in-app inbox unaffected.
 
 ## What the owner configures in GitHub
 
@@ -224,6 +236,7 @@ These belong to the Apple developer account holder. The workflow cannot create a
   every regulation you cite against its primary text. The code is not a secret, but it belongs only in `Info.plist`. Once it is
   committed the warning step stays in the workflow, so removing the key later is noticed. Whether App Store Connect then stops asking for the
   answer on a build is to be confirmed by the owner after the first successful upload.
+- [ ] **Push Notifications capability** on the `io.inspectorhub.app` app identifier, with the provisioning profile regenerated afterwards so it carries `aps-environment` (see "Push notifications" above).
 - [ ] Beta App Review material for external testing: review notes and a demo account. App Store Connect's TestFlight "Test
   Information" (description, feedback email, locale) must also be filled in, because the upload step checks it before uploading.
 
