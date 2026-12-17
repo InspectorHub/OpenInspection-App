@@ -1,4 +1,5 @@
 import { safeClientHeaders } from '../auth/client-headers';
+import { FORMAT_LOCALE } from '../platform/format-locale';
 import type { Http } from '../auth/http';
 import type { TokenManager } from '../auth/tokens';
 
@@ -1014,7 +1015,7 @@ function errorCodeOf(json: unknown): string | null {
 
 function isTimeZone(value: string): boolean {
   try {
-    Intl.DateTimeFormat('en-US', { timeZone: value });
+    Intl.DateTimeFormat(FORMAT_LOCALE, { timeZone: value });
     return true;
   } catch {
     return false;
