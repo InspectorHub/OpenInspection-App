@@ -1,15 +1,17 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
-import { useCallback, useEffect, useState } from 'react';
-import type { DeliveryRecord, HubApi, HubDetail, Recipient } from '../hub/api';
+import { useCallback, useEffect, useId, useState } from 'react';
+import { HubError, type DeliveryRecord, type HubApi, type HubDetail, type InspectorOption, type Recipient } from '../hub/api';
 import { detailCacheKey, readCache, writeCache } from '../hub/cache';
 import type { KeyValue } from '../platform/kv';
 import type { Network } from '../platform/network';
 import { dayLabel, statusLabel } from './CalendarScreen';
 import { ConfirmDialog } from './ConfirmDialog';
-import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
+import { BackLink, Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings, type ShellStrings } from './shell-strings';
 import { useOnline } from './worklist/useOnline';
 import type { LocalNotifier } from '../platform/notifications';
+import { shareLink } from '../hub/share-link';
+import { moneyLabel } from './InvoicesScreen';
 import { useBackHandler } from './use-back-handler';
 
 export interface InspectionDetailProps {
@@ -26,6 +28,8 @@ export interface InspectionDetailProps {
   /** Local confirmation for a publish or a send finished here. Absent means silent. */
   notifier?: LocalNotifier;
   now?: () => number;
+  /** Hands the payment link to the share sheet or clipboard. Tests only. */
+  share?: (url: string, title: string) => Promise<'shared' | 'copied' | null>;
 }
 
 function agreementText(detail: HubDetail, strings: ShellStrings): string {
@@ -48,7 +52,7 @@ type SendKind = 'email' | 'sms';
  * and send a text. Reads are online-first with a labelled saved copy;
  * actions refuse clearly offline.
  */
-export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, notifier, now = Date.now }: InspectionDetailProps) {
+export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, notifier, now = Date.now, share = shareLink }: InspectionDetailProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
@@ -69,6 +73,12 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
   const [sendKind, setSendKind] = useState<SendKind | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [reloads, setReloads] = useState(0);
+  const inspectorFieldId = useId();
+  const [reassigning, setReassigning] = useState(false);
+  const [inspectors, setInspectors] = useState<InspectorOption[] | null>(null);
+  const [reassignRefused, setReassignRefused] = useState(false);
+  const [nextInspectorId, setNextInspectorId] = useState('');
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -108,8 +118,12 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
       const message = await run();
       if (message !== null) setNotice(message);
       setReloads((count) => count + 1);
-    } catch {
-      setError(strings.actionFailed);
+    } catch (actError) {
+      setError(
+        actError instanceof Error && (actError.message === strings.reassignConflict || actError.message === strings.paymentRequestFailed)
+          ? actError.message
+          : strings.actionFailed,
+      );
     } finally {
       setBusy(null);
     }
@@ -135,6 +149,60 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
       const skipped = outcome.skippedCount === 1 ? strings.sentSkippedOne : fill(strings.sentSkipped, { count: String(outcome.skippedCount) });
       return `${sent} ${skipped}`;
     });
+  }
+
+  function openReassign(): void {
+    setReassigning(true);
+    setReassignRefused(false);
+    setInspectors(null);
+    setNextInspectorId(detail?.inspectorId ?? '');
+    void api
+      .listInspectors()
+      .then(setInspectors)
+      .catch((loadError: unknown) => {
+        if (loadError instanceof HubError && loadError.kind === 'refused') setReassignRefused(true);
+        else setError(strings.reassignFailed);
+      });
+  }
+
+  /** The booked start the schedule route needs: the date's own time, else 09:00 local — the calendar move's default. */
+  function bookedStartMs(): number | null {
+    if (detail?.date === null || detail?.date === undefined) return null;
+    const [day, time] = detail.date.split('T');
+    const [year, month, date] = (day ?? '').split('-').map(Number);
+    const [hour, minute] = (time ?? '09:00').slice(0, 5).split(':').map(Number);
+    const start = new Date(year ?? 1970, (month ?? 1) - 1, date ?? 1, hour ?? 9, minute ?? 0);
+    return Number.isFinite(start.getTime()) ? start.getTime() : null;
+  }
+
+  async function saveReassign(): Promise<void> {
+    const startMs = bookedStartMs();
+    if (startMs === null) {
+      setError(strings.reassignFailed);
+      return;
+    }
+    await act('reassign', async () => {
+      try {
+        await api.reassign(inspectionId, startMs, nextInspectorId === '' ? null : nextInspectorId);
+      } catch (saveError) {
+        if (saveError instanceof HubError && saveError.status === 409) throw new Error(strings.reassignConflict);
+        throw saveError;
+      }
+      setReassigning(false);
+      return strings.reassignDone;
+    });
+  }
+
+  async function sharePaymentLink(): Promise<void> {
+    const payUrl = detail?.invoice?.payUrl ?? null;
+    if (payUrl === null) {
+      setError(strings.paymentLinkUnavailable);
+      return;
+    }
+    setError(null);
+    const outcome = await share(payUrl, strings.sharePaymentLink);
+    if (outcome === 'copied') setNotice(strings.paymentLinkCopied);
+    else if (outcome === null) setError(strings.actionFailed);
   }
 
   const published = detail?.reportStatus === 'published';
@@ -201,6 +269,65 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
           {onOpenEditor !== undefined && (
             <Button variant="secondary" onClick={onOpenEditor}>
               {strings.openEditor}
+            </Button>
+          )}
+
+          <Button variant="secondary" onClick={openReassign}>
+            {strings.reassign}
+          </Button>
+          {reassigning && (
+            <fieldset className="flex flex-col gap-3 rounded-ih-card border border-ih-border bg-ih-bg-card p-3">
+              <legend className="px-1 text-base font-semibold text-ih-fg-1">{strings.reassignTitle}</legend>
+              {reassignRefused ? (
+                <Body>{strings.reassignRefused}</Body>
+              ) : inspectors === null ? (
+                <Body>{strings.scheduleLoading}</Body>
+              ) : (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor={inspectorFieldId} className="text-base font-semibold text-ih-fg-1">
+                      {strings.inspector}
+                    </label>
+                    <select
+                      id={inspectorFieldId}
+                      className={INPUT_CLASSES}
+                      value={nextInspectorId}
+                      onChange={(event) => setNextInspectorId(event.target.value)}
+                    >
+                      <option value="">{strings.inspectorUnassigned}</option>
+                      {inspectors.map((inspector) => (
+                        <option key={inspector.id} value={inspector.id}>
+                          {inspector.email}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <Button variant="secondary" className="sm:flex-1" onClick={() => setReassigning(false)}>
+                      {strings.cancel}
+                    </Button>
+                    <Button className="sm:flex-1" busy={busy === 'reassign'} onClick={() => void saveReassign()}>
+                      {strings.reassignSave}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </fieldset>
+          )}
+
+          {detail.invoice !== null && (
+            <Body>
+              {`${strings.invoicesTitle}: ${moneyLabel(detail.invoice.amountCents, detail.invoice.currency, locale)}`}
+            </Body>
+          )}
+          {detail.paymentStatus !== 'paid' && (
+            <Button variant="secondary" busy={busy === 'payment'} onClick={() => setConfirmingPayment(true)}>
+              {strings.sendPaymentRequest}
+            </Button>
+          )}
+          {detail.invoice?.payUrl != null && (
+            <Button variant="secondary" onClick={() => void sharePaymentLink()}>
+              {strings.sharePaymentLink}
             </Button>
           )}
 
@@ -315,6 +442,29 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
             )}
           </section>
 
+          {confirmingPayment && (
+            <ConfirmDialog
+              title={strings.sendPaymentRequestTitle}
+              description={strings.sendPaymentRequestBody}
+              confirmLabel={strings.sendPaymentRequest}
+              cancelLabel={strings.cancel}
+              busy={busy === 'payment'}
+              error={null}
+              onConfirm={() =>
+                void act('payment', async () => {
+                  try {
+                    await api.requestPayment(inspectionId);
+                  } catch {
+                    setConfirmingPayment(false);
+                    throw new Error(strings.paymentRequestFailed);
+                  }
+                  setConfirmingPayment(false);
+                  return strings.paymentRequestSent;
+                })
+              }
+              onCancel={() => setConfirmingPayment(false)}
+            />
+          )}
           {retracting && (
             <ConfirmDialog
               title={strings.retractTitle}
