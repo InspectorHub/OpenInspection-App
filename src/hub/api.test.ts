@@ -113,11 +113,18 @@ describe('hub api', () => {
               { contactId: 'c2', name: 'Andy Agent', role: 'agent_buyer', email: 'andy@example.test', phone: null },
             ],
           })
-        : response(200, { success: true, data: { sentTo: ['jane@example.test'], skipped: [] } }),
+        : response(200, {
+            success: true,
+            data: {
+              sentTo: ['jane@example.test'],
+              skipped: [{ recipient: 'c2', reason: 'no email on file', outcome: 'skipped' }],
+            },
+          }),
     );
     const recipients = await api.listRecipients('insp-1');
     expect(recipients.map((r) => r.roleKey)).toEqual(['client', 'buyer_agent']);
-    await api.sendReport('insp-1', recipients);
+    const outcome = await api.sendReport('insp-1', recipients);
+    expect(outcome.skipped).toEqual([{ recipient: 'c2', reason: 'no email on file', outcome: 'skipped' }]);
     expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({
       recipients: [
         { contactId: 'c1', roleKey: 'client' },

@@ -1,6 +1,8 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
 import { useCallback, useEffect, useState } from 'react';
+import { HubUiProvider, InvoiceAmountCell, InvoiceStatusCell, remainingCents } from '@inspectorhub/hub-ui';
 import { HubError, type HubApi, type InvoiceSummary } from '../hub/api';
+import { hubMessagesFor } from '../hub/hub-messages';
 import { copyLink } from '../hub/share-link';
 import type { Network } from '../platform/network';
 import { dayLabel } from './CalendarScreen';
@@ -56,9 +58,12 @@ function invoiceTitle(invoice: InvoiceSummary, strings: ShellStrings): string {
 /**
  * Invoices, read-only: who owes what, the charges behind it, and the two
  * payment actions the web app offers — send the payment request (the client
- * is emailed the link) and share that link. No card details are ever
- * entered here; the client pays on the payment page. Creating, editing,
- * marking paid and voiding stay in the web app.
+ * is emailed the link) and share that link. The status and amount cells
+ * are the shared hub cells (@inspectorhub/hub-ui), so a partly paid
+ * invoice states what is still owed the same way as on the web. No card
+ * details are ever entered here; the client pays on the payment page.
+ * Creating, editing, marking paid, voiding and recording payments stay in
+ * the web app.
  */
 export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = copyLink }: InvoicesScreenProps) {
   const strings = useShellStrings();
@@ -155,7 +160,7 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
   }
 
   if (open !== null) {
-    const balance = open.amountPaidCents === null ? null : Math.max(0, open.amountCents - open.amountPaidCents);
+    const balance = remainingCents(open);
     const canRequest = open.inspectionId !== null && open.status !== 'paid' && open.status !== 'void';
     return (
       <Screen wide>
@@ -177,7 +182,11 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
             </>
           )}
           <dt className="text-ih-fg-3">{strings.invoiceAmount}</dt>
-          <dd className="text-ih-fg-1">{moneyLabel(open.amountCents, open.currency, locale)}</dd>
+          <dd className="text-ih-fg-1">
+            <HubUiProvider messages={hubMessagesFor(language)}>
+              <InvoiceAmountCell invoice={open} currency={open.currency} locale={locale} />
+            </HubUiProvider>
+          </dd>
           {open.amountPaidCents !== null && open.amountPaidCents > 0 && (
             <>
               <dt className="text-ih-fg-3">{strings.invoicePaidAmount}</dt>
@@ -318,18 +327,29 @@ export function InvoicesScreen({ api, onBack, onOpenDetail, network, share = cop
                   <span className="font-ih-display text-base font-semibold leading-snug text-ih-fg-1">
                     {invoiceTitle(invoice, strings)}
                   </span>
-                  <span className="shrink-0 font-semibold text-ih-fg-1">
-                    {moneyLabel(invoice.amountCents, invoice.currency, locale)}
+                  <span className="shrink-0 text-right font-semibold text-ih-fg-1">
+                    <HubUiProvider messages={hubMessagesFor(language)}>
+                      <InvoiceAmountCell invoice={invoice} currency={invoice.currency} locale={locale} />
+                    </HubUiProvider>
                   </span>
                 </span>
-                <span className="mt-1 block text-sm text-ih-fg-3">
-                  {[
-                    invoiceStatusLabel(invoice.status, strings),
-                    invoice.clientName,
-                    invoice.dueDate === null ? null : `${strings.invoiceDue} ${dayLabel(invoice.dueDate.slice(0, 10), locale)}`,
-                  ]
-                    .filter((part): part is string => part !== null && part.length > 0)
-                    .join(' · ')}
+                <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ih-fg-3">
+                  <HubUiProvider messages={hubMessagesFor(language)}>
+                    <InvoiceStatusCell
+                      invoice={{
+                        status: invoice.status as 'draft' | 'sent' | 'paid' | 'partial' | 'void',
+                        paymentMethod: null,
+                      }}
+                    />
+                  </HubUiProvider>
+                  <span>
+                    {[
+                      invoice.clientName,
+                      invoice.dueDate === null ? null : `${strings.invoiceDue} ${dayLabel(invoice.dueDate.slice(0, 10), locale)}`,
+                    ]
+                      .filter((part): part is string => part !== null && part.length > 0)
+                      .join(' · ')}
+                  </span>
                 </span>
               </button>
             </li>

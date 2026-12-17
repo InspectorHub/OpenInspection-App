@@ -57,10 +57,10 @@ describe('MessagesScreen', () => {
 
     await user.click(screen.getByRole('button', { name: /Jane Doe, 2 unread/ }));
     expect(await screen.findByRole('heading', { name: 'Jane Doe' })).toBeInTheDocument();
-    expect(screen.getByText('1 Main St')).toBeInTheDocument();
+    expect(screen.getByText('Can we move to Friday?')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText('Reply'), 'Friday works.');
-    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await user.type(screen.getByPlaceholderText('Type your message...'), 'Friday works.');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(api.sendMessage).toHaveBeenCalledWith('c1', 'Friday works.');
   });
 
@@ -75,8 +75,8 @@ describe('MessagesScreen', () => {
     const user = userEvent.setup();
     render(<MessagesScreen api={api} initialContactId="c1" network={{ online: () => Promise.resolve(false), onChange: () => () => undefined }} />);
     expect(await screen.findByRole('heading', { name: 'Jane Doe' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Reply'), 'Hello');
-    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await user.type(screen.getByPlaceholderText('Type your message...'), 'Hello');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText(/You are offline/)).toBeInTheDocument();
     expect(api.sendMessage).not.toHaveBeenCalled();
   });

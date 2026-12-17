@@ -91,8 +91,6 @@ export interface ShellStrings {
   retractBody: string;
   sendReport: string;
   sendSms: string;
-  recipients: string;
-  sendConfirm: string;
   cancel: string;
   deliveryRecords: string;
   noDeliveries: string;
@@ -107,11 +105,8 @@ export interface ShellStrings {
   reportNotPublished: string;
   sentOk: string;
   sentOkOne: string;
-  sentSkipped: string;
-  sentSkippedOne: string;
   actionFailed: string;
   actionOffline: string;
-  noRecipients: string;
   messagesEmpty: string;
   messagesLoading: string;
   messagesLoadFailed: string;
@@ -121,11 +116,6 @@ export interface ShellStrings {
   conversationLoading: string;
   conversationLoadFailed: string;
   conversationEmpty: string;
-  replyLabel: string;
-  replyPlaceholder: string;
-  replySend: string;
-  replySending: string;
-  replyFailed: string;
   youLabel: string;
   contactsTitle: string;
   contactsHint: string;
@@ -320,8 +310,6 @@ const EN: ShellStrings = {
   retractBody: 'Clients and agents lose access at once and the report goes back to a draft. You can publish it again later.',
   sendReport: 'Send report by email',
   sendSms: 'Send a text message',
-  recipients: 'Recipients',
-  sendConfirm: 'Send',
   cancel: 'Cancel',
   deliveryRecords: 'Delivery records',
   noDeliveries: 'Nothing has been sent for this inspection yet.',
@@ -336,11 +324,8 @@ const EN: ShellStrings = {
   reportNotPublished: 'Not published yet',
   sentOk: 'Sent to {count} recipients.',
   sentOkOne: 'Sent to 1 recipient.',
-  sentSkipped: '{count} recipients could not be reached.',
-  sentSkippedOne: '1 recipient could not be reached.',
   actionFailed: 'That did not work. Check your connection and try again.',
   actionOffline: 'You are offline. This needs a connection — reconnect and try again.',
-  noRecipients: 'Nobody on this inspection can receive this yet. Add their email or phone in the web app.',
   messagesEmpty: 'No conversations yet. When a client or agent writes, it shows here.',
   messagesLoading: 'Loading conversations…',
   messagesLoadFailed: 'Conversations could not be loaded. Check your connection and try again.',
@@ -350,11 +335,6 @@ const EN: ShellStrings = {
   conversationLoading: 'Loading the conversation…',
   conversationLoadFailed: 'This conversation could not be loaded. Check your connection and try again.',
   conversationEmpty: 'No messages yet. Write the first one below.',
-  replyLabel: 'Reply',
-  replyPlaceholder: 'Write a message…',
-  replySend: 'Send message',
-  replySending: 'Sending…',
-  replyFailed: 'The message could not be sent. Check your connection and try again.',
   youLabel: 'You',
   contactsTitle: 'Contacts',
   contactsHint: 'Clients, agents and other people on your inspections.',
@@ -549,8 +529,6 @@ const ES: ShellStrings = {
   retractBody: 'Los clientes y agentes pierden el acceso de inmediato y el informe vuelve a ser un borrador. Puedes publicarlo de nuevo más tarde.',
   sendReport: 'Enviar informe por correo',
   sendSms: 'Enviar un mensaje de texto',
-  recipients: 'Destinatarios',
-  sendConfirm: 'Enviar',
   cancel: 'Cancelar',
   deliveryRecords: 'Registros de entrega',
   noDeliveries: 'Aún no se ha enviado nada para esta inspección.',
@@ -565,11 +543,8 @@ const ES: ShellStrings = {
   reportNotPublished: 'Aún no publicado',
   sentOk: 'Enviado a {count} destinatarios.',
   sentOkOne: 'Enviado a 1 destinatario.',
-  sentSkipped: 'No se pudo contactar a {count} destinatarios.',
-  sentSkippedOne: 'No se pudo contactar a 1 destinatario.',
   actionFailed: 'Eso no funcionó. Revisa tu conexión e inténtalo de nuevo.',
   actionOffline: 'Estás sin conexión. Esto necesita conexión: vuelve a conectarte e inténtalo de nuevo.',
-  noRecipients: 'Nadie en esta inspección puede recibir esto todavía. Agrega su correo o teléfono en la app web.',
   messagesEmpty: 'Aún no hay conversaciones. Cuando un cliente o agente escriba, aparecerá aquí.',
   messagesLoading: 'Cargando conversaciones…',
   messagesLoadFailed: 'No se pudieron cargar las conversaciones. Revisa tu conexión e inténtalo de nuevo.',
@@ -579,11 +554,6 @@ const ES: ShellStrings = {
   conversationLoading: 'Cargando la conversación…',
   conversationLoadFailed: 'No se pudo cargar esta conversación. Revisa tu conexión e inténtalo de nuevo.',
   conversationEmpty: 'Aún no hay mensajes. Escribe el primero abajo.',
-  replyLabel: 'Responder',
-  replyPlaceholder: 'Escribe un mensaje…',
-  replySend: 'Enviar mensaje',
-  replySending: 'Enviando…',
-  replyFailed: 'No se pudo enviar el mensaje. Revisa tu conexión e inténtalo de nuevo.',
   youLabel: 'Tú',
   contactsTitle: 'Contactos',
   contactsHint: 'Clientes, agentes y otras personas de tus inspecciones.',

@@ -251,7 +251,8 @@ export interface NotificationPreferences {
 
 export interface SendOutcome {
   sentTo: string[];
-  skippedCount: number;
+  /** Who the send did not reach, with the server's reason for each. */
+  skipped: { recipient: string; reason: string; outcome: 'skipped' | 'failed' }[];
 }
 
 export interface HubApi {
@@ -817,7 +818,19 @@ function sendOutcome(data: unknown): SendOutcome {
   if (!isRecord(data) || !Array.isArray(data.sentTo)) throw new HubError('invalid');
   return {
     sentTo: data.sentTo.filter((entry): entry is string => typeof entry === 'string'),
-    skippedCount: Array.isArray(data.skipped) ? data.skipped.length : 0,
+    skipped: Array.isArray(data.skipped)
+      ? data.skipped.filter(isRecord).flatMap((row) => {
+          const recipient = str(row.recipient);
+          if (recipient === null) return [];
+          return [
+            {
+              recipient,
+              reason: typeof row.reason === 'string' ? row.reason : '',
+              outcome: row.outcome === 'failed' ? ('failed' as const) : ('skipped' as const),
+            },
+          ];
+        })
+      : [],
   };
 }
 
