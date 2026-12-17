@@ -10,7 +10,7 @@ import { closeRealCapacitorDb, openRealCapacitorDb } from '../platform/db-capaci
 import { createRealFiles } from '../platform/files-capacitor';
 import { createPreferencesKeyValue } from '../platform/kv-capacitor';
 import { createRealNetwork } from '../platform/network-capacitor';
-import { createRealNotificationPermission } from '../platform/notifications-capacitor';
+import { createRealLocalNotifier, createRealNotificationPermission } from '../platform/notifications-capacitor';
 import { createRealGallery } from '../platform/photo-gallery-capacitor';
 import type { SecureStore } from '../platform/secure-store';
 import { createRealSecureStore } from '../platform/secure-store-capacitor';
@@ -67,6 +67,7 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     builtAt: __APP_BUILT_AT__,
     kv: createPreferencesKeyValue(),
     notifications: createRealNotificationPermission(toClientPlatform(Capacitor.getPlatform())),
+    localNotifier: createRealLocalNotifier(toClientPlatform(Capacitor.getPlatform())),
     openExternal: (url) => Browser.open({ url }),
     sharer: createRealSharer(),
     // Null in a browser: the default (nothing can be saved, nothing offers to) stays.

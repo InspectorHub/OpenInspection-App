@@ -145,6 +145,80 @@ describe('hub api', () => {
   });
 });
 
+describe('hub api: messages, contacts, notifications, reschedule', () => {
+  it('lists threads, reads a conversation and replies into it', async () => {
+    const { api, requests } = rig((req) => {
+      if (req.url.endsWith('/api/messages/threads')) {
+        return response(200, { success: true, data: [{ contactId: 'c1', contactName: 'Jane', contactEmail: null, lastBody: 'Hi', lastFromRole: 'client', lastAt: 1000, unread: 1 }] });
+      }
+      if (req.method === 'POST') return response(201, { success: true, data: { id: 'm2' } });
+      return response(200, {
+        success: true,
+        data: {
+          contact: { contactId: 'c1', name: 'Jane', email: 'jane@example.test' },
+          messages: [
+            { id: 'm1', inspectionId: 'i1', propertyAddress: '1 Main St', fromRole: 'client', fromName: 'Jane', body: 'Hi', createdAt: '2026-12-17T15:00:00.000Z', readAt: null },
+            { id: 'bad', body: 42, createdAt: 1000 },
+          ],
+        },
+      });
+    });
+    await expect(api.listThreads()).resolves.toEqual([
+      { contactId: 'c1', contactName: 'Jane', contactEmail: null, lastBody: 'Hi', lastFromRole: 'client', lastAt: 1000, unread: 1 },
+    ]);
+    const conversation = await api.getThread('c1');
+    expect(conversation.messages).toHaveLength(1);
+    expect(conversation.messages[0]?.createdAt).toBe(Date.parse('2026-12-17T15:00:00.000Z'));
+    await api.sendMessage('c1', 'Friday works.');
+    expect(requests.at(-1)?.url).toBe(`${ORIGIN}/api/messages/threads/c1`);
+    expect(JSON.parse(requests.at(-1)?.body ?? '{}')).toEqual({ body: 'Friday works.' });
+  });
+
+  it('lists and reads contacts, and lists and marks notifications', async () => {
+    const { api, requests } = rig((req) => {
+      if (req.url.includes('/api/contacts?')) {
+        return response(200, { success: true, data: [{ id: 'c1', type: 'agent', name: 'Sam', email: null, phone: null, agency: 'Sunrise', inspectionCount: 5 }], meta: { total: 1 } });
+      }
+      if (req.url.endsWith('/api/contacts/c1')) {
+        return response(200, {
+          success: true,
+          data: {
+            contact: { id: 'c1', type: 'agent', name: 'Sam', email: null, phone: null, agency: 'Sunrise', notes: null },
+            inspections: [{ id: 'i1', propertyAddress: '1 Main St', date: '2026-12-17', status: 'scheduled', price: 100, paymentStatus: 'unpaid' }],
+            stats: { inspectionCount: 5, totalRevenueCents: 0, billedToOthersCents: 0 },
+          },
+        });
+      }
+      if (req.url.includes('/api/notifications?')) {
+        return response(200, { success: true, data: [{ id: 'n1', type: 'message', title: 'New message', body: null, entityType: 'inspection', entityId: 'i1', readAt: null, createdAt: '2026-12-17T15:00:00.000Z' }], meta: { nextCursor: null } });
+      }
+      return response(200, { success: true, data: { ok: true } });
+    });
+    await expect(api.listContacts('sam')).resolves.toEqual([
+      { id: 'c1', type: 'agent', name: 'Sam', email: null, phone: null, agency: 'Sunrise', inspectionCount: 5 },
+    ]);
+    expect(requests[0]?.url).toContain('search=sam');
+    const detail = await api.getContact('c1');
+    expect(detail.inspectionCount).toBe(5);
+    expect(detail.inspections[0]?.address).toBe('1 Main St');
+    await expect(api.listNotifications()).resolves.toHaveLength(1);
+    await api.markNotificationsRead(['n1']);
+    expect(JSON.parse(requests.at(-1)?.body ?? '{}')).toEqual({ ids: ['n1'] });
+    await api.markAllNotificationsRead();
+    expect(requests.at(-1)?.url).toBe(`${ORIGIN}/api/notifications/mark-all-read`);
+  });
+
+  it('reschedules with the epoch start and surfaces a blocked overlap as refused 409', async () => {
+    const ok = rig(() => response(200, { success: true, data: {} }));
+    await ok.api.reschedule('i1', 1766000000000);
+    expect(ok.requests[0]?.method).toBe('PATCH');
+    expect(ok.requests[0]?.url).toBe(`${ORIGIN}/api/inspections/i1/schedule`);
+    expect(JSON.parse(ok.requests[0]?.body ?? '{}')).toEqual({ scheduledStartMs: 1766000000000 });
+    const blocked = rig(() => response(409, { success: false, error: { message: 'overlap' } }));
+    await expect(blocked.api.reschedule('i1', 1766000000000)).rejects.toMatchObject({ kind: 'refused', status: 409 });
+  });
+});
+
 describe('hub read cache', () => {
   it('round-trips a saved answer with its save time', async () => {
     const kv = createMemoryKeyValue();

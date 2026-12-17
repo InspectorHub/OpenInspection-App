@@ -55,6 +55,10 @@ export interface ScheduleEntry {
   /** Civil day, YYYY-MM-DD. */
   date: string;
   publishedVersionNumber: number | null;
+  /** Epoch-ms scheduled start when the server carries one; null for a day-only booking. */
+  startMs: number | null;
+  /** The full date value as sent, which may carry a time suffix. */
+  rawDate: string;
 }
 
 export interface CreateInspectionInput {
@@ -111,6 +115,62 @@ export interface DeliveryRecord {
   deliveredAt: number | null;
 }
 
+export interface MessageThread {
+  contactId: string;
+  contactName: string | null;
+  contactEmail: string | null;
+  lastBody: string;
+  /** Who wrote the newest message: 'inspector' for staff, anything else for the counterparty. */
+  lastFromRole: string;
+  lastAt: number;
+  unread: number;
+}
+
+export interface ThreadMessage {
+  id: string;
+  inspectionId: string | null;
+  propertyAddress: string | null;
+  fromRole: string;
+  fromName: string | null;
+  body: string;
+  createdAt: number;
+  readAt: number | null;
+}
+
+export interface MessageConversation {
+  contactId: string;
+  contactName: string | null;
+  contactEmail: string | null;
+  messages: ThreadMessage[];
+}
+
+export interface ContactSummary {
+  id: string;
+  type: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  agency: string | null;
+  inspectionCount: number | null;
+}
+
+export interface ContactDetail {
+  contact: ContactSummary & { notes: string | null };
+  inspections: { id: string; address: string; date: string; status: string }[];
+  inspectionCount: number;
+}
+
+export interface AppNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
 export interface SendOutcome {
   sentTo: string[];
   skippedCount: number;
@@ -129,6 +189,17 @@ export interface HubApi {
   retract(inspectionId: string): Promise<void>;
   sendReport(inspectionId: string, recipients: Recipient[]): Promise<SendOutcome>;
   sendSms(inspectionId: string, recipients: Recipient[]): Promise<SendOutcome>;
+  reschedule(inspectionId: string, startMs: number): Promise<void>;
+  listThreads(): Promise<MessageThread[]>;
+  getThread(contactId: string): Promise<MessageConversation>;
+  sendMessage(contactId: string, body: string): Promise<void>;
+  unreadMessageCount(): Promise<number>;
+  listContacts(query: string): Promise<ContactSummary[]>;
+  getContact(contactId: string): Promise<ContactDetail>;
+  listNotifications(): Promise<AppNotification[]>;
+  unreadNotificationCount(): Promise<number>;
+  markNotificationsRead(ids: string[]): Promise<void>;
+  markAllNotificationsRead(): Promise<void>;
 }
 
 export interface HubApiDeps {
@@ -180,7 +251,7 @@ function arrayOf(value: unknown): Record<string, unknown>[] {
 export function createHubApi(deps: HubApiDeps): HubApi {
   const headers = safeClientHeaders(deps.clientHeaders ?? {});
 
-  async function request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+  async function request(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<unknown> {
     const token = await deps.tokens.getAccessToken(deps.origin).catch(() => null);
     if (token === null) throw new HubError('auth');
     let res;
@@ -200,7 +271,7 @@ export function createHubApi(deps: HubApiDeps): HubApi {
       throw new HubError('unreachable');
     }
     if (res.status === 401) throw new HubError('auth', res.status);
-    if (res.status === 403 || res.status === 400 || res.status === 409 || res.status === 429) {
+    if (res.status === 403 || res.status === 400 || res.status === 404 || res.status === 409 || res.status === 429) {
       throw new HubError('refused', res.status);
     }
     if (res.status < 200 || res.status >= 300) throw new HubError('server', res.status);
@@ -256,6 +327,8 @@ export function createHubApi(deps: HubApiDeps): HubApi {
             status: str(row.status) ?? '',
             date: date.slice(0, 10),
             publishedVersionNumber: num(row.publishedVersionNumber),
+            startMs: num(row.scheduledStartMs),
+            rawDate: date,
           },
         ];
       });
@@ -399,6 +472,125 @@ export function createHubApi(deps: HubApiDeps): HubApi {
       );
       return sendOutcome(data);
     },
+    async reschedule(inspectionId, startMs) {
+      await request('PATCH', `/api/inspections/${encodeURIComponent(inspectionId)}/schedule`, { scheduledStartMs: startMs });
+    },
+
+    async listThreads() {
+      const data = dataOf(await request('GET', '/api/messages/threads'));
+      return arrayOf(data).flatMap((row) => {
+        const contactId = str(row.contactId);
+        const lastAt = num(row.lastAt);
+        if (contactId === null || lastAt === null) return [];
+        return [{
+          contactId,
+          contactName: strOrNull(row.contactName),
+          contactEmail: strOrNull(row.contactEmail),
+          lastBody: typeof row.lastBody === 'string' ? row.lastBody : '',
+          lastFromRole: str(row.lastFromRole) ?? '',
+          lastAt,
+          unread: num(row.unread) ?? 0,
+        }];
+      });
+    },
+
+    async getThread(contactId) {
+      const data = dataOf(await request('GET', `/api/messages/threads/${encodeURIComponent(contactId)}`));
+      if (!isRecord(data) || !isRecord(data.contact) || !Array.isArray(data.messages)) throw new HubError('invalid');
+      const contact = data.contact;
+      return {
+        contactId: str(contact.contactId) ?? contactId,
+        contactName: strOrNull(contact.name),
+        contactEmail: strOrNull(contact.email),
+        messages: data.messages.filter(isRecord).flatMap((row) => {
+          const id = str(row.id);
+          const createdAt = epochMs(row.createdAt);
+          if (id === null || createdAt === null || typeof row.body !== 'string') return [];
+          return [{
+            id,
+            inspectionId: strOrNull(row.inspectionId),
+            propertyAddress: strOrNull(row.propertyAddress),
+            fromRole: str(row.fromRole) ?? '',
+            fromName: strOrNull(row.fromName),
+            body: row.body,
+            createdAt,
+            readAt: epochMs(row.readAt),
+          }];
+        }),
+      };
+    },
+
+    async sendMessage(contactId, body) {
+      await request('POST', `/api/messages/threads/${encodeURIComponent(contactId)}`, { body });
+    },
+
+    async unreadMessageCount() {
+      const data = dataOf(await request('GET', '/api/messages/unread-count'));
+      return isRecord(data) ? (num(data.count) ?? 0) : 0;
+    },
+
+    async listContacts(query) {
+      const params = new URLSearchParams({ limit: '50' });
+      if (query.trim().length > 0) params.set('search', query.trim());
+      const data = dataOf(await request('GET', `/api/contacts?${params.toString()}`));
+      return arrayOf(data).flatMap((row) => {
+        const summary = contactSummary(row);
+        return summary === null ? [] : [summary];
+      });
+    },
+
+    async getContact(contactId) {
+      const data = dataOf(await request('GET', `/api/contacts/${encodeURIComponent(contactId)}`));
+      if (!isRecord(data) || !isRecord(data.contact)) throw new HubError('invalid');
+      const summary = contactSummary(data.contact);
+      if (summary === null) throw new HubError('invalid');
+      const stats = isRecord(data.stats) ? data.stats : {};
+      const inspections = Array.isArray(data.inspections) ? data.inspections.filter(isRecord) : [];
+      return {
+        contact: { ...summary, notes: strOrNull(data.contact.notes) },
+        inspections: inspections.flatMap((row) => {
+          const id = str(row.id);
+          const address = str(row.propertyAddress);
+          if (id === null || address === null) return [];
+          return [{ id, address, date: str(row.date) ?? '', status: str(row.status) ?? '' }];
+        }),
+        inspectionCount: num(stats.inspectionCount) ?? inspections.length,
+      };
+    },
+
+    async listNotifications() {
+      const data = dataOf(await request('GET', '/api/notifications?limit=50'));
+      return arrayOf(data).flatMap((row) => {
+        const id = str(row.id);
+        const title = str(row.title);
+        const createdAt = str(row.createdAt);
+        if (id === null || title === null || createdAt === null) return [];
+        return [{
+          id,
+          type: str(row.type) ?? '',
+          title,
+          body: strOrNull(row.body),
+          entityType: strOrNull(row.entityType),
+          entityId: strOrNull(row.entityId),
+          readAt: strOrNull(row.readAt),
+          createdAt,
+        }];
+      });
+    },
+
+    async unreadNotificationCount() {
+      const data = dataOf(await request('GET', '/api/notifications/unread-count'));
+      return isRecord(data) ? (num(data.count) ?? 0) : 0;
+    },
+
+    async markNotificationsRead(ids) {
+      if (ids.length === 0) return;
+      await request('POST', '/api/notifications/mark-read', { ids });
+    },
+
+    async markAllNotificationsRead() {
+      await request('POST', '/api/notifications/mark-all-read', {});
+    },
   };
 }
 
@@ -407,5 +599,31 @@ function sendOutcome(data: unknown): SendOutcome {
   return {
     sentTo: data.sentTo.filter((entry): entry is string => typeof entry === 'string'),
     skippedCount: Array.isArray(data.skipped) ? data.skipped.length : 0,
+  };
+}
+
+/** Message timestamps arrive as epoch-ms numbers or ISO strings depending on the row's age; both read the same. */
+function epochMs(value: unknown): number | null {
+  const direct = num(value);
+  if (direct !== null) return direct;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function contactSummary(row: Record<string, unknown>): ContactSummary | null {
+  const id = str(row.id);
+  const name = str(row.name);
+  if (id === null || name === null) return null;
+  return {
+    id,
+    type: str(row.type) ?? '',
+    name,
+    email: strOrNull(row.email),
+    phone: strOrNull(row.phone),
+    agency: strOrNull(row.agency),
+    inspectionCount: num(row.inspectionCount),
   };
 }

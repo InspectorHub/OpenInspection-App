@@ -24,7 +24,10 @@ import { createHubApi } from '../hub/api';
 import { CalendarScreen } from './CalendarScreen';
 import { CreateInspection } from './CreateInspection';
 import { InspectionDetail } from './InspectionDetail';
-import { MessagesScreen, MoreScreen } from './MoreScreen';
+import { MoreScreen } from './MoreScreen';
+import { MessagesScreen } from './MessagesScreen';
+import { ContactsScreen } from './ContactsScreen';
+import { NotificationsScreen } from './NotificationsScreen';
 import { OrdersScreen } from './OrdersScreen';
 import { TabBar, type WorkbenchTab } from './TabBar';
 import { useShellStrings } from './shell-strings';
@@ -94,6 +97,12 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   // Pushed surfaces above the tabs: an inspection's detail page, and booking.
   const [detailId, setDetailId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // Pushed from More: contacts and the server's notifications. A contact can
+  // hand straight over to its conversation on the Messages tab.
+  const [moreSurface, setMoreSurface] = useState<'contacts' | 'notifications' | null>(null);
+  const [messageContactId, setMessageContactId] = useState<string | null>(null);
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const isStaff = identity.role === 'staff';
   const hubApi = useMemo(
     () =>
@@ -105,6 +114,25 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       }),
     [services, origin],
   );
+  const refreshUnread = useMemo(
+    () => () => {
+      void hubApi.unreadMessageCount().then(setUnreadMessages, () => undefined);
+      void hubApi.unreadNotificationCount().then(setUnreadNotifications, () => undefined);
+    },
+    [hubApi],
+  );
+  // Unread badges refresh when the session is verified and when the person
+  // moves between tabs — never on the first paint, so opening the app
+  // offline from a stored token makes no network call of its own.
+  const firstTab = useRef(true);
+  useEffect(() => {
+    if (firstTab.current) {
+      firstTab.current = false;
+      return;
+    }
+    refreshUnread();
+  }, [refreshUnread, tab, moreSurface]);
+  useEffect(() => services.onTokenVerified(refreshUnread), [services, refreshUnread]);
   // Which direction the guided move flow was opened in. It is set when leaving
   // Settings and read only by the move view.
   const [moveMode, setMoveMode] = useState<'leave' | 'arrive'>('leave');
@@ -235,6 +263,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           origin={origin}
           inspectionId={detailId}
           role={identity.role}
+          notifier={services.localNotifier}
           onBack={() => setDetailId(null)}
           {...(isStaff || stack === null
             ? {}
@@ -244,6 +273,45 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
                   openInspection(detailId);
                 },
               })}
+          {...(network === undefined ? {} : { network })}
+        />
+        {prompt}
+      </>
+    );
+  }
+
+  if (moreSurface === 'contacts') {
+    return (
+      <>
+        <ContactsScreen
+          api={hubApi}
+          onBack={() => setMoreSurface(null)}
+          onOpenDetail={(inspectionId) => {
+            setMoreSurface(null);
+            openDetail(inspectionId);
+          }}
+          onMessage={(contactId) => {
+            setMoreSurface(null);
+            setMessageContactId(contactId);
+            setTab('messages');
+          }}
+        />
+        {prompt}
+      </>
+    );
+  }
+
+  if (moreSurface === 'notifications') {
+    return (
+      <>
+        <NotificationsScreen
+          api={hubApi}
+          onBack={() => setMoreSurface(null)}
+          onOpenDetail={(inspectionId) => {
+            setMoreSurface(null);
+            openDetail(inspectionId);
+          }}
+          onUnreadMayChange={refreshUnread}
           {...(network === undefined ? {} : { network })}
         />
         {prompt}
@@ -308,14 +376,14 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     );
   }
 
-  const tabBar = <TabBar current={tab} onSelect={setTab} />;
+  const tabBar = <TabBar current={tab} onSelect={setTab} badges={{ messages: unreadMessages, more: unreadNotifications }} />;
   // Room for the fixed tab bar, so the last control is never under it.
   const tabSpacer = <div aria-hidden="true" className="h-20" />;
 
   if (tab === 'calendar') {
     return (
       <>
-        <CalendarScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} />
+        <CalendarScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} {...(network === undefined ? {} : { network })} />
         {tabSpacer}
         {tabBar}
         {exportFlow}
@@ -327,7 +395,13 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   if (tab === 'messages') {
     return (
       <>
-        <MessagesScreen />
+        <MessagesScreen
+          key={messageContactId ?? 'inbox'}
+          api={hubApi}
+          initialContactId={messageContactId}
+          onUnreadMayChange={refreshUnread}
+          {...(network === undefined ? {} : { network })}
+        />
         {tabSpacer}
         {tabBar}
         {exportFlow}
@@ -342,6 +416,9 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
         <MoreScreen
           roleLabel={roleLabel(identity.role)}
           origin={origin}
+          onContacts={() => setMoreSurface('contacts')}
+          onNotifications={() => setMoreSurface('notifications')}
+          unreadNotifications={unreadNotifications}
           onSettings={() => openSettings('more')}
           signOut={<SignOutControl services={services} origin={origin} onSignedOut={onSignedOut} />}
         />

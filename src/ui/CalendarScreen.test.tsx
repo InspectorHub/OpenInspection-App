@@ -7,6 +7,7 @@ import type { HubApi, ScheduleEntry } from '../hub/api';
 import { scheduleCacheKey, writeCache } from '../hub/cache';
 import { createMemoryKeyValue } from '../platform/kv';
 import { CalendarScreen, addDays, civilDay, weekStart } from './CalendarScreen';
+import { HubError } from '../hub/api';
 import { TabBar } from './TabBar';
 
 afterEach(cleanup);
@@ -33,8 +34,8 @@ describe('CalendarScreen', () => {
   it('shows the week grouped by day and opens a detail', async () => {
     const onOpenDetail = vi.fn();
     const api = fakeApi([
-      { id: 'b', address: '2 Oak Ave', clientName: 'Ben', status: 'confirmed', date: '2026-12-18', publishedVersionNumber: null },
-      { id: 'a', address: '1 Main St', clientName: 'Jane', status: 'scheduled', date: '2026-12-17', publishedVersionNumber: 2 },
+      { id: 'b', address: '2 Oak Ave', clientName: 'Ben', status: 'confirmed', date: '2026-12-18', publishedVersionNumber: null, startMs: null, rawDate: '2026-12-18' },
+      { id: 'a', address: '1 Main St', clientName: 'Jane', status: 'scheduled', date: '2026-12-17', publishedVersionNumber: 2, startMs: null, rawDate: '2026-12-17' },
     ]);
     render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={onOpenDetail} now={() => NOW} />);
     expect(await screen.findByRole('button', { name: 'Details: 1 Main St' })).toBeInTheDocument();
@@ -49,7 +50,7 @@ describe('CalendarScreen', () => {
     await writeCache(
       kv,
       scheduleCacheKey(ORIGIN, '2026-12-14', '2026-12-20'),
-      [{ id: 'a', address: '1 Main St', clientName: null, status: 'scheduled', date: '2026-12-17', publishedVersionNumber: null }],
+      [{ id: 'a', address: '1 Main St', clientName: null, status: 'scheduled', date: '2026-12-17', publishedVersionNumber: null, startMs: null, rawDate: '2026-12-17' }],
       NOW - 3_600_000,
     );
     const api = { listSchedule: vi.fn(() => Promise.reject(new Error('down'))) } as unknown as HubApi;
@@ -63,6 +64,47 @@ describe('CalendarScreen', () => {
     render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
     expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument());
+  });
+});
+
+describe('CalendarScreen reschedule', () => {
+  it('moves an entry to the chosen date and time', async () => {
+    const user = userEvent.setup();
+    const reschedule = vi.fn(() => Promise.resolve());
+    const api = {
+      listSchedule: vi.fn(() =>
+        Promise.resolve([
+          { id: 'a', address: '1 Main St', clientName: 'Jane', status: 'scheduled', date: '2026-12-17', publishedVersionNumber: null, startMs: new Date(2026, 11, 17, 10, 30).getTime(), rawDate: '2026-12-17T10:30' },
+        ]),
+      ),
+      reschedule,
+    } as unknown as HubApi;
+    render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
+    await user.click(await screen.findByRole('button', { name: 'Reschedule: 1 Main St' }));
+    const dateField = screen.getByLabelText('New date');
+    expect(dateField).toHaveValue('2026-12-17');
+    expect(screen.getByLabelText('New time')).toHaveValue('10:30');
+    await user.clear(dateField);
+    await user.type(dateField, '2026-12-18');
+    await user.click(screen.getByRole('button', { name: 'Save new time' }));
+    expect(reschedule).toHaveBeenCalledWith('a', new Date(2026, 11, 18, 10, 30).getTime());
+    expect(await screen.findByText(/Rescheduled/)).toBeInTheDocument();
+  });
+
+  it('names a blocked overlap instead of a generic failure', async () => {
+    const user = userEvent.setup();
+    const api = {
+      listSchedule: vi.fn(() =>
+        Promise.resolve([
+          { id: 'a', address: '1 Main St', clientName: null, status: 'scheduled', date: '2026-12-17', publishedVersionNumber: null, startMs: null, rawDate: '2026-12-17' },
+        ]),
+      ),
+      reschedule: vi.fn(() => Promise.reject(new HubError('refused', 409))),
+    } as unknown as HubApi;
+    render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
+    await user.click(await screen.findByRole('button', { name: 'Reschedule: 1 Main St' }));
+    await user.click(screen.getByRole('button', { name: 'Save new time' }));
+    expect(await screen.findByText(/overlaps other work/)).toBeInTheDocument();
   });
 });
 

@@ -1,9 +1,11 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { HubApi, ScheduleEntry } from '../hub/api';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { HubError, type HubApi, type ScheduleEntry } from '../hub/api';
 import { readCache, scheduleCacheKey, writeCache } from '../hub/cache';
 import type { KeyValue } from '../platform/kv';
-import { Body, Button, Heading, Notice, Screen } from './kit';
+import { Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from './kit';
+import type { Network } from '../platform/network';
+import { useOnline } from './worklist/useOnline';
 import { fill, useAppearance, useShellStrings } from './shell-strings';
 
 /** A civil day as YYYY-MM-DD in the device's own zone — the day where the person is standing. */
@@ -40,16 +42,41 @@ export function statusLabel(status: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** The booked time of an entry, when it carries one: the epoch start, else the date's time suffix. */
+export function entryTime(entry: ScheduleEntry, locale: string): string | null {
+  if (entry.startMs !== null) {
+    return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(entry.startMs);
+  }
+  const suffix = /T(\d{2}:\d{2})/.exec(entry.rawDate)?.[1];
+  if (suffix === undefined) return null;
+  const [hour, minute] = suffix.split(':').map(Number);
+  return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(
+    new Date(2000, 0, 1, hour ?? 0, minute ?? 0),
+  );
+}
+
+/** The HH:MM a reschedule form starts from: the booked time, else 09:00. */
+export function entryTimeValue(entry: ScheduleEntry): string {
+  if (entry.startMs !== null) {
+    const at = new Date(entry.startMs);
+    return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  }
+  return /T(\d{2}:\d{2})/.exec(entry.rawDate)?.[1] ?? '09:00';
+}
+
 export function ScheduleEntries({
   entries,
   locale,
   onOpenDetail,
   emptyText,
+  onReschedule,
 }: {
   entries: ScheduleEntry[];
   locale: string;
   onOpenDetail(id: string): void;
   emptyText: string;
+  /** When given, each entry offers rescheduling. The staff order list leaves it out. */
+  onReschedule?(entry: ScheduleEntry): void;
 }) {
   const strings = useShellStrings();
   const groups = useMemo(() => {
@@ -78,11 +105,21 @@ export function ScheduleEntries({
                 >
                   <span className="block font-ih-display text-base font-semibold leading-snug text-ih-fg-1">{entry.address}</span>
                   <span className="mt-1 block text-sm text-ih-fg-3">
-                    {[entry.clientName, statusLabel(entry.status), entry.publishedVersionNumber === null ? null : `${strings.reportPublished} v${String(entry.publishedVersionNumber)}`]
+                    {[entryTime(entry, locale), entry.clientName, statusLabel(entry.status), entry.publishedVersionNumber === null ? null : `${strings.reportPublished} v${String(entry.publishedVersionNumber)}`]
                       .filter((part): part is string => part !== null && part.length > 0)
                       .join(' · ')}
                   </span>
                 </button>
+                {onReschedule !== undefined && (
+                  <button
+                    type="button"
+                    aria-label={`${strings.reschedule}: ${entry.address}`}
+                    onClick={() => onReschedule(entry)}
+                    className="mt-1 min-h-11 rounded-ih-button px-2 text-base font-semibold text-ih-primary-text hover:bg-ih-bg-muted focus-visible:outline-none focus-visible:shadow-ih-focus"
+                  >
+                    {strings.reschedule}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -97,15 +134,18 @@ export interface CalendarScreenProps {
   kv: KeyValue;
   origin: string;
   onOpenDetail(id: string): void;
+  network?: Pick<Network, 'online' | 'onChange'>;
   now?: () => number;
 }
 
 /**
- * The read-only schedule: a day or a week of scheduled inspections, read
- * online and cached, so the last good answer shows — labelled as saved —
- * when the server cannot be reached.
+ * The schedule: a day or a week of scheduled inspections, read online and
+ * cached, so the last good answer shows — labelled as saved — when the
+ * server cannot be reached. An entry can be rescheduled to a new date and
+ * time through the same route the web calendar's move uses; the write
+ * refuses clearly offline and a blocked overlap says so.
  */
-export function CalendarScreen({ api, kv, origin, onOpenDetail, now = Date.now }: CalendarScreenProps) {
+export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = Date.now }: CalendarScreenProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
@@ -115,6 +155,51 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, now = Date.now }
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [reloads, setReloads] = useState(0);
+  const online = useOnline(network);
+  const dateFieldId = useId();
+  const timeFieldId = useId();
+  const [moving, setMoving] = useState<ScheduleEntry | null>(null);
+  const [moveDate, setMoveDate] = useState('');
+  const [moveTime, setMoveTime] = useState('09:00');
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [moveNotice, setMoveNotice] = useState<string | null>(null);
+
+  function openMove(entry: ScheduleEntry): void {
+    setMoving(entry);
+    setMoveDate(entry.date);
+    setMoveTime(entryTimeValue(entry));
+    setMoveError(null);
+    setMoveNotice(null);
+  }
+
+  async function saveMove(): Promise<void> {
+    if (moving === null) return;
+    if (online === false) {
+      setMoveError(strings.actionOffline);
+      return;
+    }
+    const [year, month, day] = moveDate.split('-').map(Number);
+    const [hour, minute] = moveTime.split(':').map(Number);
+    const start = new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1, hour ?? 0, minute ?? 0);
+    if (!Number.isFinite(start.getTime()) || moveDate.length !== 10 || moveTime.length !== 5) {
+      setMoveError(strings.rescheduleFailed);
+      return;
+    }
+    setMoveBusy(true);
+    setMoveError(null);
+    try {
+      await api.reschedule(moving.id, start.getTime());
+      setMoving(null);
+      setMoveNotice(strings.rescheduleDone);
+      setAnchor(civilDay(start));
+      setReloads((count) => count + 1);
+    } catch (saveError) {
+      setMoveError(saveError instanceof HubError && saveError.status === 409 ? strings.rescheduleConflict : strings.rescheduleFailed);
+    } finally {
+      setMoveBusy(false);
+    }
+  }
 
   const from = mode === 'day' ? anchor : weekStart(anchor);
   const to = mode === 'day' ? anchor : addDays(from, 6);
@@ -185,6 +270,35 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, now = Date.now }
           {strings.calendarNext}
         </button>
       </div>
+      {moveNotice !== null && <Notice tone="info">{moveNotice}</Notice>}
+      {moving !== null && (
+        <fieldset className="flex flex-col gap-3 rounded-ih-card border border-ih-border bg-ih-bg-card p-3">
+          <legend className="px-1 text-base font-semibold text-ih-fg-1">
+            {fill(strings.rescheduleTitle, { address: moving.address })}
+          </legend>
+          {moveError !== null && <Notice tone="bad">{moveError}</Notice>}
+          <div className="flex flex-col gap-2">
+            <label htmlFor={dateFieldId} className="text-base font-semibold text-ih-fg-1">
+              {strings.newDate}
+            </label>
+            <input id={dateFieldId} type="date" className={INPUT_CLASSES} value={moveDate} onChange={(event) => setMoveDate(event.target.value)} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor={timeFieldId} className="text-base font-semibold text-ih-fg-1">
+              {strings.newTime}
+            </label>
+            <input id={timeFieldId} type="time" className={INPUT_CLASSES} value={moveTime} onChange={(event) => setMoveTime(event.target.value)} />
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button variant="secondary" className="sm:flex-1" onClick={() => setMoving(null)}>
+              {strings.cancel}
+            </Button>
+            <Button className="sm:flex-1" busy={moveBusy} onClick={() => void saveMove()}>
+              {moveBusy ? strings.rescheduleSaving : strings.rescheduleSave}
+            </Button>
+          </div>
+        </fieldset>
+      )}
       {savedAt !== null && (
         <Notice tone="watch">
           {fill(strings.scheduleSavedCopy, { when: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(savedAt) })}
@@ -202,7 +316,7 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, now = Date.now }
           <Body>{strings.scheduleLoading}</Body>
         </div>
       ) : (
-        <ScheduleEntries entries={entries} locale={locale} onOpenDetail={onOpenDetail} emptyText={strings.scheduleEmpty} />
+        <ScheduleEntries entries={entries} locale={locale} onOpenDetail={onOpenDetail} emptyText={strings.scheduleEmpty} onReschedule={openMove} />
       )}
     </Screen>
   );

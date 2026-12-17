@@ -220,6 +220,9 @@ export async function startRendererEngine(options: RendererEngineOptions = {}): 
       return;
     }
     if (request.method === 'GET' && route === '/api/tags') { json(contract<'/api/tags', 'get'>()({ success: true, data: [] })); return; }
+    // The workbench's unread badges; zero here, in the engine's own shape.
+    if (request.method === 'GET' && route === '/api/messages/unread-count') { json({ success: true, data: { count: 0 } }); return; }
+    if (request.method === 'GET' && route === '/api/notifications/unread-count') { json({ success: true, data: { count: 0 } }); return; }
     // The per-inspection tag map (itemId -> tags) the app downloads with an inspection; empty here. Without it the app logged a 404 on every download.
     if (request.method === 'GET' && route === '/api/inspections/insp-7/tags') { json(contract<'/api/inspections/{id}/tags', 'get'>()({ success: true, data: {} })); return; }
     if (request.method === 'GET' && route === '/api/recommendations') { json(contract<'/api/recommendations', 'get'>()({ success: true, data: [] })); return; }

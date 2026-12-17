@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createNotificationPermission, type NotificationPluginLike } from './notifications';
+import { createLocalNotifier, createNotificationPermission, type NotificationPluginLike } from './notifications';
 
 function plugin(check: string, request: string = check): NotificationPluginLike & { checkPermissions: ReturnType<typeof vi.fn>; requestPermissions: ReturnType<typeof vi.fn> } {
   return {
@@ -59,5 +59,40 @@ describe('createNotificationPermission', () => {
       },
     };
     expect(await createNotificationPermission(throwing, 'android').check()).toBe('unsupported');
+  });
+});
+
+describe('createLocalNotifier', () => {
+  it('schedules one immediate confirmation when permission is granted', async () => {
+    const schedule = vi.fn((_options: { notifications: { title: string; body: string; schedule: { at: Date } }[] }) => Promise.resolve({}));
+    const pluginLike: NotificationPluginLike = {
+      checkPermissions: () => Promise.resolve({ display: 'granted' }),
+      requestPermissions: () => Promise.resolve({ display: 'granted' }),
+      schedule,
+    };
+    await createLocalNotifier(pluginLike, 'android', () => 1000).notify('Report published', '1 Main St');
+    expect(schedule).toHaveBeenCalledTimes(1);
+    const arg = schedule.mock.calls[0]?.[0];
+    expect(arg?.notifications[0]?.title).toBe('Report published');
+    expect(arg?.notifications[0]?.schedule.at.getTime()).toBe(1500);
+  });
+
+  it('stays silent without permission, on Windows, and when the plugin fails', async () => {
+    const schedule = vi.fn(() => Promise.resolve({}));
+    const denied: NotificationPluginLike = {
+      checkPermissions: () => Promise.resolve({ display: 'denied' }),
+      requestPermissions: () => Promise.resolve({ display: 'denied' }),
+      schedule,
+    };
+    await createLocalNotifier(denied, 'android').notify('t', 'b');
+    const granted: NotificationPluginLike = { ...denied, checkPermissions: () => Promise.resolve({ display: 'granted' }) };
+    await createLocalNotifier(granted, 'windows').notify('t', 'b');
+    expect(schedule).not.toHaveBeenCalled();
+    const failing: NotificationPluginLike = {
+      checkPermissions: () => Promise.reject(new Error('no plugin')),
+      requestPermissions: () => Promise.reject(new Error('no plugin')),
+      schedule,
+    };
+    await expect(createLocalNotifier(failing, 'ios').notify('t', 'b')).resolves.toBeUndefined();
   });
 });

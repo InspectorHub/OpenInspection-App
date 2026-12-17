@@ -14,7 +14,16 @@ const TABS: { tab: WorkbenchTab; labelKey: 'tabWork' | 'tabCalendar' | 'tabMessa
  * the safe-area inset. It hides while a pushed surface (editor, booking,
  * detail) is open — the caller simply does not render it then.
  */
-export function TabBar({ current, onSelect }: { current: WorkbenchTab; onSelect(tab: WorkbenchTab): void }) {
+export function TabBar({
+  current,
+  onSelect,
+  badges = {},
+}: {
+  current: WorkbenchTab;
+  onSelect(tab: WorkbenchTab): void;
+  /** Unread counts by tab, shown as worded badges beside the tab label. */
+  badges?: Partial<Record<WorkbenchTab, number>>;
+}) {
   const strings = useShellStrings();
   return (
     <nav
@@ -35,6 +44,11 @@ export function TabBar({ current, onSelect }: { current: WorkbenchTab; onSelect(
               }`}
             >
               {strings[labelKey]}
+              {(badges[tab] ?? 0) > 0 && (
+                <span className="ml-1.5 rounded-ih-button bg-ih-primary px-1.5 py-0.5 align-middle text-sm font-bold text-ih-primary-fg">
+                  {badges[tab]}
+                </span>
+              )}
             </button>
           );
         })}

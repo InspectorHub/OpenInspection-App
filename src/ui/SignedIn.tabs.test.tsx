@@ -23,7 +23,7 @@ describe('SignedIn workbench tabs', () => {
 
     await user.click(screen.getByRole('button', { name: 'Messages' }));
     expect(screen.getByRole('heading', { name: 'Messages' })).toBeInTheDocument();
-    expect(screen.getByText(/not in the app yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Conversations with clients and agents/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Calendar' }));
     expect(screen.getByRole('heading', { name: 'Calendar' })).toBeInTheDocument();
@@ -36,6 +36,8 @@ describe('SignedIn workbench tabs', () => {
     render(<SignedIn services={world.services} origin={world.server.origin} identity={inspector} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByRole('heading', { name: 'More' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Contacts' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Settings' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
     // Appearance lives in Settings now.
