@@ -32,6 +32,7 @@ import { InvoicesScreen } from './InvoicesScreen';
 import { AccountScreen } from './AccountScreen';
 import { OrdersScreen } from './OrdersScreen';
 import { TabBar, type WorkbenchTab } from './TabBar';
+import { useNativeTabBar } from './native-tab-bar';
 import { useShellStrings } from './shell-strings';
 
 // The editor and its libraries are a chunk of their own: the lock, sign-in and work-list screens do not load it. The chunk is part
@@ -189,6 +190,23 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   useEffect(() => {
     if (importing && stack === null) setImporting(false);
   }, [importing, stack]);
+
+  // iOS gets the native tab bar (Liquid Glass on iOS 26); other platforms
+  // keep the web bar. It stays visible over pushed detail/list surfaces, as
+  // HIG expects, and hides for task flows (editor, booking, settings).
+  const selectTab = (next: WorkbenchTab): void => {
+    setDetailId(null);
+    setMoreSurface(null);
+    setTab(next);
+  };
+  const nativeTabBar = useNativeTabBar({
+    enabled: services.platform === 'ios',
+    visible: editing === null && !creating && view === 'home' && !importOpen,
+    current: tab,
+    labels: { work: strings.tabWork, calendar: strings.tabCalendar, messages: strings.tabMessages, more: strings.tabMore },
+    badges: { messages: unreadMessages, more: unreadNotifications },
+    onSelect: selectTab,
+  });
 
   // Back from Settings lands on the button that opened it.
   useEffect(() => {
@@ -406,7 +424,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     );
   }
 
-  const tabBar = <TabBar current={tab} onSelect={setTab} badges={{ messages: unreadMessages, more: unreadNotifications }} />;
+  const tabBar = nativeTabBar ? null : <TabBar current={tab} onSelect={selectTab} badges={{ messages: unreadMessages, more: unreadNotifications }} />;
   // Room for the fixed tab bar, so the last control is never under it.
   const tabSpacer = <div aria-hidden="true" className="h-20" />;
 
