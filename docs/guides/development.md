@@ -738,8 +738,10 @@ and points Tailwind's `@source` at the package build, and Vite resolves the two 
 
 ## The shared hub surfaces
 
-Sending a report or a text, the message thread, and the invoice status and amount cells are
-`@inspectorhub/hub-ui` (with `@inspectorhub/shared-ui` under it) — the same surfaces the web app
+Sending a report or a text, the message thread, the contact dialog, the invoice status and
+amount cells, the payments dialog (including its confirm before an amount over the balance is
+recorded) and the on-site agreement signing dialog are `@inspectorhub/hub-ui` (with
+`@inspectorhub/shared-ui` under it) — the same surfaces the web app
 renders, so the operation logic cannot drift between the phone and the desktop. The screens in
 `src/ui/` supply the data, the words (`src/hub/hub-messages.ts`, generated from the engine
 catalogue in both app languages) and the transport ports; the packages import no router and no
