@@ -29,6 +29,7 @@ import { MessagesScreen } from './MessagesScreen';
 import { ContactsScreen } from './ContactsScreen';
 import { NotificationsScreen } from './NotificationsScreen';
 import { InvoicesScreen } from './InvoicesScreen';
+import { TrashScreen } from './TrashScreen';
 import { AccountScreen } from './AccountScreen';
 import { OrdersScreen } from './OrdersScreen';
 import { TabBar, type WorkbenchTab } from './TabBar';
@@ -102,7 +103,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   const [creating, setCreating] = useState(false);
   // Pushed from More: contacts and the server's notifications. A contact can
   // hand straight over to its conversation on the Messages tab.
-  const [moreSurface, setMoreSurface] = useState<'contacts' | 'notifications' | 'invoices' | 'account' | null>(null);
+  const [moreSurface, setMoreSurface] = useState<'contacts' | 'notifications' | 'invoices' | 'trash' | 'account' | null>(null);
   const [messageContactId, setMessageContactId] = useState<string | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
@@ -316,6 +317,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
             setMessageContactId(contactId);
             setTab('messages');
           }}
+          {...(network === undefined ? {} : { network })}
         />
         {prompt}
       </>
@@ -353,6 +355,15 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           }}
           {...(network === undefined ? {} : { network })}
         />
+        {prompt}
+      </>
+    );
+  }
+
+  if (moreSurface === 'trash') {
+    return (
+      <>
+        <TrashScreen api={hubApi} onBack={() => setMoreSurface(null)} {...(network === undefined ? {} : { network })} />
         {prompt}
       </>
     );
@@ -467,6 +478,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           onContacts={() => setMoreSurface('contacts')}
           onNotifications={() => setMoreSurface('notifications')}
           onInvoices={() => setMoreSurface('invoices')}
+          onTrash={() => setMoreSurface('trash')}
           onAccount={() => setMoreSurface('account')}
           unreadNotifications={unreadNotifications}
           onSettings={() => openSettings('more')}

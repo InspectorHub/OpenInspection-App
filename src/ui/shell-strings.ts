@@ -133,6 +133,30 @@ export interface ShellStrings {
   contactNoInspections: string;
   contactNotes: string;
   contactMessage: string;
+  contactAdd: string;
+  contactEdit: string;
+  contactNameRequired: string;
+  contactEmailInvalid: string;
+  contactSaveFailed: string;
+  contactEmailTaken: string;
+  contactSaveRefused: string;
+  trashTitle: string;
+  trashHint: string;
+  trashEmpty: string;
+  trashLoading: string;
+  trashLoadFailed: string;
+  trashRefused: string;
+  trashDeletedOn: string;
+  trashDeletedBy: string;
+  trashPurgeOn: string;
+  trashRestore: string;
+  trashRestoring: string;
+  trashRestoreFailed: string;
+  trashPurge: string;
+  trashPurging: string;
+  trashPurgeTitle: string;
+  trashPurgeBody: string;
+  trashPurgeFailed: string;
   notificationsTitle: string;
   notificationsHint: string;
   notificationsEmpty: string;
@@ -352,6 +376,30 @@ const EN: ShellStrings = {
   contactNoInspections: 'No inspections for this contact yet.',
   contactNotes: 'Notes',
   contactMessage: 'Message',
+  contactAdd: 'Add Contact',
+  contactEdit: 'Edit contact',
+  contactNameRequired: 'Name is required',
+  contactEmailInvalid: 'Enter a valid email',
+  contactSaveFailed: 'The contact could not be saved. Check your connection and try again.',
+  contactEmailTaken: 'Another contact in your company already uses that email address.',
+  contactSaveRefused: 'Saving contacts is not available for your role. Use the web app for contacts.',
+  trashTitle: 'Recycle bin',
+  trashHint: 'Deleted inspections stay here for {days} days. Restore one to bring it back exactly as it was, or delete it permanently now. After {days} days it is erased for good, with its photos and files.',
+  trashEmpty: 'The recycle bin is empty.',
+  trashLoading: 'Loading the recycle bin…',
+  trashLoadFailed: 'The recycle bin could not be loaded. Check your connection and try again.',
+  trashRefused: 'The recycle bin is not available for your role. Use the web app for deleted inspections.',
+  trashDeletedOn: 'Deleted {date}',
+  trashDeletedBy: 'Deleted {date} by {name}',
+  trashPurgeOn: 'Permanently erased {date}',
+  trashRestore: 'Restore',
+  trashRestoring: 'Restoring…',
+  trashRestoreFailed: 'The inspection could not be restored. Try again.',
+  trashPurge: 'Delete permanently',
+  trashPurging: 'Deleting…',
+  trashPurgeTitle: 'Delete this inspection permanently?',
+  trashPurgeBody: 'This erases the inspection and everything stored with it — findings, photos and files, reports, invoice, agreements and messages — right now. Signer records and signing audit entries are kept. It cannot be undone.',
+  trashPurgeFailed: 'The inspection could not be deleted. Try again.',
   notificationsTitle: 'Notifications',
   notificationsHint: 'What the server has flagged for you.',
   notificationsEmpty: 'Nothing here yet.',
@@ -571,6 +619,30 @@ const ES: ShellStrings = {
   contactNoInspections: 'Aún no hay inspecciones para este contacto.',
   contactNotes: 'Notas',
   contactMessage: 'Mensaje',
+  contactAdd: 'Agregar contacto',
+  contactEdit: 'Editar contacto',
+  contactNameRequired: 'El nombre es obligatorio',
+  contactEmailInvalid: 'Ingrese un correo electrónico válido',
+  contactSaveFailed: 'No se pudo guardar el contacto. Revisa tu conexión e inténtalo de nuevo.',
+  contactEmailTaken: 'Otro contacto de tu empresa ya usa esa dirección de correo.',
+  contactSaveRefused: 'Guardar contactos no está disponible para tu rol. Usa la app web para los contactos.',
+  trashTitle: 'Papelera de reciclaje',
+  trashHint: 'Las inspecciones eliminadas permanecen aquí {days} días. Restaure una para recuperarla tal como estaba, o elimínela de forma permanente ahora. Después de {days} días se borra para siempre, con sus fotos y archivos.',
+  trashEmpty: 'La papelera de reciclaje está vacía.',
+  trashLoading: 'Cargando la papelera de reciclaje…',
+  trashLoadFailed: 'No se pudo cargar la papelera de reciclaje. Revisa tu conexión e inténtalo de nuevo.',
+  trashRefused: 'La papelera de reciclaje no está disponible para tu rol. Usa la app web para las inspecciones eliminadas.',
+  trashDeletedOn: 'Eliminada el {date}',
+  trashDeletedBy: 'Eliminada el {date} por {name}',
+  trashPurgeOn: 'Se elimina de forma permanente el {date}',
+  trashRestore: 'Restaurar',
+  trashRestoring: 'Restaurando…',
+  trashRestoreFailed: 'No se pudo restaurar la inspección. Inténtelo de nuevo.',
+  trashPurge: 'Eliminar de forma permanente',
+  trashPurging: 'Eliminando…',
+  trashPurgeTitle: '¿Eliminar esta inspección de forma permanente?',
+  trashPurgeBody: 'Esto borra ahora mismo la inspección y todo lo guardado con ella: hallazgos, fotos y archivos, informes, factura, acuerdos y mensajes. Los registros de los firmantes y de auditoría de firmas se conservan. No se puede deshacer.',
+  trashPurgeFailed: 'No se pudo eliminar la inspección. Inténtelo de nuevo.',
   notificationsTitle: 'Notificaciones',
   notificationsHint: 'Lo que el servidor ha marcado para ti.',
   notificationsEmpty: 'Aún no hay nada aquí.',

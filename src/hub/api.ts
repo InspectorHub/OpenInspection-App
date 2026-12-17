@@ -167,9 +167,48 @@ export interface ContactSummary {
 }
 
 export interface ContactDetail {
-  contact: ContactSummary & { notes: string | null };
+  contact: ContactSummary & {
+    notes: string | null;
+    /** The contact's stated language preference (BCP-47); null when they have not said. */
+    locale: string | null;
+  };
   inspections: { id: string; address: string; date: string; status: string }[];
   inspectionCount: number;
+}
+
+export type ContactType = 'client' | 'agent' | 'other';
+
+/**
+ * What the add/edit contact form collects — the same fields as the web
+ * app's contact dialog. Empty optional fields travel as explicit nulls, so
+ * clearing one in the form clears it on the server; `locale: null` is the
+ * deliberate "not set", never English.
+ */
+export interface ContactInput {
+  type: ContactType;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  agency: string | null;
+  locale: string | null;
+}
+
+export interface TrashedInspection {
+  id: string;
+  address: string;
+  /** The appointment status it had when it was deleted; restoring returns it unchanged. */
+  status: string;
+  /** ISO instant it was deleted. */
+  deletedAt: string;
+  deletedByName: string | null;
+  /** ISO instant it will be permanently purged if it is not restored first. */
+  purgeAt: string;
+}
+
+export interface TrashList {
+  inspections: TrashedInspection[];
+  /** How long a deleted inspection stays restorable. */
+  retentionDays: number;
 }
 
 export interface AppNotification {
@@ -275,6 +314,28 @@ export interface HubApi {
   unreadMessageCount(): Promise<number>;
   listContacts(query: string): Promise<ContactSummary[]>;
   getContact(contactId: string): Promise<ContactDetail>;
+  /**
+   * Creates a contact. Refused (409) when an active contact in the company
+   * already holds that email; refused (403) without the manage-contacts
+   * permission.
+   */
+  createContact(input: ContactInput): Promise<{ id: string }>;
+  /**
+   * Saves the contact form over an existing contact. An agent's email is
+   * frozen server-side — a new value is ignored, because it identifies the
+   * agent across companies.
+   */
+  updateContact(contactId: string, input: ContactInput): Promise<void>;
+  /**
+   * The recycle bin: inspections deleted within the retention window,
+   * newest deletion first. Refused (403) for staff and for anyone without
+   * the delete permission; an inspector sees only the inspections they lead.
+   */
+  listTrash(): Promise<TrashList>;
+  /** Brings a binned inspection back exactly as it was when it was deleted. */
+  restoreTrashed(inspectionId: string): Promise<void>;
+  /** Erases a binned inspection and everything stored with it, now. Cannot be undone. */
+  purgeTrashed(inspectionId: string): Promise<void>;
   listNotifications(): Promise<AppNotification[]>;
   unreadNotificationCount(): Promise<number>;
   markNotificationsRead(ids: string[]): Promise<void>;
@@ -345,7 +406,7 @@ function arrayOf(value: unknown): Record<string, unknown>[] {
 export function createHubApi(deps: HubApiDeps): HubApi {
   const headers = safeClientHeaders(deps.clientHeaders ?? {});
 
-  async function request(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, body?: unknown): Promise<unknown> {
+  async function request(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<unknown> {
     const token = await deps.tokens.getAccessToken(deps.origin).catch(() => null);
     if (token === null) throw new HubError('auth');
     let res;
@@ -645,7 +706,7 @@ export function createHubApi(deps: HubApiDeps): HubApi {
       const stats = isRecord(data.stats) ? data.stats : {};
       const inspections = Array.isArray(data.inspections) ? data.inspections.filter(isRecord) : [];
       return {
-        contact: { ...summary, notes: strOrNull(data.contact.notes) },
+        contact: { ...summary, notes: strOrNull(data.contact.notes), locale: strOrNull(data.contact.locale) },
         inspections: inspections.flatMap((row) => {
           const id = str(row.id);
           const address = str(row.propertyAddress);
@@ -654,6 +715,49 @@ export function createHubApi(deps: HubApiDeps): HubApi {
         }),
         inspectionCount: num(stats.inspectionCount) ?? inspections.length,
       };
+    },
+
+    async createContact(input) {
+      const data = dataOf(await request('POST', '/api/contacts', input));
+      const contact = isRecord(data) && isRecord(data.contact) ? data.contact : null;
+      const id = contact === null ? null : str(contact.id);
+      if (id === null) throw new HubError('invalid');
+      return { id };
+    },
+
+    async updateContact(contactId, input) {
+      await request('PUT', `/api/contacts/${encodeURIComponent(contactId)}`, input);
+    },
+
+    async listTrash() {
+      const data = dataOf(await request('GET', '/api/inspections/trash'));
+      if (!isRecord(data) || !Array.isArray(data.inspections)) throw new HubError('invalid');
+      return {
+        inspections: data.inspections.filter(isRecord).flatMap((row) => {
+          const id = str(row.id);
+          const address = str(row.propertyAddress);
+          const deletedAt = str(row.deletedAt);
+          const purgeAt = str(row.purgeAt);
+          if (id === null || address === null || deletedAt === null || purgeAt === null) return [];
+          return [{
+            id,
+            address,
+            status: str(row.status) ?? '',
+            deletedAt,
+            deletedByName: strOrNull(row.deletedByName),
+            purgeAt,
+          }];
+        }),
+        retentionDays: num(data.retentionDays) ?? 30,
+      };
+    },
+
+    async restoreTrashed(inspectionId) {
+      await request('POST', `/api/inspections/trash/${encodeURIComponent(inspectionId)}/restore`, {});
+    },
+
+    async purgeTrashed(inspectionId) {
+      await request('DELETE', `/api/inspections/trash/${encodeURIComponent(inspectionId)}`);
     },
 
     async listNotifications() {

@@ -190,7 +190,7 @@ describe('hub api: messages, contacts, notifications, reschedule', () => {
         return response(200, {
           success: true,
           data: {
-            contact: { id: 'c1', type: 'agent', name: 'Sam', email: null, phone: null, agency: 'Sunrise', notes: null },
+            contact: { id: 'c1', type: 'agent', name: 'Sam', email: null, phone: null, agency: 'Sunrise', notes: null, locale: 'es-419' },
             inspections: [{ id: 'i1', propertyAddress: '1 Main St', date: '2026-12-17', status: 'scheduled', price: 100, paymentStatus: 'unpaid' }],
             stats: { inspectionCount: 5, totalRevenueCents: 0, billedToOthersCents: 0 },
           },
@@ -206,6 +206,7 @@ describe('hub api: messages, contacts, notifications, reschedule', () => {
     ]);
     expect(requests[0]?.url).toContain('search=sam');
     const detail = await api.getContact('c1');
+    expect(detail.contact.locale).toBe('es-419');
     expect(detail.inspectionCount).toBe(5);
     expect(detail.inspections[0]?.address).toBe('1 Main St');
     await expect(api.listNotifications()).resolves.toHaveLength(1);
@@ -223,6 +224,64 @@ describe('hub api: messages, contacts, notifications, reschedule', () => {
     expect(JSON.parse(ok.requests[0]?.body ?? '{}')).toEqual({ scheduledStartMs: 1766000000000 });
     const blocked = rig(() => response(409, { success: false, error: { message: 'overlap' } }));
     await expect(blocked.api.reschedule('i1', 1766000000000)).rejects.toMatchObject({ kind: 'refused', status: 409 });
+  });
+
+  it('creates and updates a contact with the form fields, explicit nulls included', async () => {
+    const { api, requests } = rig((req) =>
+      req.method === 'POST'
+        ? response(201, { success: true, data: { contact: { id: 'c9', type: 'agent', name: 'Sam', email: null, phone: null, agency: null, notes: null, locale: null } } })
+        : response(200, { success: true, data: { contact: { id: 'c9' } } }),
+    );
+    const input = { type: 'agent' as const, name: 'Sam', email: null, phone: null, agency: null, locale: null };
+    await expect(api.createContact(input)).resolves.toEqual({ id: 'c9' });
+    expect(requests[0]?.method).toBe('POST');
+    expect(requests[0]?.url).toBe(`${ORIGIN}/api/contacts`);
+    expect(JSON.parse(requests[0]?.body ?? '{}')).toEqual(input);
+    await api.updateContact('c9', { ...input, phone: '555-0100', locale: 'es-419' });
+    expect(requests[1]?.method).toBe('PUT');
+    expect(requests[1]?.url).toBe(`${ORIGIN}/api/contacts/c9`);
+    expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({ ...input, phone: '555-0100', locale: 'es-419' });
+    const taken = rig(() => response(409, { success: false, error: { message: 'email taken' } }));
+    await expect(taken.api.createContact(input)).rejects.toMatchObject({ kind: 'refused', status: 409 });
+  });
+
+  it('lists the recycle bin and restores or permanently deletes from it', async () => {
+    const { api, requests } = rig((req) => {
+      if (req.method === 'GET') {
+        return response(200, {
+          success: true,
+          data: {
+            inspections: [
+              {
+                id: 'i9', propertyAddress: '9 Gone St', date: '2026-12-01', status: 'scheduled',
+                deletedAt: '2026-12-10T15:00:00.000Z', deletedByName: 'Ivy', purgeAt: '2027-01-09T15:00:00.000Z',
+              },
+              { id: '', propertyAddress: 'Broken' },
+            ],
+            retentionDays: 30,
+          },
+        });
+      }
+      return response(200, { success: true });
+    });
+    await expect(api.listTrash()).resolves.toEqual({
+      inspections: [
+        {
+          id: 'i9', address: '9 Gone St', status: 'scheduled',
+          deletedAt: '2026-12-10T15:00:00.000Z', deletedByName: 'Ivy', purgeAt: '2027-01-09T15:00:00.000Z',
+        },
+      ],
+      retentionDays: 30,
+    });
+    expect(requests[0]?.url).toBe(`${ORIGIN}/api/inspections/trash`);
+    await api.restoreTrashed('i9');
+    expect(requests[1]?.method).toBe('POST');
+    expect(requests[1]?.url).toBe(`${ORIGIN}/api/inspections/trash/i9/restore`);
+    await api.purgeTrashed('i9');
+    expect(requests[2]?.method).toBe('DELETE');
+    expect(requests[2]?.url).toBe(`${ORIGIN}/api/inspections/trash/i9`);
+    const refused = rig(() => response(403, { success: false, error: { message: 'no' } }));
+    await expect(refused.api.listTrash()).rejects.toMatchObject({ kind: 'refused', status: 403 });
   });
 });
 

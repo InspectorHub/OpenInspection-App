@@ -9,6 +9,7 @@ export interface MoreScreenProps {
   onContacts(): void;
   onNotifications(): void;
   onInvoices(): void;
+  onTrash(): void;
   onAccount(): void;
   /** Unread server notifications, when known. */
   unreadNotifications?: number;
@@ -16,8 +17,8 @@ export interface MoreScreenProps {
   signOut: ReactNode;
 }
 
-/** The More tab: Contacts, Notifications, Invoices, profile and notification choices, Settings, the account facts, and sign out. */
-export function MoreScreen({ roleLabel, origin, onSettings, onContacts, onNotifications, onInvoices, onAccount, unreadNotifications = 0, signOut }: MoreScreenProps) {
+/** The More tab: Contacts, Notifications, Invoices, the recycle bin, profile and notification choices, Settings, the account facts, and sign out. */
+export function MoreScreen({ roleLabel, origin, onSettings, onContacts, onNotifications, onInvoices, onTrash, onAccount, unreadNotifications = 0, signOut }: MoreScreenProps) {
   const strings = useShellStrings();
   return (
     <Screen wide>
@@ -34,6 +35,9 @@ export function MoreScreen({ roleLabel, origin, onSettings, onContacts, onNotifi
         </Button>
         <Button variant="secondary" onClick={onInvoices}>
           {strings.invoicesTitle}
+        </Button>
+        <Button variant="secondary" onClick={onTrash}>
+          {strings.trashTitle}
         </Button>
         <Button variant="secondary" onClick={onAccount}>
           {strings.accountTitle}
