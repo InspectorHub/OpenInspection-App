@@ -62,7 +62,7 @@ describe('AgreementSign', () => {
     const user = userEvent.setup();
     render(<AgreementSign api={api} inspectionId="insp-1" onBack={vi.fn()} onSigned={onSigned} />);
     await screen.findByText('Standard Agreement');
-    const submit = screen.getByRole('button', { name: 'Sign agreement' });
+    const submit = screen.getByRole('button', { name: 'Sign Agreement' });
     expect(submit).toBeDisabled();
     draw();
     expect(submit).toBeEnabled();
@@ -80,7 +80,7 @@ describe('AgreementSign', () => {
     const api = fakeApi({ getAgreement: vi.fn(() => Promise.resolve(null)) });
     render(<AgreementSign api={api} inspectionId="insp-1" onBack={vi.fn()} onSigned={vi.fn()} />);
     expect(await screen.findByText(/no agreement template exists yet/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sign agreement' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign Agreement' })).toBeNull();
   });
 
   it('refuses clearly when the account may not collect the signature', async () => {
@@ -105,7 +105,13 @@ describe('AgreementSign', () => {
     );
     await screen.findByText('Standard Agreement');
     draw();
-    await user.click(screen.getByRole('button', { name: 'Sign agreement' }));
+    await user.click(screen.getByRole('button', { name: 'Sign Agreement' }));
+    expect(await screen.findByText(/offline/i)).toBeInTheDocument();
+    expect(api.signAgreement).not.toHaveBeenCalled();
+    // The refusal unlocks the dialog's submit latch: a second tap is
+    // refused the same way instead of meeting a dead button, and the
+    // drawing is still on the pad.
+    await user.click(screen.getByRole('button', { name: 'Sign Agreement' }));
     expect(await screen.findByText(/offline/i)).toBeInTheDocument();
     expect(api.signAgreement).not.toHaveBeenCalled();
   });

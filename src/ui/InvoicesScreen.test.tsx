@@ -130,7 +130,7 @@ describe('InvoicesScreen', () => {
   it('records cash taken on site through the shared payments dialog', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    const { container } = render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
     await user.click(await screen.findByRole('button', { name: 'Payments' }));
 
@@ -138,9 +138,7 @@ describe('InvoicesScreen', () => {
     expect(await screen.findByText('Check 4471')).toBeInTheDocument();
     expect(screen.getByText('Recorded by Ivy Inspector')).toBeInTheDocument();
 
-    // The published shared Input does not tie its label to the control yet,
-    // so the amount field is picked structurally, as the web tests pick it.
-    await user.type(container.querySelector('input[type="number"]') as HTMLElement, '350');
+    await user.type(screen.getByLabelText('Amount'), '350');
     await user.type(screen.getByPlaceholderText('Check number, reference…'), 'Cash at the door');
     await user.click(screen.getByRole('button', { name: 'Record payment' }));
 
@@ -171,15 +169,18 @@ describe('InvoicesScreen', () => {
         recordedBy: 'user-ivy', recordedByName: null, refundsId: null,
       });
     const api = fakeApi({ recordInvoicePayment: record });
-    const { container } = render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
     await user.click(await screen.findByRole('button', { name: 'Payments' }));
     await screen.findByText('Record a payment');
-    await user.type(container.querySelector('input[type="number"]') as HTMLElement, '400');
+    await user.type(screen.getByLabelText('Amount'), '400');
     await user.click(screen.getByRole('button', { name: 'Record payment' }));
 
-    const dialog = await screen.findByRole('alertdialog');
-    expect(dialog).toHaveAccessibleName('More than the balance still owed?');
+    // The confirm lives in the shared payments dialog itself now: the
+    // refusal is worded in the app's language and the dialog offers to
+    // record it anyway, with no second host dialog on top.
+    expect(await screen.findByText(/more than what is still owed/i)).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(record).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'Record it anyway' }));
     await waitFor(() => expect(record).toHaveBeenCalledTimes(2));
@@ -190,13 +191,11 @@ describe('InvoicesScreen', () => {
   it('corrects a mistyped payment from the ledger', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    const { container } = render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
     await user.click(await screen.findByRole('button', { name: 'Payments' }));
     await user.click(await screen.findByRole('button', { name: 'Correct' }));
-    // The correction form sits above the record form, so its amount is the
-    // first number field.
-    await user.type(container.querySelector('input[type="number"]') as HTMLElement, '10');
+    await user.type(screen.getByLabelText('Corrected amount'), '10');
     await user.type(screen.getByPlaceholderText('Decimal typo'), 'Decimal typo');
     await user.click(screen.getByRole('button', { name: 'Save correction' }));
     await waitFor(() =>
