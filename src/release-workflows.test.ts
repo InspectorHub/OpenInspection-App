@@ -1334,6 +1334,53 @@ describe('CI parallelism keeps full coverage', () => {
   });
 });
 
+describe('documentation-only pull requests still report every required check name', () => {
+  // Branch protection requires: verify, ios-sync, ios-simulator (iphone),
+  // ios-simulator (ipad), windows (shard 1/3), (2/3) and (3/3). A non-matrix
+  // job skipped by its `if` still reports under its own name, so verify and
+  // ios-sync need no help. A matrix job skipped by its `if` is never expanded
+  // and reports only the unexpanded template name, so each required matrix job
+  // needs a placeholder with the same name template and matrix, the opposite
+  // condition, and nothing heavy to run. If a matrix or a name template ever
+  // changes on one side only, the required names stop matching and
+  // documentation pull requests become unmergeable again -- this pins the pair.
+  type MatrixJob = Job & { name?: string; strategy?: { matrix?: Record<string, unknown[]> } };
+  const pairs: [string, string][] = [
+    ['ios-simulator', 'ios-simulator-docs-only'],
+    ['windows', 'windows-docs-only'],
+  ];
+
+  it.each(pairs)('%s and %s mirror name and matrix, with opposite conditions', (heavyId, placeholderId) => {
+    const heavy = job(ci.wf, heavyId) as MatrixJob;
+    const placeholder = job(ci.wf, placeholderId) as MatrixJob;
+    expect(placeholder.name).toBe(heavy.name);
+    expect(placeholder.strategy?.matrix).toEqual(heavy.strategy?.matrix);
+    expect(heavy.if).toBe("needs.changes.outputs.docs-only != 'true'");
+    expect(placeholder.if).toBe("needs.changes.outputs.docs-only == 'true'");
+    expect(placeholder.needs).toBe('changes');
+    // Cheap and inert: an Ubuntu runner, a timeout, one echo step, no action
+    // (so no checkout of untested code) and no secret.
+    expect(placeholder['runs-on']).toBe('ubuntu-latest');
+    expect(typeof placeholder['timeout-minutes']).toBe('number');
+    expect(placeholder.steps).toHaveLength(1);
+    expect(placeholder.steps[0]?.uses).toBeUndefined();
+    expect(placeholder.steps[0]?.run).toMatch(/^echo "Documentation-only change;/);
+    expect(secretsIn(placeholder)).toEqual([]);
+    // Control: the heavy side really is the expensive job being stood in for.
+    expect(heavy['runs-on']).not.toBe('ubuntu-latest');
+    expect(heavy.steps.length).toBeGreaterThan(1);
+  });
+
+  it('the non-matrix required jobs keep reporting their own name when skipped', () => {
+    for (const id of ['verify', 'ios-sync']) {
+      const required = job(ci.wf, id) as MatrixJob;
+      expect(required.name, id).toBeUndefined();
+      expect(required.strategy, id).toBeUndefined();
+      expect(required.if, id).toBe("needs.changes.outputs.docs-only != 'true'");
+    }
+  });
+});
+
 describe('native logging stays off outside the simulator job', () => {
   const setsLogging = (text: string): boolean => text.includes('OI_NATIVE_LOGGING');
 
