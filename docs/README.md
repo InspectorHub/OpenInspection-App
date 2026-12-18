@@ -45,3 +45,5 @@ removed and where the current facts live.
 - [Synthetic HEIC fixtures](../src/media/heic/fixtures/README.md)
 - [Apple HDR HEIC sample](../e2e-electron/fixtures/third-party/apple-hdr-heic/README.md)
 - [CapApp-SPM](../ios/App/CapApp-SPM/README.md) — generated Capacitor Swift package host.
+
+<!-- Documentation-only CI check verification; this change is not meant to merge. -->
