@@ -16,7 +16,8 @@ on:
   pull_request:
     # Documentation cannot break the emulator flows; skip the run entirely.
     # (Not a required check, so skipping at the trigger level is safe here --
-    # unlike ci.yml, where the required jobs must report as skipped instead.)
+    # unlike ci.yml, where every required check name must still be reported on
+    # a documentation-only pull request; see the changes job comment there.)
     paths-ignore:
       - 'docs/**'
       - '*.md'

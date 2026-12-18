@@ -23,12 +23,24 @@ env:
 
 jobs:
   # Cheap gate for documentation-only pull requests: when every changed file is
-  # under docs/ or is a Markdown file, the heavy jobs below are skipped. A job
-  # skipped by its `if` condition reports as skipped, which satisfies the
-  # required status checks, so a documentation pull request can still merge --
-  # without paying for macOS and Windows runners to re-test unchanged code.
-  # Anything else (including a manual run, an empty diff, or a diff that cannot
-  # be computed) runs the full matrix.
+  # under docs/ or is a Markdown file, the heavy jobs below are skipped, without
+  # paying for macOS and Windows runners to re-test unchanged code. Anything
+  # else (including a manual run, an empty diff, or a diff that cannot be
+  # computed) runs the full matrix.
+  #
+  # Required-check names are the catch. A non-matrix job skipped by its `if`
+  # condition still reports under its own name (verify, ios-sync), and a skipped
+  # required check counts as passing. A matrix job skipped the same way is
+  # never expanded, so it reports one check under the unexpanded template name
+  # -- `windows (shard ${{ matrix.shard }}/3)`, `ios-simulator (${{ matrix.device }})`
+  # -- and the required checks windows (shard 1/3) .. (3/3) and
+  # ios-simulator (iphone) / (ipad) never appear, leaving the pull request
+  # unmergeable without an admin override. The *-docs-only placeholder jobs
+  # below close that gap: same name template and matrix as the heavy job, the
+  # opposite `if`, a cheap Ubuntu runner, and one echo step. Exactly one of
+  # each pair can report the required names on any run: the heavy job on code
+  # changes, the placeholder on documentation-only changes.
+  # src/release-workflows.test.ts pins the mirroring so the pairs cannot drift.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -221,6 +233,25 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  # Documentation-only placeholder for the required ios-simulator checks; see
+  # the changes job comment above for why a skipped matrix job cannot report
+  # them itself.
+  ios-simulator-docs-only:
+    name: ios-simulator (${{ matrix.device }})
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.docs-only == 'true'
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, ipad]
+    steps:
+      - name: Documentation-only change, nothing to run on the simulator
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: echo "Documentation-only change; ios-simulator ($DEVICE) has no code to test. Documentation claims were checked in the changes job."
+
   windows:
     name: windows (shard ${{ matrix.shard }}/3)
     runs-on: windows-latest
@@ -298,6 +329,25 @@ jobs:
           path: .superpowers/sdd/plan-d2-windows-electron/test-results/
           if-no-files-found: warn
           retention-days: 7
+
+  # Documentation-only placeholder for the required windows checks; see the
+  # changes job comment above for why a skipped matrix job cannot report them
+  # itself.
+  windows-docs-only:
+    name: windows (shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.docs-only == 'true'
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Documentation-only change, nothing to run on Windows
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: echo "Documentation-only change; windows (shard $SHARD/3) has no code to test. Documentation claims were checked in the changes job."
 
   # Golden flow G5 (a published report) on the iOS simulator, driven by Maestro against the fake engine over HTTPS. NOT one of the required
   # checks. The build has no App Transport Security exception, so the engine is HTTPS and its throwaway certificate is trusted in the
