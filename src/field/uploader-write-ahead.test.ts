@@ -200,9 +200,12 @@ describe('the editor package rule the write-ahead entry relies on', () => {
   // byte-identical (their bodies are unchanged; the files were split — results-doc.ts into results-doc-photos.ts / results-doc-core.ts — and
   // upsertElement only gained `export`); the upsert-by-key rule the copy models is unchanged, and the dist regex check below still matches the
   // installed dist.
-  it('is modelled on field-ui 0.14.1', () => {
+  // Re-read against field-ui 0.16.0 (2026-12-18, a diff of the published dist of v0.14.1 and v0.16.0): appendPhoto and
+  // upsertElement are byte-identical (as are findElementByKey, assignFields and getOrCreateArray); the upsert-by-key rule
+  // the copy models is unchanged, and the dist regex check below still matches the installed dist.
+  it('is modelled on field-ui 0.16.0', () => {
     const manifest = JSON.parse(readFileSync('node_modules/@inspectorhub/field-ui/package.json', 'utf8')) as { version: string };
-    expect(manifest.version, 'field-ui changed: re-read appendPhoto / upsertElement in its dist, check a photo that is swapped to its key and then attached by key stays ONE entry, and update the copy and this pin').toBe('0.14.1');
+    expect(manifest.version, 'field-ui changed: re-read appendPhoto / upsertElement in its dist, check a photo that is swapped to its key and then attached by key stays ONE entry, and update the copy and this pin').toBe('0.16.0');
   });
 
   it('attaches a photo by key with upsert: an entry with that key is merged, a new one is pushed only when there is none', () => {

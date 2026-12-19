@@ -157,9 +157,10 @@ describe('a selection where some uploads fail and are kept', () => {
     expect(entries.map(idOf)).toEqual(['batch-1', 'batch-2', 'batch-3', 'batch-4', 'batch-5']);
   });
 
-  it('is modelled on field-ui 0.14.1; re-read photo-batch-order and attachPhotoBatch when the version changes', () => {
+  // 0.16.0 (2026-12-18): re-read the field-ui-v0.14.1..v0.16.0 dist; orderPhotoBatch and attachPhotoBatch are byte-identical.
+  it('is modelled on field-ui 0.16.0; re-read photo-batch-order and attachPhotoBatch when the version changes', () => {
     const manifest = JSON.parse(readFileSync('node_modules/@inspectorhub/field-ui/package.json', 'utf8')) as { version: string };
-    expect(manifest.version, 'field-ui changed: re-read orderPhotoBatch / attachPhotoBatch in its dist and update the model in this file').toBe('0.14.1');
+    expect(manifest.version, 'field-ui changed: re-read orderPhotoBatch / attachPhotoBatch in its dist and update the model in this file').toBe('0.16.0');
   });
 });
 

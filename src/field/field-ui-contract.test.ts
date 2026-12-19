@@ -80,7 +80,12 @@ export const appSlotsWithStatus: FieldHostSlots = { humanCheck: 'not-required', 
 // appendPendingPhoto, appendPhoto, pushPendingPhoto, upsertElement, orderPhotoBatch and attachPhotoBatch are unchanged;
 // FieldUrls, DEFAULT_INSPECTION_PREFS, photoRefusal and data-source.ts are untouched. The changes that reach the app are
 // additions: `countPendingPhotos`, `viewWaitingUploads` host slot, and the publish-flow refusal fixes (#49/#50/#51).
-const PINNED = '0.14.1';
+// 0.16.0 (2026-12-18): re-read the field-ui-v0.14.1..v0.16.0 dist of both published packages. appendPendingPhoto,
+// appendPhoto, pushPendingPhoto, upsertElement, orderPhotoBatch, attachPhotoBatch, findElementByKey, assignFields and
+// getOrCreateArray are byte-identical, and index.d.ts is unchanged (PhotoSize, FieldUrls and the host slots are the same).
+// The changes that reach the app are the on-site agreement signing feature and the agent booking-link fix; none of the
+// photo/upload batch behaviour this file models was touched.
+const PINNED = '0.16.0';
 const REREAD = `@inspectorhub/field-ui is no longer ${PINNED}. Before bumping the pin, re-read: this file, src/field/batch-attach.test.ts (it has its own pin and models the photo-batch ordering of field-ui), src/field/uploader-refusal.test.ts, src/media/pending-doc-append.ts against the package's appendPendingPhoto, and src/field/photo-urls.ts against FieldUrls. Then update PINNED here and in batch-attach.test.ts after re-reading.`;
 
 describe('the installed @inspectorhub/field-ui', () => {
