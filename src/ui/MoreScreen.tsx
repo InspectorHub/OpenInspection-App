@@ -21,7 +21,7 @@ export interface MoreScreenProps {
 export function MoreScreen({ roleLabel, origin, onSettings, onContacts, onNotifications, onInvoices, onTrash, onAccount, unreadNotifications = 0, signOut }: MoreScreenProps) {
   const strings = useShellStrings();
   return (
-    <Screen wide>
+    <Screen wide brand={null}>
       <Heading>{strings.moreTitle}</Heading>
       <div className="flex flex-col gap-3">
         <Button variant="secondary" onClick={onContacts}>

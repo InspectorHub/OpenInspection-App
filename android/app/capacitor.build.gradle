@@ -17,11 +17,14 @@ dependencies {
     implementation project(':capacitor-haptics')
     implementation project(':capacitor-keyboard')
     implementation project(':capacitor-local-notifications')
+    implementation project(':capacitor-native-islands')
+    implementation project(':capacitor-native-tabs')
     implementation project(':capacitor-network')
     implementation project(':capacitor-preferences')
     implementation project(':capacitor-push-notifications')
     implementation project(':capacitor-share')
     implementation project(':capgo-capacitor-file-sharer')
+    implementation project(':capgo-capacitor-native-navigation')
     implementation project(':capgo-capacitor-uploader')
 
 }

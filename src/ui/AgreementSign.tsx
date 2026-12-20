@@ -162,7 +162,7 @@ export function AgreementSign({ api, inspectionId, onBack, onSigned, network }: 
                       aria-label={agreement.disclosure.label}
                       className="rounded-ih-card bg-ih-bg-muted px-4 py-3"
                     >
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ih-fg-2">
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-ih-fg-2">
                         {agreement.disclosure.label}
                       </p>
                       <div className="mt-1.5 text-[13px] leading-relaxed text-ih-fg-2">

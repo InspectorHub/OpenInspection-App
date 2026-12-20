@@ -11,7 +11,7 @@ import { LOAD_FAILED, PIN_REFUSED, REFRESH_HALT_TEXT, REFRESH_THREW_TEXT, DOWNLO
 import { FailedItemsPanel } from './worklist/FailedItemsPanel';
 import { GROUP_ORDER, GROUP_TITLES, rowMatchesQuery, type GroupKey } from './worklist/format';
 import { InspectionRow } from './worklist/InspectionRow';
-import { useWorkListModel, type WorkListRow, type WorkListStack } from './worklist/model';
+import { useWorkListModel, type WorkListRow, type WorkListSnapshot, type WorkListStack } from './worklist/model';
 import { QuarantineSummary } from './worklist/QuarantineBanner';
 import { ReconcileStatus } from './worklist/ReconcileStatus';
 import { RemoveDialog } from './worklist/RemoveDialog';
@@ -58,6 +58,8 @@ export interface WorkListProps {
   onSignInAgain?: () => void;
   /** Where the page was scrolled to when the list was last left. Applied once, after the first ready snapshot has rendered. */
   restoreScrollY?: number;
+  /** Receives each ready snapshot so the shell can render an overview from the same single read. */
+  onSnapshot?: (snapshot: WorkListSnapshot) => void;
 }
 
 function Skeleton() {
@@ -89,7 +91,7 @@ function Group({ group, rows, children }: { group: GroupKey; rows: readonly Work
  * The home of a signed-in device: today's work, what is on the device, and what has not reached the server. Everything
  * shown is read from the database through the stack; the screen remembers only what it is in the middle of doing.
  */
-export function WorkList({ stack, onOpenInspection, onExport, onExportAll, network, now = Date.now, locale, pollMs = DEFAULT_POLL_MS, timers = realTimers, notices, onSettings, settingsRef, onSignInAgain, restoreScrollY = 0, onOpenDetail }: WorkListProps) {
+export function WorkList({ stack, onOpenInspection, onExport, onExportAll, network, now = Date.now, locale, pollMs = DEFAULT_POLL_MS, timers = realTimers, notices, onSettings, settingsRef, onSignInAgain, restoreScrollY = 0, onOpenDetail, onSnapshot }: WorkListProps) {
   const language = locale ?? FORMAT_LOCALE;
   const model = useWorkListModel(stack, { now, pollMs });
   // The same poll Settings uses. The reconciler and the uploader publish no change signal, so when the device-wide waiting count
@@ -127,6 +129,9 @@ export function WorkList({ stack, onOpenInspection, onExport, onExportAll, netwo
   // list is read again every few seconds and a person who has scrolled since must not be pulled back.
   const restored = useRef(false);
   const ready = model.state.phase === 'ready';
+  useEffect(() => {
+    if (ready && snapshot !== null && onSnapshot) onSnapshot(snapshot);
+  }, [ready, snapshot, onSnapshot]);
   useLayoutEffect(() => {
     if (!ready || restored.current) return;
     restored.current = true;

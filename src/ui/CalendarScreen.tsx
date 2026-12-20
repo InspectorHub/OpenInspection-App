@@ -248,7 +248,7 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
 
   const step = mode === 'day' ? 1 : 7;
   return (
-    <Screen wide>
+    <Screen wide brand={null}>
       <Heading>{strings.calendarTitle}</Heading>
       <div className="flex flex-wrap items-center gap-2">
         {(['day', 'week'] as const).map((option) => (

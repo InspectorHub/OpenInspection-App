@@ -10,6 +10,12 @@ appId: io.inspectorhub.app
 - tapOn:
     text: "Not now"
     optional: true
+# The brand bar and overview push the row under the floating native tab bar;
+# scroll it to the centre first so the tap cannot land on a tab.
+- scrollUntilVisible:
+    element: "Open 77 Test Photo Lane"
+    centerElement: true
+    timeout: 30000
 - tapOn: "Open 77 Test Photo Lane"
 - extendedWaitUntil:
     visible: "ITEMS"

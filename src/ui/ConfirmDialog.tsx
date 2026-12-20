@@ -97,7 +97,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
 
   return (
     <div
-      className="safe-pad fixed inset-0 z-50 flex items-end justify-center bg-ih-backdrop md:items-center"
+      className="safe-pad sheet-backdrop fixed inset-0 z-50 flex items-end justify-center bg-ih-backdrop md:items-center"
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
         pressedBackdrop.current = event.target === event.currentTarget;
@@ -116,7 +116,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
         aria-describedby={descriptionId}
         className="flex max-h-[90dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-ih-modal border border-ih-border bg-ih-bg-card p-6 shadow-ih-popover"
       >
-        <h2 id={titleId} className="font-ih-display text-xl font-bold tracking-tight text-ih-fg-1">
+        <h2 id={titleId} className="font-ih-display text-lg font-bold tracking-tight text-ih-fg-1">
           {title}
         </h2>
         <p id={descriptionId} className="text-base leading-relaxed text-ih-fg-2">

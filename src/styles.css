@@ -32,7 +32,23 @@
   }
   body {
     @apply bg-ih-bg-app font-ih-body text-ih-fg-1;
-    -webkit-text-size-adjust: 100%;
+    /* No -webkit-text-size-adjust: let the WebView follow the OS text size
+       (iOS Dynamic Type / Android font scale). Individual text fields are
+       already raised to 16px below, which prevents focus zoom on iOS. */
+    /* Native apps do not flash a translucent rectangle on tap; our controls draw their own active state. */
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* A visible keyboard focus ring on every focusable control, in normal colour modes too. */
+  :focus-visible {
+    outline: 2px solid var(--ih-primary);
+    outline-offset: 2px;
+  }
+  /* Press feedback on touch: a quick, subtle fade mirrors native control states. */
+  @media (hover: none) {
+    button:active,
+    [role='button']:active {
+      opacity: 0.7;
+    }
   }
 }
 
@@ -74,5 +90,59 @@
   .ih-input,
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='hidden']) {
     font-size: max(16px, 1em);
+  }
+}
+
+/*
+ * Native tab bar (@capacitor/native-tabs): only the accent is mapped to the app
+ * theme. Every other colour is left unset so iOS keeps its Liquid Glass system
+ * material and Android keeps Material 3 dynamic colour — custom backgrounds
+ * would cover the platform material. Extra bottom room keeps the last control
+ * clear of the native bar on the web fallback.
+ */
+capacitor-native-tabs {
+  --capacitor-native-tabs-accent-color: var(--ih-primary);
+  /* One fixed icon size keeps selected and unselected items visually aligned. */
+  --capacitor-native-tabs-android-icon-size: 24px;
+  /* Follow the plugin's documented stacking: z-index 10 keeps the bar above
+     page content. A higher value was tried to fix taps on nearby controls but
+     made no difference; the documented value is used here. */
+  z-index: 10;
+}
+#root main {
+  /* On Android @capgo/capacitor-native-navigation reports the bar height in
+     --cap-native-navigation-bottom (contentInsetMode: 'css'); keep the last
+     control clear of it. The variable is unset on iOS/web/desktop, so the
+     original safe-area-based padding still applies there. */
+  padding-bottom: max(5.5rem, var(--cap-native-navigation-bottom, 0px), var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+/* Only on native platforms, where the native tab bar overlays the WebView:
+   the plugin docs require 120px of bottom room so the bar never covers the
+   last control (e.g. Settings > This device > Waiting to upload). */
+body:has(capacitor-native-tabs) #root main {
+  padding-bottom: max(120px, calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 6rem));
+}
+
+/* Respect the OS reduced-motion preference: no animation/transition for people who ask for less. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Bottom sheets (ConfirmDialog, ExportResult) sit at the foot of the screen,
+ * where the native tab bar is drawn above the WebView: without this room the
+ * bar covers the sheet's last button and takes its taps. SignedIn marks the
+ * body while the native bar is on screen; web/desktop keep the plain safe-pad.
+ */
+@media (max-width: 767.98px) {
+  body.native-tab-bar-visible .sheet-backdrop {
+    padding-bottom: max(5.5rem, var(--cap-native-navigation-bottom, 0px), calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 4.5rem));
   }
 }

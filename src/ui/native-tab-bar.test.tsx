@@ -1,32 +1,36 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nativeTabs, useNativeTabBar, type NativeTabBarPluginLike } from './native-tab-bar';
 
 const labels = { work: 'Work', calendar: 'Calendar', messages: 'Messages', more: 'More' };
 
+afterEach(() => {
+  document.querySelectorAll('capacitor-native-tabs').forEach((el) => el.remove());
+});
+
 describe('nativeTabs', () => {
-  it('maps icons, labels and badges', () => {
+  it('maps labels and badges (icons live on the DOM elements)', () => {
     expect(nativeTabs(labels, { messages: 3, more: 120 })).toEqual([
-      { id: 'work', title: 'Work', systemImage: 'clipboard.fill' },
-      { id: 'calendar', title: 'Calendar', systemImage: 'calendar' },
-      { id: 'messages', title: 'Messages', systemImage: 'message.fill', badge: '3' },
-      { id: 'more', title: 'More', systemImage: 'ellipsis.circle.fill', badge: '99+' },
+      { id: 'work', title: 'Work' },
+      { id: 'calendar', title: 'Calendar' },
+      { id: 'messages', title: 'Messages', badge: '3' },
+      { id: 'more', title: 'More', badge: '99+' },
     ]);
   });
 });
 
 describe('useNativeTabBar', () => {
   it('shows, syncs selection and forwards taps', async () => {
-    const listener = vi.fn();
+    const held: { listener: ((e: { id: string }) => void) | null } = { listener: null };
     const plugin: NativeTabBarPluginLike = {
-      setTabs: vi.fn(async () => undefined),
-      show: vi.fn(async () => undefined),
-      hide: vi.fn(async () => undefined),
-      selectTabById: vi.fn(async () => undefined),
-      addListener: vi.fn(async (_event, fn) => {
-        listener.mockImplementation(fn);
-        return { remove: async () => undefined };
+      setTabs: vi.fn(),
+      show: vi.fn(),
+      hide: vi.fn(),
+      selectTabById: vi.fn(),
+      addListener: vi.fn((_event, fn) => {
+        held.listener = fn;
+        return { remove: () => { held.listener = null; } };
       }),
     };
     const onSelect = vi.fn();
@@ -36,8 +40,22 @@ describe('useNativeTabBar', () => {
     await waitFor(() => expect(result.current).toBe(true));
     await waitFor(() => expect(plugin.show).toHaveBeenCalled());
     expect(plugin.setTabs).toHaveBeenCalledWith(expect.objectContaining({ selectedTabId: 'work' }));
-    listener({ id: 'calendar' });
+    held.listener?.({ id: 'calendar' });
     expect(onSelect).toHaveBeenCalledWith('calendar');
+  });
+
+  it('hides the bar when not visible', async () => {
+    const plugin: NativeTabBarPluginLike = {
+      setTabs: vi.fn(),
+      show: vi.fn(),
+      hide: vi.fn(),
+      selectTabById: vi.fn(),
+      addListener: vi.fn(() => ({ remove: () => undefined })),
+    };
+    renderHook(() =>
+      useNativeTabBar({ enabled: true, visible: false, current: 'work', labels, onSelect: vi.fn(), load: async () => plugin }),
+    );
+    await waitFor(() => expect(plugin.hide).toHaveBeenCalled());
   });
 
   it('falls back to the web bar when the plugin fails', async () => {
@@ -47,7 +65,6 @@ describe('useNativeTabBar', () => {
         visible: true,
         current: 'work',
         labels,
-        badges: {},
         onSelect: vi.fn(),
         load: async () => {
           throw new Error('unimplemented');
