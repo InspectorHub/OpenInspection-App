@@ -12,8 +12,9 @@ function isNativePlatform(): boolean {
 }
 
 /**
- * Native tab bar for iOS (UIKit / Liquid Glass) and Android (Material 3)
- * via @capacitor/native-tabs. The plugin is a Web Component: we mount one
+ * Native tab bar for iOS (UIKit / Liquid Glass) via @capacitor/native-tabs;
+ * Android uses the capgo adapter in capgo-tab-bar.ts instead. The plugin is
+ * a Web Component: we mount one
  * <capacitor-native-tabs> at the document root, outside React's #root, and
  * keep it in sync with the workbench state. Other platforms (and any failure)
  * fall back to the web TabBar so navigation never disappears.

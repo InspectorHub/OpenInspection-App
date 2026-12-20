@@ -2,7 +2,7 @@ import type { NativeTabBarPluginLike } from './native-tab-bar';
 import type { WorkbenchTab } from './TabBar';
 
 /**
- * Validation adapter: drive @capgo/capacitor-native-navigation's Material 3
+ * Android adapter: drive @capgo/capacitor-native-navigation's Material 3
  * bottom bar through the same NativeTabBarPluginLike interface the iOS
  * @capacitor/native-tabs adapter uses. Only loaded on Android; iOS keeps its
  * own Liquid Glass native tabs untouched.
@@ -29,7 +29,7 @@ const ANDROID_ICONS_SELECTED: Record<WorkbenchTab, string> = {
 export async function loadCapgoTabBar(): Promise<NativeTabBarPluginLike> {
   const cap = (globalThis as unknown as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
   if (cap?.getPlatform?.() !== 'android') {
-    throw new Error('capgo tab bar is Android-only in this validation');
+    throw new Error('capgo tab bar is Android-only');
   }
 
   // Dynamic import keeps Capacitor out of the desktop renderer's module graph.

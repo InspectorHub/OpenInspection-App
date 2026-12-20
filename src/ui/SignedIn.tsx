@@ -239,7 +239,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     if (importing && stack === null) setImporting(false);
   }, [importing, stack]);
 
-  // iOS keeps its native tab bar (Liquid Glass on iOS 26). Android validation:
+  // iOS keeps its native tab bar (Liquid Glass on iOS 26). Android uses
   // @capgo/capacitor-native-navigation's Material 3 bar, which reports insets
   // to the WebView instead of swallowing touches. Other platforms keep the web
   // bar. It stays visible over pushed detail/list surfaces, as HIG expects, and
@@ -510,7 +510,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       onNavigate={selectTab}
       onSurface={(surface) => { setTab('more'); setMoreSurface(surface); }}
       onSettings={() => openSettings(tab)}
-      onWeb={(path) => window.open(`https://app.inspectorhub.io${path}`, '_blank', 'noopener,noreferrer')}
+      onWeb={(path) => window.open(`${origin}${path}`, '_blank', 'noopener,noreferrer')}
       signOut={<SignOutControl services={services} origin={origin} onSignedOut={onSignedOut} />}
     />
   );
