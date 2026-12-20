@@ -104,10 +104,19 @@ capacitor-native-tabs {
   --capacitor-native-tabs-accent-color: var(--ih-primary);
   /* One fixed icon size keeps selected and unselected items visually aligned. */
   --capacitor-native-tabs-android-icon-size: 24px;
-  z-index: 30;
+  /* Follow the plugin's documented stacking: z-index 10 keeps the bar above
+     page content. A higher value was tried to fix taps on nearby controls but
+     made no difference; the documented value is used here. */
+  z-index: 10;
 }
 #root main {
   padding-bottom: max(5.5rem, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+/* Only on native platforms, where the native tab bar overlays the WebView:
+   the plugin docs require 120px of bottom room so the bar never covers the
+   last control (e.g. Settings > This device > Waiting to upload). */
+body:has(capacitor-native-tabs) #root main {
+  padding-bottom: max(120px, calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 6rem));
 }
 
 /* Respect the OS reduced-motion preference: no animation/transition for people who ask for less. */
