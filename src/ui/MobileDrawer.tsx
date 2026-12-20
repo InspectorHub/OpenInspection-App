@@ -77,13 +77,13 @@ export function MobileDrawer({
   const link = 'flex min-h-11 w-full items-center justify-between rounded-ih-button px-3 text-left text-base font-semibold text-ih-fg-1 hover:bg-ih-bg-muted focus-visible:outline-none focus-visible:shadow-ih-focus';
 
   return (
-    <div className="fixed inset-0 z-50 flex" role="presentation">
+    <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
       <div className="absolute inset-0 bg-ih-backdrop" onClick={onClose} aria-hidden="true" />
       <aside
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative flex h-full w-[86%] max-w-xs flex-col gap-4 overflow-y-auto border-r border-ih-border bg-ih-bg-card p-4 shadow-ih-popover"
+        className="relative flex h-full w-[86%] max-w-xs flex-col gap-4 overflow-y-auto border-l border-ih-border bg-ih-bg-card p-4 shadow-ih-popover"
         style={{
           paddingTop: 'max(1rem, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))',
           // The native tab bar is drawn above the WebView and cannot be hidden
