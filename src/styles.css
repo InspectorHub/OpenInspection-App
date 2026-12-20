@@ -134,3 +134,15 @@ body:has(capacitor-native-tabs) #root main {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Bottom sheets (ConfirmDialog, ExportResult) sit at the foot of the screen,
+ * where the native tab bar is drawn above the WebView: without this room the
+ * bar covers the sheet's last button and takes its taps. SignedIn marks the
+ * body while the native bar is on screen; web/desktop keep the plain safe-pad.
+ */
+@media (max-width: 767.98px) {
+  body.native-tab-bar-visible .sheet-backdrop {
+    padding-bottom: max(5.5rem, var(--cap-native-navigation-bottom, 0px), calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 4.5rem));
+  }
+}

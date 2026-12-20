@@ -30,7 +30,7 @@ export function ExportResult({ title, children, onClose }: ExportResultProps) {
 
   return (
     <div
-      className="safe-pad fixed inset-0 z-50 flex items-end justify-center bg-ih-backdrop md:items-center"
+      className="safe-pad sheet-backdrop fixed inset-0 z-50 flex items-end justify-center bg-ih-backdrop md:items-center"
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
         pressedBackdrop.current = event.target === event.currentTarget;

@@ -249,15 +249,22 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     setMoreSurface(null);
     setTab(next);
   };
+  const tabBarVisible = editing === null && !creating && view === 'home' && !importOpen && !drawerOpen;
   const nativeTabBar = useNativeTabBar({
     enabled: services.platform === 'ios' || services.platform === 'android',
-    visible: editing === null && !creating && view === 'home' && !importOpen && !drawerOpen,
+    visible: tabBarVisible,
     current: tab,
     labels: { work: strings.tabWork, calendar: strings.tabCalendar, messages: strings.tabMessages, more: strings.tabMore },
     badges: { messages: unreadMessages, more: unreadNotifications },
     onSelect: selectTab,
     load: services.platform === 'android' ? loadCapgoTabBar : undefined,
   });
+  // The native bar is drawn above the WebView, so bottom sheets must clear it
+  // (styles.css lifts .sheet-backdrop while this class is on the body).
+  useEffect(() => {
+    document.body.classList.toggle('native-tab-bar-visible', nativeTabBar && tabBarVisible);
+    return () => document.body.classList.remove('native-tab-bar-visible');
+  }, [nativeTabBar, tabBarVisible]);
 
   // Back from Settings lands on the button that opened it.
   useEffect(() => {
