@@ -4,11 +4,14 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
  * The page frame: full height, safe-area padding, a plain column on a phone and a single
  * card centred on a tablet. Colours come only from the field-ui theme tokens.
  */
-export function Screen({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+export function Screen({ children, wide = false, brand }: { children: ReactNode; wide?: boolean; brand?: ReactNode }) {
+  // `brand` defaults to the plain product name. Callers that render their own
+  // MobileHeader pass `brand={null}` so the two brand lines do not stack.
+  const brandNode = brand === undefined ? <p className="font-ih-display text-lg font-bold tracking-tight text-ih-primary-text">InspectorHub</p> : brand;
   return (
     <div className="safe-pad flex min-h-dvh flex-col items-center justify-start md:justify-center">
       <main className={`flex w-full max-w-md flex-col gap-6 ${wide ? 'md:max-w-2xl' : ''} md:rounded-ih-modal md:border md:border-ih-border md:bg-ih-bg-card md:p-8 md:shadow-ih-popover`}>
-        <p className="font-ih-display text-lg font-bold tracking-tight text-ih-primary-text">InspectorHub</p>
+        {brandNode}
         {children}
       </main>
     </div>

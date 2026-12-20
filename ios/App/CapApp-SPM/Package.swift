@@ -11,9 +11,7 @@ let package = Package(
             targets: ["CapApp-SPM"])
     ],
     dependencies: [
-        // Capacitor 9 builds from the checked-out iOS source instead of the old
-        // capacitor-swift-pm binary; `cap sync ios` regenerates this file.
-        .package(name: "capacitor", path: "../../../node_modules/@capacitor/ios"),
+        .package(name: "capacitor-ios", path: "symlinks/capacitor-ios"),
         .package(name: "AparajitaCapacitorSecureStorage", path: "../../../node_modules/@aparajita/capacitor-secure-storage"),
         .package(name: "CapacitorCommunityMedia", path: "../../../node_modules/@capacitor-community/media"),
         .package(name: "CapacitorCommunitySqlite", path: "../../../node_modules/@capacitor-community/sqlite"),
@@ -23,18 +21,20 @@ let package = Package(
         .package(name: "CapacitorHaptics", path: "../../../node_modules/@capacitor/haptics"),
         .package(name: "CapacitorKeyboard", path: "../../../node_modules/@capacitor/keyboard"),
         .package(name: "CapacitorLocalNotifications", path: "../../../node_modules/@capacitor/local-notifications"),
+        .package(name: "CapacitorNativeIslands", path: "../../../node_modules/@capacitor/native-islands"),
+        .package(name: "CapacitorNativeTabs", path: "../../../node_modules/@capacitor/native-tabs"),
         .package(name: "CapacitorNetwork", path: "../../../node_modules/@capacitor/network"),
         .package(name: "CapacitorPreferences", path: "../../../node_modules/@capacitor/preferences"),
         .package(name: "CapacitorPushNotifications", path: "../../../node_modules/@capacitor/push-notifications"),
         .package(name: "CapacitorShare", path: "../../../node_modules/@capacitor/share"),
-        .package(name: "CapawesomeCapacitorTabBar", path: "../../../node_modules/@capawesome/capacitor-tab-bar"),
+        .package(name: "CapgoCapacitorFileSharer", path: "../../../node_modules/@capgo/capacitor-file-sharer"),
         .package(name: "CapgoCapacitorUploader", path: "../../../node_modules/@capgo/capacitor-uploader")
     ],
     targets: [
         .target(
             name: "CapApp-SPM",
             dependencies: [
-                .product(name: "Capacitor", package: "capacitor"),
+                .product(name: "Capacitor", package: "capacitor-ios"),
                 .product(name: "AparajitaCapacitorSecureStorage", package: "AparajitaCapacitorSecureStorage"),
                 .product(name: "CapacitorCommunityMedia", package: "CapacitorCommunityMedia"),
                 .product(name: "CapacitorCommunitySqlite", package: "CapacitorCommunitySqlite"),
@@ -44,11 +44,13 @@ let package = Package(
                 .product(name: "CapacitorHaptics", package: "CapacitorHaptics"),
                 .product(name: "CapacitorKeyboard", package: "CapacitorKeyboard"),
                 .product(name: "CapacitorLocalNotifications", package: "CapacitorLocalNotifications"),
+                .product(name: "CapacitorNativeIslands", package: "CapacitorNativeIslands"),
+                .product(name: "CapacitorNativeTabs", package: "CapacitorNativeTabs"),
                 .product(name: "CapacitorNetwork", package: "CapacitorNetwork"),
                 .product(name: "CapacitorPreferences", package: "CapacitorPreferences"),
                 .product(name: "CapacitorPushNotifications", package: "CapacitorPushNotifications"),
                 .product(name: "CapacitorShare", package: "CapacitorShare"),
-                .product(name: "CapawesomeCapacitorTabBar", package: "CapawesomeCapacitorTabBar"),
+                .product(name: "CapgoCapacitorFileSharer", package: "CapgoCapacitorFileSharer"),
                 .product(name: "CapgoCapacitorUploader", package: "CapgoCapacitorUploader")
             ]
         )

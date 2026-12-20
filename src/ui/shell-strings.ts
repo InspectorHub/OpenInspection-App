@@ -271,6 +271,27 @@ export interface ShellStrings {
   channelEmail: string;
   channelSms: string;
   channelInApp: string;
+  // Mobile workbench shell: top brand bar, drawer and the on-device overview.
+  openMenu: string;
+  openNotifications: string;
+  close: string;
+  menuTitle: string;
+  drawerWorkspace: string;
+  drawerWeb: string;
+  drawerWebHint: string;
+  drawerAccount: string;
+  drawerSignOut: string;
+  drawerDispatch: string;
+  drawerMetrics: string;
+  drawerTeam: string;
+  overviewGreetingMorning: string;
+  overviewGreetingAfternoon: string;
+  overviewGreetingEvening: string;
+  overviewOnDevice: string;
+  statUpcoming: string;
+  statInProgress: string;
+  statNeedsAttention: string;
+  statRecentReports: string;
 }
 
 const EN: ShellStrings = {
@@ -536,6 +557,26 @@ const EN: ShellStrings = {
   channelEmail: 'Email',
   channelSms: 'Text',
   channelInApp: 'In app',
+  openMenu: 'Open menu',
+  openNotifications: 'Open notifications',
+  close: 'Close',
+  menuTitle: 'Workspace',
+  drawerWorkspace: 'WORKSPACE',
+  drawerWeb: 'WEB',
+  drawerWebHint: 'Opens in your browser',
+  drawerAccount: 'Account',
+  drawerSignOut: 'Sign out',
+  drawerDispatch: 'Dispatch',
+  drawerMetrics: 'Metrics',
+  drawerTeam: 'Team',
+  overviewGreetingMorning: 'Good morning',
+  overviewGreetingAfternoon: 'Good afternoon',
+  overviewGreetingEvening: 'Good evening',
+  overviewOnDevice: 'On this device',
+  statUpcoming: 'UPCOMING',
+  statInProgress: 'IN PROGRESS',
+  statNeedsAttention: 'NEEDS ATTENTION',
+  statRecentReports: 'RECENT REPORTS',
 };
 
 const ES: ShellStrings = {
@@ -801,6 +842,26 @@ const ES: ShellStrings = {
   channelEmail: 'Correo',
   channelSms: 'Texto',
   channelInApp: 'En la app',
+  openMenu: 'Abrir menú',
+  openNotifications: 'Abrir notificaciones',
+  close: 'Cerrar',
+  menuTitle: 'Espacio de trabajo',
+  drawerWorkspace: 'ESPACIO DE TRABAJO',
+  drawerWeb: 'WEB',
+  drawerWebHint: 'Se abre en tu navegador',
+  drawerAccount: 'Cuenta',
+  drawerSignOut: 'Cerrar sesión',
+  drawerDispatch: 'Despacho',
+  drawerMetrics: 'Métricas',
+  drawerTeam: 'Equipo',
+  overviewGreetingMorning: 'Buenos días',
+  overviewGreetingAfternoon: 'Buenas tardes',
+  overviewGreetingEvening: 'Buenas noches',
+  overviewOnDevice: 'En este dispositivo',
+  statUpcoming: 'PRÓXIMAS',
+  statInProgress: 'EN CURSO',
+  statNeedsAttention: 'REQUIERE ATENCIÓN',
+  statRecentReports: 'INFORMES RECIENTES',
 };
 
 export const SHELL_STRINGS: Record<AppLanguage, ShellStrings> = { en: EN, es: ES };

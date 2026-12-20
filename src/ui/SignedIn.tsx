@@ -20,6 +20,10 @@ import { NotificationPrompt } from './NotificationPrompt';
 import { Settings } from './Settings';
 import { SignOutControl } from './SignOutControl';
 import { WorkList } from './WorkList';
+import { MobileHeader } from './MobileHeader';
+import { MobileDrawer } from './MobileDrawer';
+import { HomeOverview } from './HomeOverview';
+import type { WorkListSnapshot } from './worklist/model';
 import { createHubApi } from '../hub/api';
 import { CalendarScreen } from './CalendarScreen';
 import { CreateInspection } from './CreateInspection';
@@ -107,6 +111,11 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   const [messageContactId, setMessageContactId] = useState<string | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  // Mobile workbench shell: the work-list snapshot feeds the overview, and the
+  // drawer is a pushed surface above the tabs (the native bar hides while open).
+  const [workSnapshot, setWorkSnapshot] = useState<WorkListSnapshot | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [profileEmail, setProfileEmail] = useState<string | null>(null);
   const isStaff = identity.role === 'staff';
   const hubApi = useMemo(
     () =>
@@ -122,6 +131,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     () => () => {
       void hubApi.unreadMessageCount().then(setUnreadMessages, () => undefined);
       void hubApi.unreadNotificationCount().then(setUnreadNotifications, () => undefined);
+      void hubApi.getProfile().then((p) => setProfileEmail(p.email), () => undefined);
     },
     [hubApi],
   );
@@ -237,8 +247,8 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     setTab(next);
   };
   const nativeTabBar = useNativeTabBar({
-    enabled: services.platform === 'ios',
-    visible: editing === null && !creating && view === 'home' && !importOpen,
+    enabled: services.platform === 'ios' || services.platform === 'android',
+    visible: editing === null && !creating && view === 'home' && !importOpen && !drawerOpen,
     current: tab,
     labels: { work: strings.tabWork, calendar: strings.tabCalendar, messages: strings.tabMessages, more: strings.tabMore },
     badges: { messages: unreadMessages, more: unreadNotifications },
@@ -474,13 +484,41 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   const tabBar = nativeTabBar ? null : <TabBar current={tab} onSelect={selectTab} badges={{ messages: unreadMessages, more: unreadNotifications }} />;
   // Room for the fixed tab bar, so the last control is never under it.
   const tabSpacer = <div aria-hidden="true" className="h-20" />;
+  const tenantName = workSnapshot?.company ?? null;
+  const openNotifications = () => { setTab('more'); setMoreSurface('notifications'); };
+  const header = (
+    <MobileHeader
+      tenantName={tenantName}
+      unreadNotifications={unreadNotifications}
+      onNotifications={openNotifications}
+      onMenu={() => setDrawerOpen(true)}
+    />
+  );
+  const drawer = (
+    <MobileDrawer
+      open={drawerOpen}
+      onClose={() => setDrawerOpen(false)}
+      email={profileEmail}
+      roleLabel={roleLabel(identity.role)}
+      tenantName={tenantName}
+      unreadNotifications={unreadNotifications}
+      kv={services.kv}
+      onNavigate={selectTab}
+      onSurface={(surface) => { setTab('more'); setMoreSurface(surface); }}
+      onSettings={() => openSettings(tab)}
+      onWeb={(path) => window.open(`https://app.inspectorhub.io${path}`, '_blank', 'noopener,noreferrer')}
+      signOut={<SignOutControl services={services} origin={origin} onSignedOut={onSignedOut} />}
+    />
+  );
 
   if (tab === 'calendar') {
     return (
       <>
+        {header}
         <CalendarScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} {...(network === undefined ? {} : { network })} />
         {tabSpacer}
         {tabBar}
+        {drawer}
         {exportFlow}
         {prompt}
       </>
@@ -490,6 +528,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   if (tab === 'messages') {
     return (
       <>
+        {header}
         <MessagesScreen
           key={messageContactId ?? 'inbox'}
           api={hubApi}
@@ -501,6 +540,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
         />
         {tabSpacer}
         {tabBar}
+        {drawer}
         {exportFlow}
         {prompt}
       </>
@@ -510,6 +550,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   if (tab === 'more') {
     return (
       <>
+        {header}
         <MoreScreen
           roleLabel={roleLabel(identity.role)}
           origin={origin}
@@ -524,6 +565,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
         />
         {tabSpacer}
         {tabBar}
+        {drawer}
         {exportFlow}
         {prompt}
       </>
@@ -533,9 +575,11 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   if (isStaff) {
     return (
       <>
+        {header}
         <OrdersScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} onCreate={() => setCreating(true)} />
         {tabSpacer}
         {tabBar}
+        {drawer}
         {exportFlow}
         {prompt}
       </>
@@ -544,8 +588,10 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
 
   return (
     <>
-    <Screen wide={stack !== null}>
+    {header}
+    <Screen wide={stack !== null} brand={null}>
       <Button onClick={() => setCreating(true)}>{strings.newInspection}</Button>
+      {stack !== null && workSnapshot !== null && <HomeOverview snapshot={workSnapshot} />}
       {stack === null ? (
         stackFailed ? (
           <>
@@ -571,7 +617,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           </>
         )
       ) : (
-        <WorkList stack={stack} notices={notices} onOpenInspection={openInspection} onOpenDetail={openDetail} onSignInAgain={onSignInAgain} restoreScrollY={listScrollY.current} onSettings={() => openSettings('work')} settingsRef={settingsTrigger} onExportAll={() => setExporting({})} onExport={(inspectionId) => setExporting({ only: [inspectionId] })} />
+        <WorkList stack={stack} notices={notices} onOpenInspection={openInspection} onOpenDetail={openDetail} onSignInAgain={onSignInAgain} restoreScrollY={listScrollY.current} onSettings={() => openSettings('work')} settingsRef={settingsTrigger} onExportAll={() => setExporting({})} onExport={(inspectionId) => setExporting({ only: [inspectionId] })} onSnapshot={setWorkSnapshot} />
       )}
       <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-base">
         <dt className="text-ih-fg-3">Role</dt>
@@ -594,6 +640,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     </Screen>
     {tabSpacer}
     {tabBar}
+    {drawer}
     </>
   );
 }

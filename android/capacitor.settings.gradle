@@ -30,6 +30,12 @@ project(':capacitor-keyboard').projectDir = new File('../node_modules/@capacitor
 include ':capacitor-local-notifications'
 project(':capacitor-local-notifications').projectDir = new File('../node_modules/@capacitor/local-notifications/android')
 
+include ':capacitor-native-islands'
+project(':capacitor-native-islands').projectDir = new File('../node_modules/@capacitor/native-islands/android')
+
+include ':capacitor-native-tabs'
+project(':capacitor-native-tabs').projectDir = new File('../node_modules/@capacitor/native-tabs/android')
+
 include ':capacitor-network'
 project(':capacitor-network').projectDir = new File('../node_modules/@capacitor/network/android')
 

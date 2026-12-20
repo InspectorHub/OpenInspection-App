@@ -32,7 +32,23 @@
   }
   body {
     @apply bg-ih-bg-app font-ih-body text-ih-fg-1;
-    -webkit-text-size-adjust: 100%;
+    /* No -webkit-text-size-adjust: let the WebView follow the OS text size
+       (iOS Dynamic Type / Android font scale). Individual text fields are
+       already raised to 16px below, which prevents focus zoom on iOS. */
+    /* Native apps do not flash a translucent rectangle on tap; our controls draw their own active state. */
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* A visible keyboard focus ring on every focusable control, in normal colour modes too. */
+  :focus-visible {
+    outline: 2px solid var(--ih-primary);
+    outline-offset: 2px;
+  }
+  /* Press feedback on touch: a quick, subtle fade mirrors native control states. */
+  @media (hover: none) {
+    button:active,
+    [role='button']:active {
+      opacity: 0.7;
+    }
   }
 }
 
@@ -74,5 +90,34 @@
   .ih-input,
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']):not([type='hidden']) {
     font-size: max(16px, 1em);
+  }
+}
+
+/*
+ * Native tab bar (@capacitor/native-tabs): only the accent is mapped to the app
+ * theme. Every other colour is left unset so iOS keeps its Liquid Glass system
+ * material and Android keeps Material 3 dynamic colour — custom backgrounds
+ * would cover the platform material. Extra bottom room keeps the last control
+ * clear of the native bar on the web fallback.
+ */
+capacitor-native-tabs {
+  --capacitor-native-tabs-accent-color: var(--ih-primary);
+  /* One fixed icon size keeps selected and unselected items visually aligned. */
+  --capacitor-native-tabs-android-icon-size: 24px;
+  z-index: 30;
+}
+#root main {
+  padding-bottom: max(5.5rem, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+/* Respect the OS reduced-motion preference: no animation/transition for people who ask for less. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
