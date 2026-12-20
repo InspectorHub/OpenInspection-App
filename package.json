@@ -56,6 +56,7 @@
     "@capacitor/push-notifications": "^9.0.0",
     "@capacitor/share": "^9.0.0",
     "@capgo/capacitor-file-sharer": "^9.0.0",
+    "@capgo/capacitor-native-navigation": "^9.2.2",
     "@capgo/capacitor-uploader": "^9.0.0",
     "@inspectorhub/data-package": "~0.1.1",
     "@inspectorhub/field-ui": "~0.16.0",

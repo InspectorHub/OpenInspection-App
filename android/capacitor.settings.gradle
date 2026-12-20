@@ -51,5 +51,8 @@ project(':capacitor-share').projectDir = new File('../node_modules/@capacitor/sh
 include ':capgo-capacitor-file-sharer'
 project(':capgo-capacitor-file-sharer').projectDir = new File('../node_modules/@capgo/capacitor-file-sharer/android')
 
+include ':capgo-capacitor-native-navigation'
+project(':capgo-capacitor-native-navigation').projectDir = new File('../node_modules/@capgo/capacitor-native-navigation/android')
+
 include ':capgo-capacitor-uploader'
 project(':capgo-capacitor-uploader').projectDir = new File('../node_modules/@capgo/capacitor-uploader/android')

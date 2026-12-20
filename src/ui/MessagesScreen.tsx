@@ -180,7 +180,7 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
   if (openId !== null) {
     const title = conversation?.contactName ?? conversation?.contactEmail ?? strings.messagesTitle;
     return (
-      <Screen wide>
+      <Screen wide brand={null}>
         <BackLink
           label={strings.backLabel}
           ariaLabel={`${strings.backLabel}: ${strings.messagesTitle}`}
@@ -245,7 +245,7 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
   }
 
   return (
-    <Screen wide>
+    <Screen wide brand={null}>
       <Heading>{strings.messagesTitle}</Heading>
       <Body>{strings.messagesBody}</Body>
       {failed === 'refused' ? (

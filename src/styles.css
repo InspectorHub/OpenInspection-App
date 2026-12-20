@@ -110,7 +110,11 @@ capacitor-native-tabs {
   z-index: 10;
 }
 #root main {
-  padding-bottom: max(5.5rem, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  /* On Android @capgo/capacitor-native-navigation reports the bar height in
+     --cap-native-navigation-bottom (contentInsetMode: 'css'); keep the last
+     control clear of it. The variable is unset on iOS/web/desktop, so the
+     original safe-area-based padding still applies there. */
+  padding-bottom: max(5.5rem, var(--cap-native-navigation-bottom, 0px), var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
 }
 /* Only on native platforms, where the native tab bar overlays the WebView:
    the plugin docs require 120px of bottom room so the bar never covers the
