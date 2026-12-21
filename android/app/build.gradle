@@ -89,11 +89,20 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
+// Push (FCM) needs the publisher's google-services.json beside this file. It is
+// git-ignored and supplied to the release build from a secret
+// (docs/guides/release.md); a fork or a local build without it still builds,
+// loudly, with push unable to register. A file that is present but empty or
+// malformed fails the build instead of silently shipping without push: the
+// google-services plugin itself rejects malformed JSON, and the empty case is
+// refused here.
+def servicesJSON = file('google-services.json')
+if (servicesJSON.exists()) {
+    if (!servicesJSON.text.trim()) {
+        throw new GradleException('android/app/google-services.json is present but empty. Replace it with the Firebase configuration for io.inspectorhub.app, or remove it to build without push.')
     }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+    apply plugin: 'com.google.gms.google-services'
+    logger.lifecycle('google-services.json found: google-services plugin applied, push notifications can register.')
+} else {
+    logger.warn('WARNING: android/app/google-services.json not found, google-services plugin not applied. Push notifications will not work in this build.')
 }

@@ -58,6 +58,8 @@ export interface SettingsProps {
   locale?: string;
   /** Omitted by Capacitor; present only in the Electron renderer. */
   desktop?: DesktopSettingsPort;
+  /** The notification permission was just granted in Settings: register for push at once. */
+  onNotificationsGranted?(): void;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -78,7 +80,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * tied to the server's version policy: whatever else is refused, a person can always get their data out and their sign-in off.
  * The back key and the Back button both return to the list.
  */
-export function Settings({ services, origin, stack, role, onBack, onExport, onImport, onLeave, onArrive, onSignedOut, onCleared, onChangeServer, onWiping, timers, locale, desktop }: SettingsProps) {
+export function Settings({ services, origin, stack, role, onBack, onExport, onImport, onLeave, onArrive, onSignedOut, onCleared, onChangeServer, onWiping, timers, locale, desktop, onNotificationsGranted }: SettingsProps) {
   const language = locale ?? FORMAT_LOCALE;
   const state = useClientState(services.clientState);
   const policy = clientPolicy(state, origin);
@@ -123,7 +125,7 @@ export function Settings({ services, origin, stack, role, onBack, onExport, onIm
       <AppearanceSection services={services} />
       {stack !== null && <InspectionSection prefs={stack.prefs} role={role} />}
       <DeviceSection services={services} origin={origin} waiting={waiting} locale={language} />
-      <NotificationsSection services={services} />
+      <NotificationsSection services={services} onGranted={onNotificationsGranted} />
       <GallerySection services={services} />
       {stack !== null && <UnreferencedPhotosSection store={stack.store} reconciler={stack.mediaReconciler} />}
       <Section title="Your data">

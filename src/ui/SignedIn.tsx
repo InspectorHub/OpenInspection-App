@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AppServices } from '../app/compose';
 import type { TimerPort } from '../collab/timers';
 import { useOfflineStack } from '../app/stack-context';
@@ -25,6 +25,7 @@ import { MobileDrawer } from './MobileDrawer';
 import { HomeOverview } from './HomeOverview';
 import type { WorkListSnapshot } from './worklist/model';
 import { createHubApi } from '../hub/api';
+import { pushRouteOf, type PushTap } from '../platform/push';
 import { CalendarScreen } from './CalendarScreen';
 import { CreateInspection } from './CreateInspection';
 import { InspectionDetail } from './InspectionDetail';
@@ -149,41 +150,83 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   }, [refreshUnread, tab, moreSurface]);
   useEffect(() => services.onTokenVerified(refreshUnread), [services, refreshUnread]);
   // Push: register this device with the workspace whenever the sign-in is
-  // known good (and once on mount for a stored session), so a token the
-  // system rotated reaches the server. Registration never prompts — the
-  // permission question stays with the ask and Settings — and a server
-  // without push credentials simply answers that nothing will arrive.
-  useEffect(() => {
+  // known good (once on mount for a stored session), and again the moment
+  // the notification permission is granted (the ask and Settings call this
+  // back), so a token the system rotated — or a permission just given —
+  // reaches the server without waiting for the next sign-in. Registration
+  // never prompts; a server without push credentials answers that nothing
+  // will arrive, and that answer (or a failure) is the status Settings shows.
+  const registerPush = useCallback((): void => {
     const platform = services.platform;
     if (!services.push.supported || platform === 'windows') return;
-    const register = (): void => {
-      void services.push.start((token) => {
-        void hubApi.registerPushDevice(platform, token).catch(() => undefined);
-      });
-    };
-    register();
-    return services.onTokenVerified(register);
-  }, [services, hubApi]);
-  // A tapped notification opens the inspection it names; one that names
-  // none lands on the notifications list. A foreground arrival only
-  // refreshes the badges — the notice is already in the inbox.
-  useEffect(() => {
-    const offTap = services.push.onTap((tap) => {
-      refreshUnread();
-      if (tap.inspectionId !== null) {
-        setDetailId(tap.inspectionId);
-      } else {
+    void services.push.start((token) => hubApi.registerPushDevice(platform, token), origin);
+  }, [services, hubApi, origin]);
+  // A tap that arrives while a task surface is open (the editor, an export,
+  // an import) is held, not dropped and not forced over the work: it opens
+  // when that surface closes. The refs mirror those surfaces for the tap
+  // handler, which is subscribed before they are declared below.
+  const [pendingTap, setPendingTap] = useState<PushTap | null>(null);
+  const taskSurfaceOpen = useRef(editingMemory?.current != null);
+  const editingNow = useRef<string | null>(editingMemory?.current ?? null);
+  const applyTap = useCallback((tap: PushTap): void => {
+    const route = pushRouteOf(tap);
+    setCreating(false);
+    setDrawerOpen(false);
+    setView('home');
+    switch (route.kind) {
+      case 'inspection':
+        setMoreSurface(null);
+        setDetailId(route.inspectionId);
+        break;
+      case 'messages':
+        setDetailId(null);
+        setMoreSurface(null);
+        if (route.contactId !== null) setMessageContactId(route.contactId);
+        setTab('messages');
+        break;
+      case 'invoices':
+        setDetailId(null);
+        setTab('more');
+        setMoreSurface('invoices');
+        break;
+      case 'notifications':
         setDetailId(null);
         setTab('more');
         setMoreSurface('notifications');
+        break;
+    }
+  }, []);
+  // A tapped notification marks its in-app twin read and opens what it
+  // names, routed by entity type; one that names nothing recognisable
+  // lands on the notifications list. A foreground arrival only refreshes
+  // the badges — the notice is already in the inbox, and the system banner
+  // (capacitor.config.ts) is what shows it.
+  useEffect(() => {
+    // Subscribed before registration starts, so a cold-start tap the plugin
+    // retained is handed over here rather than racing the listener.
+    const offTap = services.push.onTap((tap) => {
+      if (tap.notificationId !== null) {
+        void hubApi.markNotificationsRead([tap.notificationId]).catch(() => undefined);
       }
+      refreshUnread();
+      const route = pushRouteOf(tap);
+      // Already in that inspection's editor: the tap has nowhere better to go.
+      if (route.kind === 'inspection' && editingNow.current === route.inspectionId) return;
+      if (taskSurfaceOpen.current) {
+        setPendingTap(tap);
+        return;
+      }
+      applyTap(tap);
     });
     const offForeground = services.push.onForeground(refreshUnread);
+    registerPush();
+    const offVerified = services.onTokenVerified(registerPush);
     return () => {
       offTap();
       offForeground();
+      offVerified();
     };
-  }, [services, refreshUnread]);
+  }, [services, hubApi, refreshUnread, registerPush, applyTap]);
   // Which direction the guided move flow was opened in. It is set when leaving
   // Settings and read only by the move view.
   const [moveMode, setMoveMode] = useState<'leave' | 'arrive'>('leave');
@@ -238,6 +281,16 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   useEffect(() => {
     if (importing && stack === null) setImporting(false);
   }, [importing, stack]);
+  useEffect(() => {
+    taskSurfaceOpen.current = editing !== null || exporting !== null || importOpen;
+    editingNow.current = editing;
+  }, [editing, exporting, importOpen]);
+  // The held tap opens as soon as the editor / export / import closes.
+  useEffect(() => {
+    if (pendingTap === null || editing !== null || exporting !== null || importOpen) return;
+    setPendingTap(null);
+    applyTap(pendingTap);
+  }, [pendingTap, editing, exporting, importOpen, applyTap]);
 
   // iOS keeps its native tab bar (Liquid Glass on iOS 26). Android uses
   // @capgo/capacitor-native-navigation's Material 3 bar, which reports insets
@@ -291,7 +344,9 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       }}
     />
   );
-  const prompt = <NotificationPrompt services={services} exportsClosed={exportsClosed} suspended={exporting !== null || importOpen} timers={timers} />;
+  const prompt = (
+    <NotificationPrompt services={services} exportsClosed={exportsClosed} suspended={exporting !== null || importOpen} timers={timers} onGranted={registerPush} />
+  );
 
   if (editing !== null && stack !== null) {
     const back = (): void => {
@@ -485,6 +540,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           onWiping={onWiping}
           timers={timers}
           desktop={desktopSettings}
+          onNotificationsGranted={registerPush}
         />
         {exportFlow}
         {prompt}

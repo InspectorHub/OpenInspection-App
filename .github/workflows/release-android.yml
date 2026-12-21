@@ -2,7 +2,10 @@ name: Release Android
 
 # A pushed tag vX.Y.Z builds, signs and verifies the APK and creates a DRAFT GitHub Release for the owner to publish by hand.
 # The tag must equal package.json's version. A manual run from a branch builds an UNSIGNED APK only (a pipeline check): it never
-# enters the android-release environment and never reads a secret. Signing and the Release exist only for a tag ref.
+# enters the android-release environment and never reads a signing secret. Signing and the Release exist only for a tag ref.
+# The build job names the android-push environment for one value only: GOOGLE_SERVICES_JSON_BASE64, the Firebase client
+# configuration push registration needs in the APK. It is client configuration that ships inside the APK, not a credential;
+# the environment has no reviewers and no branch limit, and without the secret (a fork) the build warns and builds without push.
 # See docs/guides/release.md.
 on:
   push:
@@ -67,6 +70,9 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Only for GOOGLE_SERVICES_JSON_BASE64 (see the header): no reviewers, no
+    # branch limit, and never a signing secret. Signing stays in `sign`.
+    environment: android-push
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,11 +88,17 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
+      - name: Install the Firebase configuration for push notifications
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: node scripts/install-google-services.mjs
       - name: Build the unsigned release APK
         working-directory: android
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleRelease
+      - name: Verify the google-services plugin applied
+        run: node scripts/install-google-services.mjs --verify
       - name: Record the unsigned APK checksum
         run: |
           {

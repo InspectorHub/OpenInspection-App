@@ -190,7 +190,21 @@ jobs:
             echo "::error::ITSAppUsesNonExemptEncryption in the IPA is not true (found: $encryption)."
             exit 1
           fi
-          echo "ok: the IPA exists, contains the privacy manifest, is signed by Apple Distribution and declares its encryption use"
+          # Push: the signed entitlements must carry aps-environment=production.
+          # A profile created before the Push Notifications capability was enabled
+          # on the identifier does not carry it, and such a build can never
+          # register for push — fail here, not on a tester's phone.
+          codesign -d --entitlements :- "$app" > "$RUNNER_TEMP/ipa-check/entitlements.plist" 2> "$RUNNER_TEMP/ipa-check/entitlements.txt" || true
+          aps="$(plutil -extract aps-environment raw -o - "$RUNNER_TEMP/ipa-check/entitlements.plist" 2>/dev/null || true)"
+          if [ "$aps" != "production" ]; then
+            echo "::error::aps-environment in the IPA entitlements is not production (found: ${aps:-none}). Enable Push Notifications on the io.inspectorhub.app identifier and regenerate the provisioning profile (docs/guides/release.md)."
+            exit 1
+          fi
+          if ! /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$app/Info.plist" | grep -q 'remote-notification'; then
+            echo "::error::UIBackgroundModes in the IPA does not contain remote-notification."
+            exit 1
+          fi
+          echo "ok: the IPA exists, contains the privacy manifest, is signed by Apple Distribution, declares its encryption use and carries the production push entitlement"
       - name: Upload to TestFlight
         uses: apple-actions/upload-testflight-build@665328adbecbc3ad929d3da710696d928b8a7ba9 # v5.9.0
         with:

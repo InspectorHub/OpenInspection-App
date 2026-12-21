@@ -12,6 +12,8 @@ export interface NotificationPromptProps {
   /** True while another dialog is open: the explanation waits and shows when the way is clear. */
   suspended: boolean;
   timers?: TimerPort;
+  /** The permission was just granted: register for push at once, not at the next sign-in. */
+  onGranted?(): void;
 }
 
 /** Counts uploads only while the explanation is still due, so a device that is done asking reads nothing extra. */
@@ -35,7 +37,7 @@ function UnsentWatcher({ db, timers, onUnsent }: { db: AppServices['db']; timers
  * later). Back, Escape and a tap outside only put the question off: the next export close, or the next fresh batch of waiting
  * work, asks again. Renders nothing where no permission is needed.
  */
-export function NotificationPrompt({ services, exportsClosed, suspended, timers }: NotificationPromptProps) {
+export function NotificationPrompt({ services, exportsClosed, suspended, timers, onGranted }: NotificationPromptProps) {
   const [due, setDue] = useState(false);
   const [wanted, setWanted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,8 +64,10 @@ export function NotificationPrompt({ services, exportsClosed, suspended, timers 
   async function answer(accept: boolean): Promise<void> {
     setBusy(true);
     try {
-      if (accept) await ask.accept();
-      else await ask.decline();
+      if (accept) {
+        const answer = await ask.accept();
+        if (answer === 'granted') onGranted?.();
+      } else await ask.decline();
     } catch {
       // The system could not show its prompt; the question is closed all the same.
     }

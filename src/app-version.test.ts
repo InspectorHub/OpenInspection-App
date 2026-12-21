@@ -79,7 +79,8 @@ describe('one version, from package.json', () => {
     expect(gradle).toContain('if (appMajor > 2100 || appMinor >= 1000 || appPatch >= 1000) {');
     expect(gradle).toContain('if (derived > 2100000000) {');
     expect(gradle).toContain('if (!(requested ==~ /[1-9][0-9]{0,9}/) || requested.toLong() > 2100000000L) {');
-    expect(gradle.match(/throw new GradleException\(/g)?.length).toBe(5);
+    // Five version guards above, plus the empty google-services.json guard.
+    expect(gradle.match(/throw new GradleException\(/g)?.length).toBe(6);
     expect(gradle).not.toMatch(/\.toInteger\(\)/);
   });
 

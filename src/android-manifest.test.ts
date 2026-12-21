@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PUSH_CHANNEL_ID } from './platform/push';
 
 const manifest = readFileSync(join(process.cwd(), 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
 
@@ -81,5 +82,18 @@ describe('the Android manifest permissions', () => {
 
   it('declares the notification permission once', () => {
     expect(permissions(manifest).filter((p) => p.name === 'android.permission.POST_NOTIFICATIONS')).toHaveLength(1);
+  });
+
+  it('declares the FCM defaults: the channel the app creates, the monochrome icon and the brand colour', () => {
+    const meta = (name: string): string | undefined =>
+      new RegExp(`<meta-data\\s+android:name="${name.replaceAll('.', '\\.')}"\\s+android:(?:value|resource)="([^"]+)"`).exec(manifest)?.[1];
+    expect(meta('com.google.firebase.messaging.default_notification_channel_id')).toBe(PUSH_CHANNEL_ID);
+    expect(meta('com.google.firebase.messaging.default_notification_icon')).toBe('@drawable/ic_stat_notification');
+    expect(meta('com.google.firebase.messaging.default_notification_color')).toBe('@color/notification_color');
+    // The icon and colour the manifest names exist.
+    const icon = readFileSync(join(process.cwd(), 'android', 'app', 'src', 'main', 'res', 'drawable', 'ic_stat_notification.xml'), 'utf8');
+    expect(icon).toContain('<vector');
+    const colors = readFileSync(join(process.cwd(), 'android', 'app', 'src', 'main', 'res', 'values', 'colors.xml'), 'utf8');
+    expect(colors).toMatch(/<color name="notification_color">#[0-9A-Fa-f]{6}<\/color>/);
   });
 });
