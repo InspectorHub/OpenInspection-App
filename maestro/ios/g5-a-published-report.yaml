@@ -20,11 +20,12 @@ appId: io.inspectorhub.app
     env:
       SERVER_URL: ${SERVER_URL}
 # Sign-in ends on Settings, scrolled down to its last row, so the button at the top may be off screen; a restarted app is already on the work
-# list, where the button does not exist (the scroll then gives up quietly and the next step is skipped).
+# list, where the button does not exist (the scroll then gives up quietly and the next step is skipped). Settings is long, so give the
+# scroll back to the top a full 30 s: 8 s was not always enough and the flow then failed on the missing download button.
 - scrollUntilVisible:
     element: "Back to work list"
     direction: UP
-    timeout: 8000
+    timeout: 30000
     optional: true
 - runFlow:
     when:
