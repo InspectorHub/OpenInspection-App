@@ -1368,10 +1368,12 @@ describe('CI parallelism keeps full coverage', () => {
 
 describe('documentation-only pull requests still report every required check name', () => {
   // Branch protection requires: verify, ios-sync, ios-simulator (iphone),
-  // ios-simulator (ipad), windows (shard 1/3), (2/3) and (3/3). A non-matrix
-  // job skipped by its `if` still reports under its own name, so verify and
-  // ios-sync need no help. A matrix job skipped by its `if` is never expanded
-  // and reports only the unexpanded template name, so each required matrix job
+  // ios-simulator (ipad), windows (shard 1/3), (2/3) and (3/3), and
+  // ios-simulator-published (iphone). A non-matrix job skipped by its `if`
+  // still reports under its own name, so verify, ios-sync and
+  // ios-simulator-published need no placeholder. A matrix job skipped by its
+  // `if` is never expanded and reports only the unexpanded template name, so
+  // each required matrix job
   // needs a placeholder with the same name template and matrix, the opposite
   // condition, and nothing heavy to run. If a matrix or a name template ever
   // changes on one side only, the required names stop matching and
@@ -1410,6 +1412,21 @@ describe('documentation-only pull requests still report every required check nam
       expect(required.strategy, id).toBeUndefined();
       expect(required.if, id).toBe("needs.changes.outputs.docs-only != 'true'");
     }
+  });
+
+  it('ios-simulator-published is required: no continue-on-error, and skipped still reports its name', () => {
+    // Required since a deterministic regression hid behind this job's
+    // continue-on-error. It is non-matrix, so a documentation-only pull
+    // request skips it and the skipped check reports
+    // `ios-simulator-published (iphone)` and counts as passing -- no
+    // placeholder job, and no deadlock. Adding continue-on-error back, or a
+    // matrix, would silently un-require it; this pins both.
+    const published = job(ci.wf, 'ios-simulator-published') as MatrixJob & Record<string, unknown>;
+    expect(published.name).toBe('ios-simulator-published (iphone)');
+    expect(published.strategy).toBeUndefined();
+    expect(published['continue-on-error']).toBeUndefined();
+    expect(published.if).toBe("needs.changes.outputs.docs-only != 'true'");
+    expect(published.needs).toBe('changes');
   });
 });
 

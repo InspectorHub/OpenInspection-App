@@ -349,16 +349,18 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: echo "Documentation-only change; windows (shard $SHARD/3) has no code to test. Documentation claims were checked in the changes job."
 
-  # Golden flow G5 (a published report) on the iOS simulator, driven by Maestro against the fake engine over HTTPS. NOT one of the required
-  # checks. The build has no App Transport Security exception, so the engine is HTTPS and its throwaway certificate is trusted in the
-  # simulator by scripts/ios-simulator-published.sh. See docs/testing/ios-published-flow.md.
+  # Golden flow G5 (a published report) on the iOS simulator, driven by Maestro against the fake engine over HTTPS. One of the required
+  # checks (branch protection requires `ios-simulator-published (iphone)`): a failure here blocks merging, so a red run is investigated
+  # from its logs, never waved through as flaky. It is a non-matrix job, so on a documentation-only pull request the skipped job still
+  # reports under its own name and counts as passing -- no placeholder job is needed (unlike the matrix jobs above). The build has no
+  # App Transport Security exception, so the engine is HTTPS and its throwaway certificate is trusted in the simulator by
+  # scripts/ios-simulator-published.sh. See docs/testing/ios-published-flow.md.
   ios-simulator-published:
     name: ios-simulator-published (iphone)
     runs-on: xcode-27
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     timeout-minutes: 60
-    continue-on-error: true
     env:
       MAESTRO_VERSION: '2.12.0'
       MAESTRO_SHA256: 'a6044a84542f522f434c5dc3d609e60c7446d423f3ed1b2ae513f5c48663ec5e'

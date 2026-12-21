@@ -1,6 +1,6 @@
 ## iOS simulator: golden flow G5 (a published report)
 
-The CI job `ios-simulator-published (iphone)` runs the same behaviour as the Android flow G5 on the iOS simulator: a published report opens read-only with a banner that names the version; "Edit and republish" opens it; a publish with nothing said is answered "Nothing to publish"; a second publish with a summary and the notice box ticked makes version 4, and the engine records `notifyClient: true`. It is a separate job and is not one of the required checks.
+The CI job `ios-simulator-published (iphone)` runs the same behaviour as the Android flow G5 on the iOS simulator: a published report opens read-only with a banner that names the version; "Edit and republish" opens it; a publish with nothing said is answered "Nothing to publish"; a second publish with a summary and the notice box ticked makes version 4, and the engine records `notifyClient: true`. It is a separate job and one of the required checks: branch protection requires `ios-simulator-published (iphone)`, so a failure blocks merging and is investigated from its logs rather than treated as flaky. On a documentation-only pull request the job is skipped and the skipped check counts as passing.
 
 ### Why HTTPS
 
