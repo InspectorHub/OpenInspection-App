@@ -4,6 +4,12 @@
 #   maestro --platform ios --device <udid> test -e "SUMMARY=Corrected the roof rating" maestro/ios/g5-b-republish-with-notice.yaml
 appId: io.inspectorhub.app
 ---
+# The receipt sheet's Close sits at the foot of the screen under the floating
+# native tab bar; scroll it to the centre first so the tap cannot land on a tab.
+- scrollUntilVisible:
+    element: "Close"
+    centerElement: true
+    timeout: 30000
 - tapOn: "Close"
 # Wait for the "Nothing to publish" sheet to fully dismiss before asserting the banner.
 # The sheet animates out; without this wait, extendedWaitUntil starts while the overlay
