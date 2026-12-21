@@ -102,10 +102,14 @@ function createDomController(): NativeTabBarPluginLike {
     show() {
       bar.removeAttribute('hidden');
       bar.style.display = '';
+      if (!bar.isConnected) document.body.appendChild(bar);
     },
     hide() {
-      bar.setAttribute('hidden', '');
-      bar.style.display = 'none';
+      // The native bar is drawn by the plugin above the WebView and does not
+      // follow the element's hidden/display state on iOS: it stayed on screen
+      // over the editor and took taps meant for sheet buttons. Removing the
+      // element is what actually takes the native bar down; show() reattaches.
+      bar.remove();
     },
     selectTabById(options) {
       bar.setAttribute('value', options.id);
