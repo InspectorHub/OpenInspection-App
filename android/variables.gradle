@@ -13,4 +13,7 @@ ext {
     androidxJunitVersion = '1.3.0'
     androidxEspressoCoreVersion = '3.7.0'
     cordovaAndroidVersion = '15.1.0'
+    // Read by the push plugin (its build.gradle takes rootProject's value) and by the app, which
+    // compiles PushConfigPlugin against FirebaseApp: one version for both, bumped together.
+    firebaseMessagingVersion = '25.0.1'
 }
