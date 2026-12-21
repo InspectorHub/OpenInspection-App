@@ -20,11 +20,12 @@ appId: io.inspectorhub.app
     env:
       SERVER_URL: ${SERVER_URL}
 # Sign-in ends on Settings, scrolled down to its last row, so the button at the top may be off screen; a restarted app is already on the work
-# list, where the button does not exist (the scroll then gives up quietly and the next step is skipped).
+# list, where the button does not exist (the scroll then gives up quietly and the next step is skipped). Settings is long, so give the
+# scroll back to the top a full 30 s: 8 s was not always enough and the flow then failed on the missing download button.
 - scrollUntilVisible:
     element: "Back to work list"
     direction: UP
-    timeout: 8000
+    timeout: 30000
     optional: true
 - runFlow:
     when:
@@ -38,6 +39,12 @@ appId: io.inspectorhub.app
       - extendedWaitUntil:
           visible: "Updated 1 inspection."
           timeout: 20000
+# The brand bar and overview push the row under the floating native tab bar;
+# scroll it to the centre first so the tap cannot land on a tab.
+- scrollUntilVisible:
+    element: "Open 77 Test Photo Lane"
+    centerElement: true
+    timeout: 30000
 - tapOn: "Open 77 Test Photo Lane"
 # Published: read-only, with the version in the banner and the one way forward.
 - extendedWaitUntil:
