@@ -57,6 +57,7 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     await adapters.closeDb().catch(() => undefined);
     throw err;
   }
+  const kv = createPreferencesKeyValue();
   return composeWith({
     db,
     files: createRealFiles(),
@@ -67,10 +68,10 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     platform: toClientPlatform(Capacitor.getPlatform()),
     appVersion: __APP_VERSION__,
     builtAt: __APP_BUILT_AT__,
-    kv: createPreferencesKeyValue(),
+    kv,
     notifications: createRealNotificationPermission(toClientPlatform(Capacitor.getPlatform())),
     localNotifier: createRealLocalNotifier(toClientPlatform(Capacitor.getPlatform())),
-    push: createRealPush(toClientPlatform(Capacitor.getPlatform())),
+    push: createRealPush(toClientPlatform(Capacitor.getPlatform()), kv),
     openExternal: (url) => Browser.open({ url }),
     sharer: createRealSharer(),
     shareLink: createRealShareLink(),

@@ -26,7 +26,7 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
       Promise.resolve({
         alwaysSent: [{ id: 'password-reset', label: 'Password reset', channels: ['email'] }],
         youChoose: [
-          { id: 'booking-created', label: 'New booking', channels: { email: true, sms: false, in_app: true } },
+          { id: 'booking-created', label: 'New booking', channels: { email: true, sms: false, in_app: true, push: null } },
         ],
       }),
     ),
@@ -81,5 +81,31 @@ describe('AccountScreen', () => {
     await user.click(email);
     expect(await screen.findByText(/could not be saved/)).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'New booking: Email' })).toBeChecked();
+  });
+  it('offers the push channel only when the server offers it, and toggles it like the others', async () => {
+    const user = userEvent.setup();
+    // The default fake is an older server: no push channel, no push checkbox.
+    const older = fakeApi();
+    const first = render(<AccountScreen api={older} onBack={vi.fn()} />);
+    await screen.findByRole('checkbox', { name: 'New booking: Email' });
+    expect(screen.queryByRole('checkbox', { name: 'New booking: Push' })).toBeNull();
+    first.unmount();
+
+    const api = fakeApi({
+      getNotificationPreferences: vi.fn(() =>
+        Promise.resolve({
+          alwaysSent: [],
+          youChoose: [
+            { id: 'booking-created', label: 'New booking', channels: { email: true, sms: false, in_app: true, push: false } },
+          ],
+        }),
+      ),
+    });
+    render(<AccountScreen api={api} onBack={vi.fn()} />);
+    const push = await screen.findByRole('checkbox', { name: 'New booking: Push' });
+    expect(push).not.toBeChecked();
+    await user.click(push);
+    await waitFor(() => expect(api.setNotificationPreference).toHaveBeenCalledWith('booking-created', 'push', true));
+    expect(screen.getByRole('checkbox', { name: 'New booking: Push' })).toBeChecked();
   });
 });

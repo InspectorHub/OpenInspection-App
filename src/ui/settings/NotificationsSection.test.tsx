@@ -6,11 +6,48 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNotificationAsk } from '../../app/notification-ask';
 import { createMemoryKeyValue } from '../../platform/kv';
 import type { NotificationPermissionPort, NotificationState } from '../../platform/notifications';
-import { NOTIFICATIONS_OFF, NOTIFICATIONS_OPEN, NotificationsSection } from './NotificationsSection';
+import { unsupportedPush, type PushPort, type PushStatus } from '../../platform/push';
+import {
+  NOTIFICATIONS_OFF,
+  NOTIFICATIONS_OPEN,
+  NotificationsSection,
+  PUSH_ON,
+  PUSH_REGISTRATION_FAILED,
+  PUSH_SERVER_NOT_CONFIGURED,
+  PUSH_UPLOAD_FAILED,
+} from './NotificationsSection';
+
+/** A push port whose status the test drives, as registration would. */
+function fakePush(initial: PushStatus) {
+  let status = initial;
+  const listeners = new Set<(next: PushStatus) => void>();
+  const push: PushPort = {
+    ...unsupportedPush,
+    supported: true,
+    status: () => status,
+    onStatus: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    retry: vi.fn(() => Promise.resolve()),
+  };
+  return {
+    push,
+    set(next: PushStatus) {
+      status = next;
+      for (const listener of [...listeners]) listener(next);
+    },
+  };
+}
 
 afterEach(cleanup);
 
-function setup(initial: NotificationState, answer: NotificationState = 'granted') {
+function setup(
+  initial: NotificationState,
+  answer: NotificationState = 'granted',
+  push: PushPort = unsupportedPush,
+  onGranted?: () => void,
+) {
   let current = initial;
   const permission = {
     check: vi.fn(() => Promise.resolve(current)),
@@ -20,7 +57,12 @@ function setup(initial: NotificationState, answer: NotificationState = 'granted'
     }),
   } satisfies NotificationPermissionPort;
   const kv = createMemoryKeyValue();
-  render(<NotificationsSection services={{ notifications: permission, notificationAsk: createNotificationAsk({ kv, permission }), platform: 'android' }} />);
+  render(
+    <NotificationsSection
+      services={{ notifications: permission, notificationAsk: createNotificationAsk({ kv, permission }), platform: 'android', push }}
+      onGranted={onGranted}
+    />,
+  );
   return { permission, kv, set: (next: NotificationState) => (current = next) };
 }
 
@@ -72,5 +114,47 @@ describe('NotificationsSection', () => {
     const calls = permission.check.mock.calls.length;
     document.dispatchEvent(new Event('visibilitychange'));
     expect(permission.check.mock.calls.length).toBe(calls);
+  });
+  it('granted in Settings registers for push at once, exactly once', async () => {
+    const onGranted = vi.fn();
+    setup('prompt', 'granted', unsupportedPush, onGranted);
+    await screen.findByText(NOTIFICATIONS_OPEN);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Turn on notifications' }));
+    await waitFor(() => expect(screen.getByTestId('notification-state')).toHaveTextContent('On'));
+    expect(onGranted).toHaveBeenCalledTimes(1);
+  });
+
+  it('a grant made in system Settings registers on return, and only on the change', async () => {
+    const onGranted = vi.fn();
+    const { set } = setup('denied', 'granted', unsupportedPush, onGranted);
+    await screen.findByTestId('notification-state');
+    expect(onGranted).not.toHaveBeenCalled();
+    set('granted');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(screen.getByTestId('notification-state')).toHaveTextContent('On'));
+    expect(onGranted).toHaveBeenCalledTimes(1);
+    // Becoming visible again with no change does not register again.
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(onGranted).toHaveBeenCalledTimes(1);
+  });
+
+  it('with the permission granted, the push state is shown as it is, with a retry on failure', async () => {
+    const { push, set } = fakePush({ kind: 'registering' });
+    setup('granted', 'granted', push);
+    expect(await screen.findByTestId('push-state')).toHaveTextContent(/Registering this device/);
+    set({ kind: 'registered', pushConfigured: true });
+    await waitFor(() => expect(screen.getByTestId('push-state')).toHaveTextContent(PUSH_ON));
+    expect(screen.queryByRole('button')).toBeNull();
+    // Registered, but the server cannot send: said plainly, not as "on".
+    set({ kind: 'registered', pushConfigured: false });
+    await waitFor(() => expect(screen.getByTestId('push-state')).toHaveTextContent(PUSH_SERVER_NOT_CONFIGURED));
+    set({ kind: 'error', stage: 'registration' });
+    await waitFor(() => expect(screen.getByTestId('push-state')).toHaveTextContent(PUSH_REGISTRATION_FAILED));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try push registration again' }));
+    expect(push.retry).toHaveBeenCalledTimes(1);
+    set({ kind: 'error', stage: 'upload' });
+    await waitFor(() => expect(screen.getByTestId('push-state')).toHaveTextContent(PUSH_UPLOAD_FAILED));
   });
 });

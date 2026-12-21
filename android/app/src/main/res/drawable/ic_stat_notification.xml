@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The monochrome house FCM shows for a push notification. Android uses only
+     the alpha channel and tints it with notification_color, so the fill is
+     white on transparent, simplified from branding/inspectorhub-mark.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M12,3 L22,11 L19,11 L19,21 L14.5,21 L14.5,15 L9.5,15 L9.5,21 L5,21 L5,11 L2,11 Z" />
+</vector>

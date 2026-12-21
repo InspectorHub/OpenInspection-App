@@ -39,12 +39,13 @@ function usageProblems(plist: Map<string, PlistValue>): string[] {
 
 // The app saves to the photo library only through the "Save photos I take to my gallery" setting (the media plugin, add only: its
 // description is required above, and the plugin reads no required-reason API: it uses PHAsset.creationDate, not a file timestamp). Nothing
-// in src/, ios/ or the plugins' iOS sources records audio or calls the background-fetch APIs (0 hits). The uploader plugin does
+// in src/, ios/ or the plugins' iOS sources records audio or calls the background-fetch APIs (0 hits). Push is the one
+// background mode: remote-notification, pinned exactly below. The uploader plugin does
 // create a background URLSession (URLSessionConfiguration.background(withIdentifier:)), which needs
 // no UIBackgroundModes entry; its README treats the "fetch" mode as optional, only for waking the
 // app on completion, and no handleEventsForBackgroundURLSession handler exists anywhere. So none of
 // these keys may exist; a mode is added only together with code that uses it.
-const UNUSED_KEYS = ['NSMicrophoneUsageDescription', 'UIBackgroundModes'];
+const UNUSED_KEYS = ['NSMicrophoneUsageDescription'];
 const UNUSED_PREFIXES = ['NSLocation', 'NSContacts', 'NSBluetooth'];
 
 function unusedCapabilityKeys(plist: Map<string, PlistValue>): string[] {
@@ -144,9 +145,21 @@ describe('iOS project configuration', () => {
     const extra = injectBefore(
       plistText,
       'LSRequiresIPhoneOS',
-      '<key>UIBackgroundModes</key><array><string>fetch</string></array><key>NSMicrophoneUsageDescription</key><string>x</string>',
+      '<key>NSMicrophoneUsageDescription</key><string>x</string>',
     );
-    expect(unusedCapabilityKeys(readPlist(extra))).toEqual(['NSMicrophoneUsageDescription', 'UIBackgroundModes']);
+    expect(unusedCapabilityKeys(readPlist(extra))).toEqual(['NSMicrophoneUsageDescription']);
+  });
+
+
+  it('push: remote-notification is the only background mode, the capability is declared, and aps-environment is entitled', () => {
+    expect(info.get('UIBackgroundModes')).toEqual(['remote-notification']);
+    // Control: a fetch mode sneaking in is a different list and fails the pin above.
+    const withFetch = plistText.replace('<string>remote-notification</string>', '<string>remote-notification</string><string>fetch</string>');
+    expect(readPlist(withFetch).get('UIBackgroundModes')).not.toEqual(['remote-notification']);
+    expect(project).toMatch(/SystemCapabilities = \{\s*com\.apple\.Push = \{\s*enabled = 1;/);
+    const entitlements = readPlist(read('ios', 'App', 'App', 'App.entitlements'));
+    expect(entitlements.get('aps-environment')).toBe('development');
+    expect(settings(project, 'CODE_SIGN_ENTITLEMENTS')).toEqual(['App/App.entitlements', 'App/App.entitlements']);
   });
 
   it('no arbitrary ATS exception in the release plist', () => {

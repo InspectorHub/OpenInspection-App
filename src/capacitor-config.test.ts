@@ -11,6 +11,10 @@ describe('capacitor.config.ts', () => {
     expect(config.server?.url).toBeUndefined();
   });
 
+  it('shows foreground push deliberately: banner, list and badge, no sound', () => {
+    expect(config.plugins?.PushNotifications?.presentationOptions).toEqual(['badge', 'banner', 'list']);
+  });
+
   it('never logs: debug builds print plugin call data (secure-store keys, callback URLs) into logcat otherwise', () => {
     expect(config.loggingBehavior).toBe('none');
     expect(config.android?.loggingBehavior).toBeUndefined();
