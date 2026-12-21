@@ -377,12 +377,21 @@ export interface ProfilePatch {
   timeFormat?: string;
 }
 
-export type NotificationChannel = 'email' | 'sms' | 'in_app';
+export type NotificationChannel = 'email' | 'sms' | 'in_app' | 'push';
 
 export interface NotificationPreferences {
   /** Cannot be switched off; shown with the channels they use. */
   alwaysSent: { id: string; label: string; channels: string[] }[];
-  youChoose: { id: string; label: string; channels: Record<NotificationChannel, boolean> }[];
+  /**
+   * `push` is null when the server does not offer the channel yet (an older
+   * server answers without it): the choice is not shown and never written,
+   * rather than shown off and refused on save.
+   */
+  youChoose: {
+    id: string;
+    label: string;
+    channels: Record<Exclude<NotificationChannel, 'push'>, boolean> & { push: boolean | null };
+  }[];
 }
 
 export interface SendOutcome {
@@ -1190,6 +1199,15 @@ export function createHubApi(deps: HubApiDeps): HubApi {
               email: channels.email === 'on',
               sms: channels.sms === 'on',
               in_app: channels.in_app === 'on',
+              // Tolerant in both directions: 'on'/'off' as the other
+              // channels answer, a boolean if the server sends one, and
+              // absent (older server) as null — not offered.
+              push:
+                channels.push === 'on' || channels.push === true
+                  ? true
+                  : channels.push === 'off' || channels.push === false
+                    ? false
+                    : null,
             },
           }];
         }),

@@ -271,6 +271,7 @@ export interface ShellStrings {
   channelEmail: string;
   channelSms: string;
   channelInApp: string;
+  channelPush: string;
   // Mobile workbench shell: top brand bar, drawer and the on-device overview.
   openMenu: string;
   openNotifications: string;
@@ -557,6 +558,7 @@ const EN: ShellStrings = {
   channelEmail: 'Email',
   channelSms: 'Text',
   channelInApp: 'In app',
+  channelPush: 'Push',
   openMenu: 'Open menu',
   openNotifications: 'Open notifications',
   close: 'Close',
@@ -842,6 +844,7 @@ const ES: ShellStrings = {
   channelEmail: 'Correo',
   channelSms: 'Texto',
   channelInApp: 'En la app',
+  channelPush: 'Push',
   openMenu: 'Abrir menú',
   openNotifications: 'Abrir notificaciones',
   close: 'Cerrar',

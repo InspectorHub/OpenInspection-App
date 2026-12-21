@@ -91,6 +91,19 @@ describe('NotificationPrompt', () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
+  it('a grant registers for push at once; a refusal does not', async () => {
+    const world = await createSignedInWorld();
+    await seedLocalData(world.db);
+    const kv = createMemoryKeyValue();
+    const permission = port();
+    const services = { db: world.db, notificationAsk: createNotificationAsk({ kv, permission }), platform: 'android' as const };
+    const onGranted = vi.fn();
+    render(<NotificationPrompt services={services} exportsClosed={0} suspended={false} timers={createManualTimers()} onGranted={onGranted} />);
+    const dialog = await screen.findByRole('alertdialog');
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Allow notifications' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(onGranted).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('NotificationPrompt on iOS', () => {

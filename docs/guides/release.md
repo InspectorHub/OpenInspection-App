@@ -84,8 +84,9 @@ See "Trying the version states on a device" in `docs/guides/development.md` for 
    fingerprint and both checksum files (`SHA256SUMS` and `SHA256SUMS-windows`) with the job summaries, write the release notes, and
    publish by hand. The workflows never publish the Release.
 7. A manual run (`workflow_dispatch`) from a **branch** is a pipeline check. Android builds an unsigned APK and keeps it as a
-   workflow artifact for 7 days; it never enters the `android-release` environment, never reads a secret, and never signs or creates a
-   Release. Windows produces an unsigned unpacked artifact and likewise does not enter `windows-release`, sign, or create a Release.
+   workflow artifact for 7 days; it never enters the `android-release` environment, never reads a signing secret, and never signs or
+   creates a Release. Its build job does enter the `android-push` environment (no reviewers) for the Firebase client configuration,
+   so a pipeline-check APK registers for push exactly like a release APK; without that secret it warns and builds without push. Windows produces an unsigned unpacked artifact and likewise does not enter `windows-release`, sign, or create a Release.
    iOS refuses a manual run that is not on a tag. A manual Android run on a tag ref does sign (after approval) and keeps the signed
    files for 30 days, but still creates no Release: only a pushed tag does.
 
@@ -108,7 +109,7 @@ number as an update. Either test candidates on throwaway installs only, or bump 
 - [ ] The release signing key still has **two offline backups** (see below).
 - [ ] iOS: the encryption compliance code is recorded in `Info.plist` (see below).
 - [ ] iOS: the TestFlight build is still inside its 90-day window and the 60-day release cadence is kept (see below).
-- [ ] Push: Android `google-services.json` supplied to the release build and the iOS Push Notifications capability on the app identifier, or the release notes say push does not arrive in this build (see "Push notifications" below).
+- [ ] Push: the `GOOGLE_SERVICES_JSON_BASE64` secret is set in the `android-push` environment (the build log says the google-services plugin applied, with no warning) and the iOS Push Notifications capability is on the app identifier with a regenerated profile (the IPA check asserts `aps-environment`), or the release notes say push does not arrive in this build (see "Push notifications" below).
 - [ ] Device verification recorded for this build: the iOS native tab bar signed in (tabs, taps, badges, hiding in the editor/booking; iOS 26 and an earlier iOS), and push end to end on Android and iOS (see below).
 
 ### Gradle wrapper, build tools and alignment
@@ -139,18 +140,45 @@ fingerprint never changes for a given signing key; if it differs from earlier re
 
 ## Push notifications
 
-The app registers the device for push once the notification permission is granted and the person is signed in, and unregisters on sign-out (`docs/guides/development.md`, "Push notifications"). Registration alone delivers nothing: each platform needs its configuration in the shipped build, and the server needs its push credentials. Neither platform's configuration is in this repository today, so do not claim push works in a release until both sides below are done and verified on a device.
+The app registers the device for push once the notification permission is granted and the person is signed in, and unregisters on sign-out and on clear-local-data (`docs/guides/development.md`, "Push notifications"). Settings shows the registration state as it is — on, registering, registered with a server that cannot send yet, or failed with a retry — so a build that cannot register says so on the device. Registration alone delivers nothing: each platform needs its configuration in the shipped build, and the server needs its push credentials. Do not claim push works in a release until both sides below are done and verified on a device.
 
-- **Android:** FCM needs `google-services.json` from the publisher's Firebase project in `android/app/` at build time; the Gradle build applies the google-services plugin only when the file is present. The file is git-ignored and `release-android.yml` does not inject it, so a workflow-built APK currently gets no FCM token. Before a release that claims Android push, supply the file to the signing build through the `android-release` environment (for example a base64 secret the workflow decodes into `android/app/` before Gradle runs) and confirm the build log no longer prints the "google-services plugin not applied" line. Do not commit the file.
-- **iOS:** the Push Notifications capability must be enabled on the `io.inspectorhub.app` app identifier, and the provisioning profile the workflow downloads must carry the `aps-environment` entitlement that is already declared in `ios/App/App/App.entitlements`. Signing refuses the entitlement until the capability exists on the identifier, so enable it before tagging and regenerate the profile afterwards; a profile created before the capability was added does not gain it.
-- **Server:** the deployment's push credentials (see the development guide). Only the publisher's deployment can push to the published app, because the credentials belong to the app identity that issued the device token.
+### Android: the Firebase configuration (owner, once)
 
-Verify on real devices before publishing, with the app closed: a client message or office alert arrives as a push on Android and on iOS, tapping it opens the inspection it names (or the notifications list when it names none), signing out unregisters the device, and a server without push credentials still registers and simply sends nothing, with the in-app inbox unaffected.
+FCM needs `google-services.json` from the publisher's Firebase project in `android/app/` at build time. The file is git-ignored and never committed; the release workflow's **build** job installs it from a secret before Gradle runs (`scripts/install-google-services.mjs`), because the configuration must be inside the APK the signing job later signs. Without the secret — a fork, or this repository before the steps below — the build prints a loud warning and builds an APK that cannot register for push. A secret that is present but malformed, or for another package, fails the build. After Gradle, the workflow verifies the google-services plugin actually generated its resources, and fails if it did not.
+
+`google-services.json` is client configuration, not a credential: its values ship inside the APK's resources, readable by anyone who downloads it. It is kept out of this public repository so the publisher's Firebase project is not committed, which is also why it lives in its own environment with no reviewers (below) rather than behind the signing approval.
+
+1. In the [Firebase console](https://console.firebase.google.com), open the project whose service account the server sends with (the same project, or tokens will not match the sender). If the Android app is not registered there yet, **Add app**, choose Android, and enter the package name `io.inspectorhub.app`. Download `google-services.json`.
+2. Base64-encode the file as one line, for example:
+   - macOS: `base64 -i google-services.json | tr -d '\n'`
+   - Linux: `base64 -w0 google-services.json`
+   - Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes('google-services.json'))`
+3. In GitHub, open the repository's **Settings, Environments, New environment** and create `android-push`. Add **no required reviewers** and leave **Deployment branches and tags** on the default (all branches): the build job runs from branches as a pipeline check as well as from tags, and a restriction would block or stall it. This environment must never hold a signing secret.
+4. In that environment, add the secret `GOOGLE_SERVICES_JSON_BASE64` with the encoded value.
+5. Prove it before tagging: run the **Release Android** workflow by hand from a branch. The "Install the Firebase configuration for push notifications" step must print `ok: installed android/app/google-services.json`, Gradle must print `google-services plugin applied`, and "Verify the google-services plugin applied" must pass, with no `::warning::` about push. Install that unsigned APK (it will not update a signed install; use a throwaway device or uninstall first, knowing an uninstall deletes unuploaded data), sign in, grant notifications, and check Settings says push is on for the device.
+
+For a local build, place the same `google-services.json` file in `android/app/` yourself; it stays git-ignored. Removing it builds without push, with the same warning from Gradle.
+
+### iOS: the Push Notifications capability (owner, once)
+
+The `aps-environment` entitlement is already declared in `ios/App/App/App.entitlements`, `UIBackgroundModes` carries `remote-notification`, and the Xcode project declares the Push capability. What the repository cannot do is enable it on the identifier:
+
+1. In the [Apple developer portal](https://developer.apple.com/account/resources/identifiers/list), open **Certificates, Identifiers & Profiles, Identifiers**, select `io.inspectorhub.app`, enable **Push Notifications**, and save.
+2. Regenerate the App Store provisioning profile afterwards: a profile created before the capability was added does not gain it. Edit or recreate the profile for the identifier and remove the old one, so the profile the workflow downloads is the one that carries `aps-environment`.
+3. The server also needs an APNs auth key (portal, **Keys**, a key with Apple Push Notifications service enabled) for its `PUSH_APNS_*` credentials; that key is the server's, never this repository's.
+4. Tag a build. The workflow's IPA check now asserts the signed entitlements carry `aps-environment` = `production` and that `UIBackgroundModes` contains `remote-notification`, and fails before upload when they do not — so a profile without the capability is caught in the workflow, not on a tester's phone.
+
+### Server
+
+The deployment's push credentials (see the development guide). Only the publisher's deployment can push to the published app, because the credentials belong to the app identity that issued the device token. A server without them still answers registration, and Settings then says the server is not set up to send push yet.
+
+Verify on real devices before publishing, with the app closed: a client message or office alert arrives as a push on Android and on iOS, tapping it opens what it names (the inspection, the conversation, or the notifications list) and marks it read, a tap while the editor is open waits until the editor closes, signing out unregisters the device, and a server without push credentials still registers and simply sends nothing, with the in-app inbox unaffected.
 
 ## What the owner configures in GitHub
 
 Check this configuration before each release. The Android, iOS and Windows workflows name the `android-release`, `ios-release` and
-`windows-release` environments respectively. Invite-only TestFlight distribution exists, but that alone does not verify this
+`windows-release` environments respectively, and the Android build job additionally names `android-push` for the Firebase client
+configuration (see "Push notifications" above). Invite-only TestFlight distribution exists, but that alone does not verify this
 repository's iOS workflow signing/upload path. Secret values and offline keystore backups cannot be verified from the repository API.
 
 All three items below are **required**, not suggestions. The workflows only gate who can reach a secret by naming an environment,
@@ -163,6 +191,9 @@ so the settings are the actual protection.
      single maintainer this is a deliberate trade-off: that person is the only reviewer and **Prevent self-review** is off, because
      with it on nobody could approve a run. The approval is then a pause to re-read the tagged commit, not a second pair of eyes. Add
      a second reviewer and switch **Prevent self-review** on as soon as another maintainer exists.
+   The fourth environment, `android-push`, is the deliberate exception: no required reviewers and no deployment-branch limit,
+   because the build job it serves runs from branches as a pipeline check and the one value it holds is client configuration that
+   ships inside the APK. It must never hold a signing secret; `src/release-workflows.test.ts` pins the build job to that one secret.
 2. **Environment-scoped secrets only.** Put every secret below in its environment, and keep **no** signing secret at repository or
    organization level: a workflow on a branch that does not name the environment could read a repository-level secret.
 3. **A tag ruleset** (Settings, Rules) limiting creation of `v*` tags to maintainers. A tag push is what starts a signing run.
@@ -179,7 +210,13 @@ build job and the signing job each record the unsigned APK's SHA-256 in their su
 `ci.yml` is not covered by this: its actions are referenced by tag, not by commit, and it holds no secrets. The release workflows pin
 every action to a full commit.
 
-Secrets for Android (the `android-release` environment):
+The Firebase configuration for Android push (the `android-push` environment, no reviewers — see "Push notifications"):
+
+   | Secret | Holds |
+   |---|---|
+   | `GOOGLE_SERVICES_JSON_BASE64` | `google-services.json` for `io.inspectorhub.app`, base64 encoded as one line |
+
+Secrets for Android signing (the `android-release` environment):
 
    | Secret | Holds |
    |---|---|
@@ -297,8 +334,9 @@ The job runs only for a tag, in the `ios-release` environment, on the `xcode-27`
    build settings), then `xcodebuild -exportArchive` with that options file. No secret is passed on either command line: the certificate is already
    in the keychain.
 7. **IPA check.** The job requires `App.ipa` to exist in the export directory and then checks that it contains
-   `Payload/App.app/PrivacyInfo.xcprivacy`, that `codesign -dvv` reports an `Authority` of `Apple Distribution`, and that
-   `ITSAppUsesNonExemptEncryption` in its `Info.plist` is `true`. The upload step reads the same file.
+   `Payload/App.app/PrivacyInfo.xcprivacy`, that `codesign -dvv` reports an `Authority` of `Apple Distribution`, that
+   `ITSAppUsesNonExemptEncryption` in its `Info.plist` is `true`, that the signed entitlements carry `aps-environment` =
+   `production`, and that `UIBackgroundModes` contains `remote-notification`. The upload step reads the same file.
 8. **Upload** to TestFlight with `apple-actions/upload-testflight-build`.
 
 ### What was assumed and is unverified

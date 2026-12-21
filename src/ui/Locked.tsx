@@ -12,6 +12,7 @@ import { BuildExpiry } from './BuildExpiry';
 import { Body, Button, Heading, Notice, Screen } from './kit';
 import { useActionLatch } from './latch';
 import { SignOutControl } from './SignOutControl';
+import { unregisterPushDevice } from '../app/sign-out';
 
 export interface LockedProps {
   services: AppServices;
@@ -160,6 +161,9 @@ export function Locked({ services, origin, reason, onOutcome, onSignInRequired, 
     setClearError(null);
     setClearing(true);
     try {
+      // As in Settings' clear: push unregisters first, while the sign-in can
+      // still prove itself (best-effort — a revoked device may be refused).
+      await unregisterPushDevice(services, [origin]);
       const result = await clearLocalData(services.db, services.files, services.clock.now());
       await services.tokens.signOut(origin).catch(() => undefined);
       if (result.filesFailed.length > 0) {

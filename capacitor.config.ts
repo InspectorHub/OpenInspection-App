@@ -21,6 +21,12 @@ const config: CapacitorConfig = {
   server: process.env.OI_EMULATOR_DEV_SERVER === EMULATOR_DEV_SERVER ? { url: EMULATOR_DEV_SERVER, cleartext: true } : undefined,
   plugins: {
     SystemBars: { insetsHandling: 'css' },
+    // Foreground push is shown, deliberately: a banner and the notification
+    // list, with the badge, but no sound while the app is open. Without this
+    // the plugin defaults to showing nothing in the foreground on either
+    // platform, so a message arriving in the open app was invisible outside
+    // the unread badges. The tap still routes through pushNotificationActionPerformed.
+    PushNotifications: { presentationOptions: ['badge', 'banner', 'list'] },
     // iOS only (Android sizes the window itself; resizeOnFullScreen is its own switch). 'none': the soft keyboard covers the web view instead of
     // shrinking it, and iOS scrolls a covered field into view by itself. With 'native' the web view was resized about 600 ms AFTER the keyboard
     // started to rise: bars fixed to the bottom were laid out a frame late and flickered, and the strip the web view no longer covered showed

@@ -7,9 +7,11 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { ExportResult } from './ExportResult';
 import { Button, Notice } from './kit';
 import { useActionLatch } from './latch';
+import { unregisterPushDevice } from '../app/sign-out';
 
 export interface ClearLocalDataControlProps {
-  services: Pick<AppServices, 'db' | 'files' | 'tokens' | 'clock'>;
+  services: Pick<AppServices, 'db' | 'files' | 'tokens' | 'clock'> &
+    Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion'>>;
   origin: string;
   /** Local data was cleared; the person can sign in again to the same server. */
   onCleared(): void;
@@ -106,6 +108,9 @@ export function ClearLocalDataControl({ services, origin, onCleared, onWiping, l
       onWiping?.(true);
       // The data may come from another server than the one signed in to now (the mismatch panel): that server's grant is the wiped account's.
       const dataOrigin = await loadStoredOrigin(services.db).catch(() => null);
+      // Push goes before the data and the sign-in do, while the sign-in can
+      // still prove itself; a wiped phone must stop hearing about the workspace.
+      await unregisterPushDevice(services, dataOrigin !== null && dataOrigin !== origin ? [origin, dataOrigin] : [origin]);
       const result = await clearLocalData(services.db, services.files, services.clock.now());
       await services.tokens.signOut(origin).catch(() => undefined);
       if (dataOrigin !== null && dataOrigin !== origin) await services.tokens.signOut(dataOrigin).catch(() => undefined);

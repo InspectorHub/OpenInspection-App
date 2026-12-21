@@ -7,7 +7,8 @@ import { Button, Notice, Panel, PanelHeading } from './kit';
 import { loadStoredOrigin } from '../offline/stored-origin';
 
 export interface IdentityMismatchPanelProps {
-  services: Pick<AppServices, 'db' | 'files' | 'tokens' | 'clock'>;
+  services: Pick<AppServices, 'db' | 'files' | 'tokens' | 'clock'> &
+    Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion'>>;
   /** The server the person just signed in to. */
   origin: string;
   mismatch: IdentityMismatch;

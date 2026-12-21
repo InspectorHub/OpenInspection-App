@@ -12,12 +12,13 @@ export interface AccountScreenProps {
   network?: Pick<Network, 'online' | 'onChange'>;
 }
 
-const CHANNELS: NotificationChannel[] = ['email', 'sms', 'in_app'];
+const CHANNELS: NotificationChannel[] = ['email', 'sms', 'in_app', 'push'];
 
 function channelLabel(channel: string, strings: ShellStrings): string {
   if (channel === 'email') return strings.channelEmail;
   if (channel === 'sms') return strings.channelSms;
   if (channel === 'in_app') return strings.channelInApp;
+  if (channel === 'push') return strings.channelPush;
   return channel;
 }
 
@@ -229,12 +230,12 @@ export function AccountScreen({ api, onBack, network }: AccountScreenProps) {
                 <li key={row.id} className="rounded-ih-card border border-ih-border bg-ih-bg-card p-3">
                   <p className="text-base font-semibold text-ih-fg-1">{row.label}</p>
                   <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
-                    {CHANNELS.map((channel) => (
+                    {CHANNELS.filter((channel) => channel !== 'push' || row.channels.push !== null).map((channel) => (
                       <label key={channel} className="flex min-h-11 cursor-pointer items-center gap-2 text-base text-ih-fg-1">
                         <input
                           type="checkbox"
                           aria-label={`${row.label}: ${channelLabel(channel, strings)}`}
-                          checked={row.channels[channel]}
+                          checked={row.channels[channel] === true}
                           onChange={(event) => void toggle(row.id, channel, event.target.checked)}
                           className="h-5 w-5 accent-current"
                         />

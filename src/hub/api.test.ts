@@ -367,11 +367,34 @@ describe('hub read cache', () => {
     expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({ phone: '+15557654321', timezone: '' });
     await expect(api.getNotificationPreferences()).resolves.toEqual({
       alwaysSent: [{ id: 'password-reset', label: 'Password reset', channels: ['email'] }],
-      youChoose: [{ id: 'booking-created', label: 'New booking', channels: { email: true, sms: false, in_app: true } }],
+      youChoose: [{ id: 'booking-created', label: 'New booking', channels: { email: true, sms: false, in_app: true, push: null } }],
     });
     await api.setNotificationPreference('booking-created', 'sms', true);
     expect(requests[3]?.method).toBe('PUT');
     expect(JSON.parse(requests[3]?.body ?? '{}')).toEqual({ classId: 'booking-created', channel: 'sms', enabled: true });
+  });
+
+  it('reads the push channel when the server offers it, and writes it back', async () => {
+    const { api, requests } = rig((req) => {
+      if (req.url.endsWith('/api/notification-preferences') && req.method === 'GET') {
+        return response(200, {
+          success: true,
+          data: {
+            alwaysSent: [],
+            youChoose: [
+              { id: 'booking-created', label: 'New booking', channels: { email: 'on', sms: 'off', in_app: 'on', push: 'off' } },
+              { id: 'message-received', label: 'Client message', channels: { email: 'off', sms: 'off', in_app: 'on', push: 'on' } },
+            ],
+          },
+        });
+      }
+      return response(200, { success: true });
+    });
+    const prefs = await api.getNotificationPreferences();
+    expect(prefs.youChoose.map((row) => row.channels.push)).toEqual([false, true]);
+    await api.setNotificationPreference('booking-created', 'push', true);
+    expect(requests[1]?.method).toBe('PUT');
+    expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({ classId: 'booking-created', channel: 'push', enabled: true });
   });
 
   it('carries the hub invoice and its pay link on the detail', async () => {

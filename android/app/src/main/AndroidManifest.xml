@@ -9,6 +9,20 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- FCM's defaults for a notification that names no channel or icon of
+             its own: the channel the app creates at registration
+             (PUSH_CHANNEL_ID in src/platform/push.ts), a monochrome house icon
+             (Android tints it), and the brand colour. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="notifications" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_color" />
+
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"

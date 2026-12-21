@@ -2,4 +2,6 @@
 <resources>
     <!-- The page background of the light theme (the ih-bg-app token of field-ui); src/android-theme.test.ts keeps it equal. -->
     <color name="app_background">#f8fafc</color>
+    <!-- The brand orange of branding/inspectorhub-mark.svg, for the push notification accent. -->
+    <color name="notification_color">#F55A1A</color>
 </resources>

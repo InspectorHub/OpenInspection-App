@@ -67,12 +67,18 @@ const mutate = (wf: Workflow, change: (copy: Workflow) => void): Workflow => {
   return copy;
 };
 
-const ANDROID_SECRETS = ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'];
+const ANDROID_SIGNING_SECRETS = ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'];
+// The Firebase client configuration is the one other value, and it lives in
+// its own environment (android-push) because it must be in the APK the build
+// job produces, before signing. It ships inside the APK; it is not a credential.
+const ANDROID_PUSH_SECRET = 'GOOGLE_SERVICES_JSON_BASE64';
+const ANDROID_SECRETS = [...ANDROID_SIGNING_SECRETS, ANDROID_PUSH_SECRET];
 const IOS_SECRETS = ['IOS_DISTRIBUTION_CERT_P12_BASE64', 'IOS_DISTRIBUTION_CERT_PASSWORD', 'APPSTORE_API_PRIVATE_KEY'];
 const WINDOWS_SECRETS = ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'];
 
 /** Every script line a step that holds a secret in its `env` may contain, whole-line. Any other step holding one, or any other line, is a violation. */
 const ANDROID_SECRET_STEP_LINES: Record<string, string[]> = {
+  'Install the Firebase configuration for push notifications': ['node scripts/install-google-services.mjs'],
   'Decode the signing keystore': ['umask 077', 'printf \'%s\' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release-keystore.p12"'],
   'Align-check and sign the APK (v2 and v3 signatures)': [
     'set -eu',
@@ -210,7 +216,7 @@ function hygiene(wf: Workflow, signingJobs: string[]): string[] {
   return out;
 }
 
-/** Android: signing, its environment and the Release exist only for a tag; a dispatch from a branch builds unsigned and touches no secret. */
+/** Android: signing, its environment and the Release exist only for a tag; a dispatch from a branch builds unsigned and touches no signing secret. The build job's one value is the Firebase client configuration, from its own environment. */
 function androidGating(wf: Workflow): string[] {
   const out: string[] = [];
   const need = (label: string, ok: boolean) => {
@@ -221,10 +227,19 @@ function androidGating(wf: Workflow): string[] {
   need('sign needs build', job(wf, 'sign').needs === 'build');
   need('release if', job(wf, 'release').if === "github.event_name == 'push' && github.ref_type == 'tag'");
   need('release needs sign', job(wf, 'release').needs === 'sign');
-  for (const id of ['verify', 'build', 'release']) {
+  for (const id of ['verify', 'release']) {
     need(`${id} holds no secret`, secretsIn(job(wf, id)).length === 0);
     need(`${id} names no environment`, job(wf, id).environment === undefined);
   }
+  need('build names the android-push environment', job(wf, 'build').environment === 'android-push');
+  need(
+    'build holds only the Firebase configuration',
+    JSON.stringify(secretsIn(job(wf, 'build'))) === JSON.stringify([ANDROID_PUSH_SECRET]),
+  );
+  need(
+    'build holds no signing secret',
+    secretsIn(job(wf, 'build')).every((name) => !ANDROID_SIGNING_SECRETS.includes(name)),
+  );
   need('only release writes', Object.entries(wf.jobs).every(([id, j]) => (id === 'release' ? j.permissions?.contents === 'write' : j.permissions === undefined)));
   return out;
 }
@@ -584,15 +599,31 @@ describe('release-android specifics', () => {
     expect(uploadPaths(wf)).toEqual([]);
   });
 
-  it('the unsigned build job names no environment, reads no secret and calls the wrapper without depending on its file mode', () => {
-    expect(build.environment).toBeUndefined();
-    expect(secretsIn(build)).toEqual([]);
+  it('the unsigned build job names only the android-push environment, reads only the Firebase configuration, and calls the wrapper without depending on its file mode', () => {
+    expect(build.environment).toBe('android-push');
+    expect(secretsIn(build)).toEqual([ANDROID_PUSH_SECRET]);
     const gradle = step(build, 'Build the unsigned release APK');
     expect(gradle.run).toBe('chmod +x ./gradlew\n./gradlew --no-daemon assembleRelease\n');
     expect(gradle['working-directory' as keyof Step]).toBe('android');
     const upload = build.steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'));
     expect(upload?.with?.path).toBe('android/app/build/outputs/apk/release/app-release-unsigned.apk');
     expect(upload?.with?.name).toBe('android-unsigned');
+  });
+
+  it('installs the Firebase configuration before Gradle and verifies the plugin applied after it', () => {
+    const at = (name: string) => build.steps.findIndex((s) => s.name === name);
+    const install = step(build, 'Install the Firebase configuration for push notifications');
+    expect(Object.keys(install.env ?? {})).toEqual([ANDROID_PUSH_SECRET]);
+    expect(install.run).toBe('node scripts/install-google-services.mjs');
+    expect(at('Install the Firebase configuration for push notifications')).toBeGreaterThanOrEqual(0);
+    expect(at('Install the Firebase configuration for push notifications')).toBeLessThan(at('Build the unsigned release APK'));
+    const verify = step(build, 'Verify the google-services plugin applied');
+    expect(verify.run).toBe('node scripts/install-google-services.mjs --verify');
+    expect(secretsIn(verify)).toEqual([]);
+    expect(at('Verify the google-services plugin applied')).toBeGreaterThan(at('Build the unsigned release APK'));
+    // The script is the one the secret step may run, and it names the secret.
+    const script = readFileSync(join(ROOT, 'scripts', 'install-google-services.mjs'), 'utf8');
+    expect(script).toContain(ANDROID_PUSH_SECRET);
   });
 
   it('gives each step only the secrets it needs', () => {
@@ -845,7 +876,7 @@ describe('release-ios: preflight, archive and IPA checks', () => {
   it('checks the IPA contents, and asserts the file exists before the upload (control: a copy without the check, and one that reads another path, are rejected)', () => {
     expect(ipaAsserted(testflight)).toEqual([]);
     const run = step(testflight, 'Check the IPA before upload').run ?? '';
-    for (const needle of ['Payload/App.app/PrivacyInfo.xcprivacy', 'Authority=Apple Distribution', 'ITSAppUsesNonExemptEncryption']) expect(run, needle).toContain(needle);
+    for (const needle of ['Payload/App.app/PrivacyInfo.xcprivacy', 'Authority=Apple Distribution', 'ITSAppUsesNonExemptEncryption', 'aps-environment', 'remote-notification', '--entitlements']) expect(run, needle).toContain(needle);
     const removed = mutate(ios.wf, (c) => void (job(c, 'testflight').steps = job(c, 'testflight').steps.filter((s) => s.name !== 'Check the IPA before upload')));
     expect(ipaAsserted(job(removed, 'testflight'))).toEqual(['no IPA check step']);
     const elsewhere = mutate(ios.wf, (c) => {
@@ -909,10 +940,11 @@ describe('the checkers reject what they exist to reject', () => {
       expect(secretUse(mutate(android.wf, (c) => void (job(c, 'sign').if = "secrets.X != ''")), ANDROID_SECRETS)).toContain('sign: job if');
     });
 
-    it('rejects a secret in the verify job, in the unsigned build job, or in a job with no environment (control: the real ones are clean)', () => {
+    it('rejects a secret in the verify job, a signing secret in the unsigned build job, or a job with no environment (control: the real ones are clean)', () => {
       const leak: Step = { name: 'Added', uses: 'x/y@v1', with: { token: '${{ secrets.ANDROID_KEY_PASSWORD }}' } };
       expect(androidGating(mutate(android.wf, (c) => void job(c, 'verify').steps.push(leak)))).toContain('verify holds no secret');
-      expect(androidGating(mutate(android.wf, (c) => void job(c, 'build').steps.push(leak)))).toContain('build holds no secret');
+      expect(androidGating(mutate(android.wf, (c) => void job(c, 'build').steps.push(leak)))).toContain('build holds no signing secret');
+      expect(androidGating(mutate(android.wf, (c) => void job(c, 'build').steps.push(leak)))).toContain('build holds only the Firebase configuration');
       expect(secretUse(mutate(android.wf, (c) => void delete job(c, 'sign').environment), ANDROID_SECRETS)).toContain('sign: holds a secret but names no environment');
       expect(iosGating(mutate(ios.wf, (c) => void job(c, 'verify').steps.push({ ...leak, with: { token: '${{ secrets.APPSTORE_API_PRIVATE_KEY }}' } })))).toContain('verify holds a secret');
       expect(secretUse(android.wf, ANDROID_SECRETS)).toEqual([]);
@@ -1003,11 +1035,11 @@ describe('the checkers reject what they exist to reject', () => {
   });
 
   describe('a branch run never reaches a signing key', () => {
-    it('Android: the sign job and the Release job lose their tag conditions, or the build job gains an environment', () => {
+    it('Android: the sign job and the Release job lose their tag conditions, or the build job names the signing environment', () => {
       expect(androidGating(mutate(android.wf, (c) => void delete job(c, 'sign').if))).toContain('sign if');
       expect(androidGating(mutate(android.wf, (c) => void (job(c, 'sign').if = "github.event_name == 'workflow_dispatch'")))).toContain('sign if');
       expect(androidGating(mutate(android.wf, (c) => void (job(c, 'release').if = "github.ref_type == 'tag'")))).toContain('release if');
-      expect(androidGating(mutate(android.wf, (c) => void (job(c, 'build').environment = 'android-release')))).toContain('build names no environment');
+      expect(androidGating(mutate(android.wf, (c) => void (job(c, 'build').environment = 'android-release')))).toContain('build names the android-push environment');
       expect(androidGating(mutate(android.wf, (c) => void (job(c, 'sign').needs = 'verify')))).toContain('sign needs build');
       expect(androidGating(mutate(android.wf, (c) => void (job(c, 'sign').permissions = { contents: 'write' })))).toContain('only release writes');
     });

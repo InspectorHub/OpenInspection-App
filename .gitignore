@@ -11,6 +11,8 @@ android/local.properties
 *.keystore
 android/build/
 android/app/release/
+# The publisher's Firebase configuration: supplied to the release build from a secret, never committed (docs/guides/release.md).
+android/app/google-services.json
 android/capacitor-cordova-android-plugins/
 android/app/src/main/assets/public/
 android/app/src/main/assets/capacitor.config.json
