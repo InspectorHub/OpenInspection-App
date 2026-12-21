@@ -24,6 +24,15 @@ import type { NotificationState } from './notifications';
  * and a failed upload to the server both land in `status()` as an error
  * Settings can show with a retry, instead of the device quietly never
  * hearing anything.
+ *
+ * Android without google-services.json needs one guard before any of that:
+ * the plugin's native `register()` calls `FirebaseMessaging.getInstance()`,
+ * which throws when no Firebase app was initialised, and the Capacitor
+ * bridge rethrows a plugin exception as a crash — no JavaScript catch ever
+ * sees it. So on Android the caller passes a gate that asks the native
+ * side whether Firebase is configured, and `register()` is only called
+ * when it is; without the configuration the status is the same
+ * registration error a refused token gives, and the app runs on.
  */
 
 /** What a tapped notification asks the app to open. Ids only, as the server sends them. */
@@ -196,7 +205,19 @@ export function pushTapOf(data: unknown): PushTap {
   };
 }
 
-export function createPush(plugin: PushPluginLike, platform: ClientPlatform, kv?: KeyValue): PushPort {
+/**
+ * `registrationGate`, when given, answers whether the native side can
+ * register at all (Android: Firebase was initialised from the build's
+ * google-services.json). It is asked after the permission check, before
+ * every `register()`; a false answer — or a gate that itself fails — is
+ * the registration-error status, and `register()` is never called.
+ */
+export function createPush(
+  plugin: PushPluginLike,
+  platform: ClientPlatform,
+  kv?: KeyValue,
+  registrationGate?: () => Promise<boolean>,
+): PushPort {
   if (platform === 'windows') return unsupportedPush;
   let token: string | null = null;
   let handles: { remove(): Promise<void> }[] = [];
@@ -260,6 +281,20 @@ export function createPush(plugin: PushPluginLike, platform: ClientPlatform, kv?
       setStatus({ kind: 'permission-not-granted' });
       return;
     }
+    if (registrationGate !== undefined) {
+      let canRegister = false;
+      try {
+        canRegister = await registrationGate();
+      } catch {
+        // A gate that cannot answer is a build that cannot register:
+        // fail closed into the error status rather than risk the native
+        // call it exists to guard.
+      }
+      if (!canRegister) {
+        setStatus({ kind: 'error', stage: 'registration' });
+        return;
+      }
+    }
     setStatus({ kind: 'registering' });
     await plugin.register();
   };
@@ -276,10 +311,16 @@ export function createPush(plugin: PushPluginLike, platform: ClientPlatform, kv?
       try {
         if (!started) {
           started = true;
-          handles = await Promise.all([
+          const settled = await Promise.allSettled([
             plugin.addListener('registration', (event: { value?: unknown }) => {
               if (!active) return;
-              if (typeof event.value !== 'string' || event.value.length === 0) return;
+              if (typeof event.value !== 'string' || event.value.length === 0) {
+                // A registration that answers with no token is a failed
+                // registration, not one still in flight: say so, with the
+                // retry, instead of leaving Settings on "Registering…".
+                setStatus({ kind: 'error', stage: 'registration' });
+                return;
+              }
               token = event.value;
               void upload(token);
             }),
@@ -313,12 +354,22 @@ export function createPush(plugin: PushPluginLike, platform: ClientPlatform, kv?
               for (const listener of [...tapListeners]) listener(tap);
             }),
           ]);
+          const installed = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+          if (installed.length !== settled.length) {
+            // Some listeners went in and some did not: take the installed
+            // ones back out, so the next start installs the whole set
+            // once instead of doubling the survivors and never retrying
+            // the missing one.
+            await Promise.all(installed.map((handle) => handle.remove().catch(() => undefined)));
+            throw new Error('push listeners could not be installed');
+          }
+          handles = installed;
         }
         await register();
       } catch {
         // The plugin itself failed (no plugin in the build, register
-        // refused). Listeners that did go in stay in; a retry or the next
-        // start tries the registration again.
+        // refused). A retry or the next start tries again; listeners
+        // already in stay in.
         if (handles.length === 0) started = false;
         setStatus({ kind: 'error', stage: 'registration' });
       }

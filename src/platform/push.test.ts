@@ -221,6 +221,98 @@ describe('createPush', () => {
     expect(fake.register).toHaveBeenCalledTimes(2);
   });
 
+  it('without Firebase configured the gate keeps register() uncalled: error status, retry included, never a crash', async () => {
+    // Android with no google-services.json in the build: the native
+    // register() would throw inside the bridge, so it must not be called.
+    const fake = plugin('granted');
+    const gate = vi.fn(() => Promise.resolve(false));
+    const push = createPush(fake, 'android', undefined, gate);
+    await expect(push.start(vi.fn())).resolves.toBeUndefined();
+    expect(gate).toHaveBeenCalledTimes(1);
+    expect(fake.register).not.toHaveBeenCalled();
+    expect(push.status()).toEqual({ kind: 'error', stage: 'registration' });
+    expect(push.currentToken()).toBeNull();
+    await expect(push.retry()).resolves.toBeUndefined();
+    expect(fake.register).not.toHaveBeenCalled();
+    expect(push.status()).toEqual({ kind: 'error', stage: 'registration' });
+    // Control: the same build with Firebase configured registers.
+    const configured = plugin('granted');
+    const configuredPush = createPush(configured, 'android', undefined, () => Promise.resolve(true));
+    await configuredPush.start(vi.fn());
+    expect(configured.register).toHaveBeenCalledTimes(1);
+    expect(configuredPush.status()).toEqual({ kind: 'registering' });
+  });
+
+  it('a gate that itself fails is treated as not configured, not as a crash', async () => {
+    const fake = plugin('granted');
+    const push = createPush(fake, 'android', undefined, () => Promise.reject(new Error('no plugin')));
+    await expect(push.start(vi.fn())).resolves.toBeUndefined();
+    expect(fake.register).not.toHaveBeenCalled();
+    expect(push.status()).toEqual({ kind: 'error', stage: 'registration' });
+  });
+
+  it('permission denied is answered before the gate: nothing registers and the gate is not asked', async () => {
+    const fake = plugin('denied');
+    const gate = vi.fn(() => Promise.resolve(false));
+    const push = createPush(fake, 'android', undefined, gate);
+    await push.start(vi.fn());
+    expect(push.status()).toEqual({ kind: 'permission-not-granted' });
+    expect(gate).not.toHaveBeenCalled();
+    expect(fake.register).not.toHaveBeenCalled();
+  });
+
+  it('iOS without the push capability: registrationError is the error status, with a retry', async () => {
+    const fake = plugin('granted');
+    const push = createPush(fake, 'ios');
+    await push.start(vi.fn());
+    expect(fake.register).toHaveBeenCalledTimes(1);
+    fake.emit('registrationError', { error: 'no valid aps-environment entitlement' });
+    expect(push.status()).toEqual({ kind: 'error', stage: 'registration' });
+    await expect(push.retry()).resolves.toBeUndefined();
+    expect(fake.register).toHaveBeenCalledTimes(2);
+  });
+
+  it('a registration that answers with no token is a failure with a retry, not stuck registering', async () => {
+    const fake = plugin('granted');
+    const onToken = vi.fn(() => Promise.resolve({ pushConfigured: true }));
+    const push = createPush(fake, 'android');
+    await push.start(onToken);
+    expect(push.status()).toEqual({ kind: 'registering' });
+    fake.emit('registration', { value: '' });
+    expect(push.status()).toEqual({ kind: 'error', stage: 'registration' });
+    expect(onToken).not.toHaveBeenCalled();
+    fake.emit('registration', {});
+    expect(push.status()).toEqual({ kind: 'error', stage: 'registration' });
+    // A real token afterwards still registers through the same listener.
+    fake.emit('registration', { value: 'token-1' });
+    await flush();
+    expect(onToken).toHaveBeenCalledWith('token-1');
+    expect(push.status()).toEqual({ kind: 'registered', pushConfigured: true });
+  });
+
+  it('listeners that only partly install are taken back out, so the next start installs the whole set once', async () => {
+    const fake = plugin('granted');
+    let attempts = 0;
+    fake.addListener.mockImplementation((() => {
+      attempts += 1;
+      if (attempts === 2) return Promise.reject(new Error('listener refused'));
+      const remove = vi.fn(() => Promise.resolve());
+      fake.removes.push(remove);
+      return Promise.resolve({ remove });
+    }) as unknown as typeof fake.addListener);
+    const push = createPush(fake, 'android');
+    await expect(push.start(vi.fn())).resolves.toBeUndefined();
+    expect(push.status()).toEqual({ kind: 'error', stage: 'registration' });
+    expect(fake.register).not.toHaveBeenCalled();
+    // The three that went in were removed again.
+    expect(fake.removes).toHaveLength(3);
+    for (const remove of fake.removes) expect(remove).toHaveBeenCalledTimes(1);
+    await push.start(vi.fn());
+    expect(fake.addListener).toHaveBeenCalledTimes(8);
+    expect(fake.register).toHaveBeenCalledTimes(1);
+    expect(push.status()).toEqual({ kind: 'registering' });
+  });
+
   it('a plugin that fails never rejects, and says so in the status', async () => {
     const failing: PushPluginLike = {
       checkPermissions: () => Promise.reject(new Error('no plugin')),
