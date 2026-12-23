@@ -62,14 +62,21 @@ function entry(key, value) {
   if (typeof value !== 'string') fail(`message ${key} is missing or not a string in the engine catalogue`);
   const placeholders = [...value.matchAll(/\{([a-zA-Z_]+)\}/g)].map((m) => m[1]);
   if (placeholders.length === 0) return `  ${key}: () => ${JSON.stringify(value)},`;
+  // Literal segments go through JSON.stringify and placeholders become
+  // String(params.<name>) terms joined with +, so catalogue text is
+  // never spliced into a template literal: a backtick, a backslash or a
+  // ${...} sequence in a translation stays inert text in the generated
+  // file instead of becoming code. Placeholder names match
+  // [a-zA-Z_]+ above, so params.<name> is always a plain identifier.
   const body = value
     .split(/(\{[a-zA-Z_]+\})/g)
+    .filter((part) => part !== '')
     .map((part) => {
       const placeholder = /^\{([a-zA-Z_]+)\}$/.exec(part);
-      return placeholder ? `\${String(params.${placeholder[1]})}` : part.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+      return placeholder ? `String(params.${placeholder[1]})` : JSON.stringify(part);
     })
-    .join('');
-  return `  ${key}: (params) => \`${body}\`,`;
+    .join(' + ');
+  return `  ${key}: (params) => ${body},`;
 }
 
 function dictionary(name, locale) {
