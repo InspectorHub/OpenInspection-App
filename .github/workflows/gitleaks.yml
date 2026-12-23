@@ -1,0 +1,82 @@
+name: Secret scanning
+
+# Gitleaks with the default rule set, on every pull request to main, plus
+# a weekly sweep of the tree. There is no push trigger and no merge_group
+# trigger: this repository has no merge queue, and branch protection
+# requires pull request branches to be up to date before merging
+# (strict), so the pull request run already scanned the exact tree that
+# lands on main -- the same reasoning as the CI and CodeQL workflows.
+# Two scans run:
+#   1. the working tree as checked out, and
+#   2. the commits the pull request introduces, so a secret added and
+#      removed again inside one pull request is still caught -- it would
+#      live on in history either way.
+# Only newly introduced commits are scanned, never the full history:
+# rescanning history on every run would keep this check permanently red
+# over old findings and train everyone to ignore it. Known false
+# positives are exempted by exact path in .gitleaks.toml; everything
+# else fails the check.
+on:
+  pull_request:
+    branches: ["main"]
+  schedule:
+    - cron: "30 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitleaks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Pinned release, verified against the checksum published with it.
+      # Bump both together; Dependabot does not track this pin.
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
+        with:
+          # The commit-range scan needs the base commit present locally.
+          fetch-depth: 0
+
+      - name: Install gitleaks
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 --retry-delay 5 -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check -
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks version
+
+      - name: Scan working tree
+        run: |
+          "$RUNNER_TEMP/gitleaks" dir . \
+            --config .gitleaks.toml --redact=100 --no-banner
+
+      - name: Scan introduced commits
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$EVENT_NAME" in
+            pull_request)
+              RANGE="${PR_BASE_SHA}..${PR_HEAD_SHA}"
+              ;;
+            *)
+              echo "No introduced-commit range for ${EVENT_NAME}; tree scan only."
+              exit 0
+              ;;
+          esac
+          echo "Scanning commits: ${RANGE}"
+          "$RUNNER_TEMP/gitleaks" git . \
+            --config .gitleaks.toml --redact=100 --no-banner \
+            --log-opts="$RANGE"

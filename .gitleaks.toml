@@ -1,0 +1,22 @@
+# Gitleaks configuration for the secret-scanning workflow
+# (.github/workflows/gitleaks.yml). The default rule set stays fully on;
+# the only exemptions are the exact files listed below, each of which
+# holds a known false positive. A new file is never exempt by pattern --
+# if a scan flags one, review it and add the exact path here with the
+# reason, or remove the secret.
+title = "gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Self-signed loopback test fixture key (CN=127.0.0.1) for the fake engine in e2e tests; it protects nothing"
+paths = [
+    '''^e2e-electron/fixtures/loopback-key[.]pem$''',
+]
+
+[[allowlists]]
+description = "Git internals are not source; commit history is scanned by the git-range step"
+paths = [
+    '''(^|/)[.]git/''',
+]
