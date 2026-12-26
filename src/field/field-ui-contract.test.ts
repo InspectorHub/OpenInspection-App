@@ -85,7 +85,13 @@ export const appSlotsWithStatus: FieldHostSlots = { humanCheck: 'not-required', 
 // getOrCreateArray are byte-identical, and index.d.ts is unchanged (PhotoSize, FieldUrls and the host slots are the same).
 // The changes that reach the app are the on-site agreement signing feature and the agent booking-link fix; none of the
 // photo/upload batch behaviour this file models was touched.
-const PINNED = '0.16.0';
+// 0.18.0 (2026-12-26): re-read the published dist of v0.16.0 and v0.18.0 against every file named in REREAD below.
+// appendPendingPhoto, appendPhoto, pushPendingPhoto, upsertElement, orderPhotoBatch, attachPhotoBatch, findElementByKey,
+// assignFields and getOrCreateArray are byte-identical (same SHA-256), and index.d.ts still exposes the same PhotoSize,
+// FieldUrls and host slots. The change that reaches the app is the publish dialog: editor_publish_just_publish
+// ("Just publish") is gone, and the submit button now reads hub_publish_submit ("Publish report"); the golden Maestro
+// flows were updated with it.
+const PINNED = '0.18.0';
 const REREAD = `@inspectorhub/field-ui is no longer ${PINNED}. Before bumping the pin, re-read: this file, src/field/batch-attach.test.ts (it has its own pin and models the photo-batch ordering of field-ui), src/field/uploader-refusal.test.ts, src/media/pending-doc-append.ts against the package's appendPendingPhoto, and src/field/photo-urls.ts against FieldUrls. Then update PINNED here and in batch-attach.test.ts after re-reading.`;
 
 describe('the installed @inspectorhub/field-ui', () => {

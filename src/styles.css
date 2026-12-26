@@ -2,7 +2,6 @@
 @import '@inspectorhub/field-ui/theme.css';
 @source "../node_modules/@inspectorhub/field-ui/dist";
 @source "../node_modules/@inspectorhub/hub-ui/dist";
-@source "../node_modules/@inspectorhub/shared-ui/dist";
 
 /*
  * The system font stack on both faces: the theme lists named web fonts first, but the app bundles none, so on a device they would

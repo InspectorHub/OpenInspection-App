@@ -41,9 +41,9 @@ appId: io.inspectorhub.app
     start: 50%, 50%
     end: 50%, 12%
 - extendedWaitUntil:
-    visible: "Just publish"
+    visible: "Publish report"
     timeout: 20000
-- tapOn: "Just publish"
+- tapOn: "Publish report"
 - extendedWaitUntil:
     visible: "Report published"
     timeout: 60000
