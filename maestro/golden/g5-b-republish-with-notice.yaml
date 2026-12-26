@@ -30,7 +30,7 @@ appId: io.inspectorhub.app
 # The WebView does not expose the ticked state of this box to the accessibility tree (the node stays checked="false" while the box is
 # drawn ticked), so a `checked: true` assertion cannot hold here. The choice is asserted where it counts: the caller checks that the
 # engine received notifyClient true (scripts/android-emulator-published.sh, after this flow).
-- tapOn: "Just publish"
+- tapOn: "Publish report"
 - extendedWaitUntil:
     visible: "Report published"
     timeout: 60000

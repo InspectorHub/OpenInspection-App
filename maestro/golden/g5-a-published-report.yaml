@@ -62,7 +62,7 @@ appId: io.inspectorhub.app
     timeout: 20000
 # The ticked state of this box is not exposed to the accessibility tree (see part B), so "unticked" is asserted by what the engine
 # receives: no notice choice at all (scripts/android-emulator-published.sh checks notifyClient is null after this flow).
-- tapOn: "Just publish"
+- tapOn: "Publish report"
 - extendedWaitUntil:
     visible: "Nothing to publish"
     timeout: 60000
