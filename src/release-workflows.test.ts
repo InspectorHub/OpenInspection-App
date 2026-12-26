@@ -6,6 +6,7 @@ import { parse } from 'yaml';
 const ROOT = join(import.meta.dirname, '..');
 
 interface Step {
+  id?: string;
   name?: string;
   uses?: string;
   if?: string;
@@ -24,6 +25,7 @@ interface Job {
   'runs-on'?: string;
   env?: Record<string, string>;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+  outputs?: Record<string, string>;
   steps: Step[];
 }
 interface Workflow {
