@@ -14,6 +14,10 @@ on:
     branches: ["main"]
   schedule:
     - cron: "0 6 * * 1"
+  # Dependabot pull requests do not run CI automatically: dispatch this
+  # workflow by hand on the Dependabot branch before merging so the code
+  # scanning / code quality branch rules still see a result.
+  workflow_dispatch:
 
 # A newer push to the same pull request supersedes the run in progress; the
 # weekly scheduled run is never cancelled by a pull request run.
@@ -24,6 +28,7 @@ concurrency:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       security-events: write

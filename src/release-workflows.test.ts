@@ -1389,7 +1389,7 @@ describe('documentation-only pull requests still report every required check nam
     const placeholder = job(ci.wf, placeholderId) as MatrixJob;
     expect(placeholder.name).toBe(heavy.name);
     expect(placeholder.strategy?.matrix).toEqual(heavy.strategy?.matrix);
-    expect(heavy.if).toBe("needs.changes.outputs.docs-only != 'true'");
+    expect(heavy.if).toBe("needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot != 'true'");
     expect(placeholder.if).toBe("needs.changes.outputs.docs-only == 'true'");
     expect(placeholder.needs).toBe('changes');
     // Cheap and inert: an Ubuntu runner, a timeout, one echo step, no action
@@ -1410,7 +1410,7 @@ describe('documentation-only pull requests still report every required check nam
       const required = job(ci.wf, id) as MatrixJob;
       expect(required.name, id).toBeUndefined();
       expect(required.strategy, id).toBeUndefined();
-      expect(required.if, id).toBe("needs.changes.outputs.docs-only != 'true'");
+      expect(required.if, id).toBe("needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot != 'true'");
     }
   });
 
@@ -1425,8 +1425,37 @@ describe('documentation-only pull requests still report every required check nam
     expect(published.name).toBe('ios-simulator-published (iphone)');
     expect(published.strategy).toBeUndefined();
     expect(published['continue-on-error']).toBeUndefined();
-    expect(published.if).toBe("needs.changes.outputs.docs-only != 'true'");
+    expect(published.if).toBe("needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot != 'true'");
     expect(published.needs).toBe('changes');
+  });
+});
+
+describe('dependabot pull requests still report every required matrix check name', () => {
+  type MatrixJob = Job & { name?: string; strategy?: { matrix?: Record<string, unknown[]> } };
+  const pairs: [string, string][] = [
+    ['ios-simulator', 'ios-simulator-dependabot'],
+    ['windows', 'windows-dependabot'],
+  ];
+
+  it('the changes job detects Dependabot by PR author', () => {
+    expect(ci.wf.jobs.changes?.outputs?.dependabot).toContain('dependabot');
+    const step = ci.wf.jobs.changes?.steps.find((s) => s.id === 'dependabot');
+    expect(step?.run).toContain('dependabot[bot]');
+  });
+
+  it.each(pairs)('%s and %s mirror name and matrix, with opposite conditions', (heavyId, placeholderId) => {
+    const heavy = job(ci.wf, heavyId) as MatrixJob;
+    const placeholder = job(ci.wf, placeholderId) as MatrixJob;
+    expect(placeholder.name).toBe(heavy.name);
+    expect(placeholder.strategy?.matrix).toEqual(heavy.strategy?.matrix);
+    expect(placeholder.if).toBe("needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot == 'true'");
+    expect(placeholder.needs).toBe('changes');
+    expect(placeholder['runs-on']).toBe('ubuntu-latest');
+    expect(typeof placeholder['timeout-minutes']).toBe('number');
+    expect(placeholder.steps).toHaveLength(1);
+    expect(placeholder.steps[0]?.uses).toBeUndefined();
+    expect(placeholder.steps[0]?.run).toMatch(/^echo "Dependabot pull request;/);
+    expect(secretsIn(placeholder)).toEqual([]);
   });
 });
 

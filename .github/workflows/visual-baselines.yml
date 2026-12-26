@@ -32,8 +32,11 @@ concurrency:
   group: visual-baselines-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Dependabot pull requests do not run CI automatically: dispatch this workflow
+# by hand on the Dependabot branch when a visual comparison is needed.
 jobs:
   visual:
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
