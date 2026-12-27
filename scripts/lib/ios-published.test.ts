@@ -194,7 +194,9 @@ describe.skipIf(!bashAvailable)('ios-simulator-published.sh', () => {
     expect(publishReady).toBeGreaterThan(scroll);
     expect(publish).toBeGreaterThan(publishReady);
     expect((flow.slice(summary, publish).match(/- swipe:/g) ?? []).length).toBe(1);
-    expect(flow.slice(summary, publish)).not.toContain('tapOn: "Send the report-updated notices"');
+    // Exactly one checkbox tap from the first tap through submission: a second
+    // one would toggle the notices back off while the test above still passed.
+    expect((flow.slice(checkbox, publish).match(/- tapOn: "Send the report-updated notices"/g) ?? []).length).toBe(1);
     expect(flow.slice(publish, publish + 80)).toContain('index: 1');
   });
 
