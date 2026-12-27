@@ -185,24 +185,26 @@ describe.skipIf(!bashAvailable)('ios-simulator-published.sh', () => {
     const flow = readFileSync(REPUBLISH_FLOW, 'utf8');
     const checkbox = flow.indexOf('- tapOn: "Send the report-updated notices"');
     const secondScroll = flow.indexOf('- swipe:', checkbox);
-    const publishReady = flow.indexOf('visible: "Just publish"', secondScroll);
-    const publish = flow.indexOf('- tapOn: "Just publish"', publishReady);
+    const publishReady = flow.indexOf('visible: "Publish report"', secondScroll);
+    const publish = flow.indexOf('text: "Publish report"', publishReady);
     expect(checkbox).toBeGreaterThan(0);
     expect(secondScroll).toBeGreaterThan(checkbox);
     expect(publishReady).toBeGreaterThan(secondScroll);
     expect(publish).toBeGreaterThan(publishReady);
+    expect(flow.slice(publish, publish + 80)).toContain('index: 1');
   });
 
   it('scrolls the iOS publish modal so the footer is in the accessibility tree before tapping it', () => {
     const flow = readFileSync(PUBLISHED_FLOW, 'utf8');
     const checkbox = flow.indexOf('- assertVisible: "Send the report-updated notices"');
     const scroll = flow.indexOf('- swipe:', checkbox);
-    const publishReady = flow.indexOf('visible: "Just publish"', scroll);
-    const publish = flow.indexOf('- tapOn: "Just publish"', publishReady);
+    const publishReady = flow.indexOf('visible: "Publish report"', scroll);
+    const publish = flow.indexOf('text: "Publish report"', publishReady);
     expect(checkbox).toBeGreaterThan(0);
     expect(scroll).toBeGreaterThan(checkbox);
     expect(publishReady).toBeGreaterThan(scroll);
     expect(publish).toBeGreaterThan(publishReady);
+    expect(flow.slice(publish, publish + 80)).toContain('index: 1');
   });
 
   it('scrolls back to the published banner after closing the final receipt', () => {
