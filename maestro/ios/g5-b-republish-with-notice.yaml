@@ -37,9 +37,8 @@ appId: io.inspectorhub.app
     start: 50%, 50%
     end: 50%, 12%
 - tapOn: "Send the report-updated notices"
-- swipe:
-    start: 50%, 50%
-    end: 50%, 12%
+# field-ui 0.18.0: the single swipe above already dismisses the keyboard and brings the footer into the accessibility tree.
+# A second swipe above the checkbox overscrolls the modal on iOS and closes it before the submit button can be tapped.
 - extendedWaitUntil:
     visible: "Publish report"
     timeout: 20000
