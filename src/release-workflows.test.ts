@@ -6,6 +6,7 @@ import { parse } from 'yaml';
 const ROOT = join(import.meta.dirname, '..');
 
 interface Step {
+  id?: string;
   name?: string;
   uses?: string;
   if?: string;
@@ -24,10 +25,14 @@ interface Job {
   'runs-on'?: string;
   env?: Record<string, string>;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+  outputs?: Record<string, string>;
   steps: Step[];
 }
 interface Workflow {
-  on: { push?: { tags?: string[]; branches?: string[] }; workflow_dispatch?: unknown };
+  on: {
+    push?: { tags?: string[]; branches?: string[] };
+    workflow_dispatch?: { inputs?: Record<string, { default?: string; required?: boolean }> } | null;
+  };
   permissions?: Record<string, string>;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
   env?: Record<string, string>;
@@ -1389,7 +1394,7 @@ describe('documentation-only pull requests still report every required check nam
     const placeholder = job(ci.wf, placeholderId) as MatrixJob;
     expect(placeholder.name).toBe(heavy.name);
     expect(placeholder.strategy?.matrix).toEqual(heavy.strategy?.matrix);
-    expect(heavy.if).toBe("needs.changes.outputs.docs-only != 'true'");
+    expect(heavy.if).toBe("needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot != 'true'");
     expect(placeholder.if).toBe("needs.changes.outputs.docs-only == 'true'");
     expect(placeholder.needs).toBe('changes');
     // Cheap and inert: an Ubuntu runner, a timeout, one echo step, no action
@@ -1410,7 +1415,7 @@ describe('documentation-only pull requests still report every required check nam
       const required = job(ci.wf, id) as MatrixJob;
       expect(required.name, id).toBeUndefined();
       expect(required.strategy, id).toBeUndefined();
-      expect(required.if, id).toBe("needs.changes.outputs.docs-only != 'true'");
+      expect(required.if, id).toBe("needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot != 'true'");
     }
   });
 
@@ -1425,8 +1430,161 @@ describe('documentation-only pull requests still report every required check nam
     expect(published.name).toBe('ios-simulator-published (iphone)');
     expect(published.strategy).toBeUndefined();
     expect(published['continue-on-error']).toBeUndefined();
-    expect(published.if).toBe("needs.changes.outputs.docs-only != 'true'");
+    expect(published.if).toBe("needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot != 'true'");
     expect(published.needs).toBe('changes');
+  });
+});
+
+describe('dependabot pull requests are held back until a maintainer triggers real CI', () => {
+  type MatrixJob = Job & { name?: string; strategy?: { matrix?: Record<string, unknown[]> } };
+  const pairs: [string, string][] = [
+    ['ios-simulator', 'ios-simulator-dependabot'],
+    ['windows', 'windows-dependabot'],
+  ];
+
+  it('the changes job holds back only when author and actor are both Dependabot', () => {
+    expect(ci.wf.jobs.changes?.outputs?.dependabot).toContain('dependabot');
+    const step = ci.wf.jobs.changes?.steps.find((s) => s.id === 'dependabot');
+    // Author alone would hold back even a maintainer-triggered run; actor
+    // alone would hold back a maintainer's own pull request whenever
+    // Dependabot happened to trigger a run on it. Both together mean: a
+    // maintainer pushing a commit to the Dependabot branch (or closing and
+    // reopening, or Update branch) runs the real jobs, while Dependabot
+    // opening or rebasing the pull request re-arms the hold-back. It must
+    // stay github.actor, not triggering_actor, or Re-run could clear it.
+    expect(step?.env?.PR_AUTHOR).toContain('github.event.pull_request.user.login');
+    expect(step?.env?.ACTOR).toBe('${{ github.actor }}');
+    expect(step?.run).toContain('[ "$PR_AUTHOR" = "dependabot[bot]" ] && [ "$ACTOR" = "dependabot[bot]" ]');
+    expect(JSON.stringify(step?.env)).not.toContain('triggering_actor');
+  });
+
+  it.each(pairs)('%s and %s mirror name and matrix, with opposite conditions', (heavyId, placeholderId) => {
+    const heavy = job(ci.wf, heavyId) as MatrixJob;
+    const placeholder = job(ci.wf, placeholderId) as MatrixJob;
+    expect(placeholder.name).toBe(heavy.name);
+    expect(placeholder.strategy?.matrix).toEqual(heavy.strategy?.matrix);
+    expect(placeholder.if).toBe("needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot == 'true'");
+    expect(placeholder.needs).toBe('changes');
+    expect(placeholder['runs-on']).toBe('ubuntu-latest');
+    expect(typeof placeholder['timeout-minutes']).toBe('number');
+    expect(placeholder.steps).toHaveLength(1);
+    expect(placeholder.steps[0]?.uses).toBeUndefined();
+    expect(secretsIn(placeholder)).toEqual([]);
+    // The placeholder fails on purpose: a manual workflow_dispatch run does
+    // not satisfy required checks, so reporting success here would let the
+    // pull request merge with no real CI run behind it. The failure message
+    // names the way out, with pushing a commit to the branch first (Update
+    // branch is not always available), and says Re-run cannot clear it.
+    const run = placeholder.steps[0]?.run ?? '';
+    expect(run).toMatch(/exit 1\s*$/);
+    expect(run).toContain('push a commit to the Dependabot branch');
+    expect(run).toContain('Closing and reopening');
+    expect(run).toContain('Update branch');
+    expect(run).toContain('Re-running this run will not clear the block');
+    expect(run).toContain('workflow_dispatch run does not satisfy required checks');
+  });
+
+  it('in the held-back state at least one required check fails instead of all reporting skipped', () => {
+    // Branch protection's required set. If a required check is added there,
+    // add it here too: this test then checks it has a producer in ci.yml and
+    // that the held-back Dependabot state still blocks. A non-matrix job
+    // skipped by its `if` counts as passing, so a future required check
+    // added as a plain skipped job must not silently leave every required
+    // name skipped-or-green while the heavy jobs never ran.
+    const required = [
+      'verify',
+      'windows (shard 1/3)',
+      'windows (shard 2/3)',
+      'windows (shard 3/3)',
+      'ios-sync',
+      'ios-simulator (iphone)',
+      'ios-simulator (ipad)',
+      'ios-simulator-published (iphone)',
+    ];
+    const outputs: Record<string, string> = { 'docs-only': 'false', dependabot: 'true' };
+    const conditionHolds = (condition: string | undefined): boolean => {
+      if (condition === undefined) return true;
+      return condition.split('||').some((orPart) =>
+        orPart.split('&&').every((atom) => {
+          const match = /^\s*needs\.changes\.outputs\.([\w-]+)\s*(==|!=)\s*'([^']*)'\s*$/.exec(atom);
+          if (match === null) throw new Error(`cannot evaluate condition atom: ${atom}`);
+          const actual = outputs[match[1] ?? ''];
+          return match[2] === '==' ? actual === match[3] : actual !== match[3];
+        }),
+      );
+    };
+    const expandedNames = (id: string, j: MatrixJob): string[] => {
+      const template = j.name ?? id;
+      const matrix = j.strategy?.matrix;
+      if (matrix === undefined) return [template];
+      return Object.entries(matrix).reduce<string[]>(
+        (names, [key, values]) => names.flatMap((name) => values.map((value) => name.replace(`\${{ matrix.${key} }}`, String(value)))),
+        [template],
+      );
+    };
+    const outcomes: string[] = [];
+    for (const name of required) {
+      const producers = Object.entries(ci.wf.jobs).filter(([id, j]) => expandedNames(id, j as MatrixJob).includes(name));
+      expect(producers.length, name).toBeGreaterThan(0);
+      for (const [, producer] of producers) {
+        if (!conditionHolds(producer.if)) outcomes.push('skipped');
+        else if (producer.steps.some((s) => /(^|\n)\s*exit 1\b/.test(s.run ?? ''))) outcomes.push('failure');
+        else outcomes.push('success');
+      }
+    }
+    expect(outcomes).toContain('failure');
+    expect(outcomes.every((outcome) => outcome === 'skipped')).toBe(false);
+  });
+
+  it('a documentation-only Dependabot pull request keeps documentation-only semantics', () => {
+    // Same as a human documentation-only pull request: the *-docs-only
+    // placeholders report green and the Dependabot placeholders stay out.
+    for (const [, placeholderId] of pairs) {
+      expect(job(ci.wf, placeholderId).if).toContain("needs.changes.outputs.docs-only != 'true'");
+    }
+  });
+
+  it('the other heavy workflows use the same author-and-actor hold-back', () => {
+    const heldBack =
+      "github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]' || github.actor != 'dependabot[bot]'";
+    expect(job(load('android-emulator').wf, 'android-emulator').if).toBe(heldBack);
+    expect(job(load('visual-baselines').wf, 'visual').if).toBe(heldBack);
+    expect(job(load('codeql').wf, 'analyze').if).toBe(heldBack);
+  });
+
+  it('the overview comment names all three check-name producers and the dispatch limit', () => {
+    expect(ci.text).toContain('*-docs-only');
+    expect(ci.text).toContain('*-dependabot');
+    expect(ci.text).toContain('does not satisfy required checks');
+  });
+});
+
+describe('secret scanning is exempt from the Dependabot hold-back', () => {
+  const gitleaks = load('gitleaks');
+  const scan = job(gitleaks.wf, 'gitleaks');
+
+  it('runs on Dependabot pull requests automatically, with no hold-back condition', () => {
+    // Cheap Ubuntu job; secret scanning must not depend on a maintainer
+    // remembering to trigger it. The pull_request event scans base..head, so
+    // a secret committed and later removed on the branch is still caught.
+    expect(scan.if).toBeUndefined();
+    expect(gitleaks.text).not.toContain('dependabot[bot]');
+    const introduced = step(scan, 'Scan introduced commits');
+    expect(introduced.run).toContain('RANGE="${PR_BASE_SHA}..${PR_HEAD_SHA}"');
+  });
+
+  it('a manual dispatch scans the merge-base range and fails closed', () => {
+    expect(gitleaks.wf.on.workflow_dispatch?.inputs?.base?.default).toBe('main');
+    const introduced = step(scan, 'Scan introduced commits');
+    expect(introduced.env?.BASE_INPUT).toBe('${{ inputs.base }}');
+    expect(introduced.run).toContain('git merge-base "$base_ref" HEAD');
+    expect(introduced.run).toContain('RANGE="${merge_base}..HEAD"');
+    // Unresolvable base or merge-base is an error, never a silent tree-only
+    // scan; only the weekly schedule is tree-only.
+    expect(introduced.run).toContain('base ref not found');
+    expect(introduced.run).toContain('cannot compute merge-base');
+    expect(introduced.run).toContain('Weekly schedule scans the tree only.');
+    expect(introduced.run).not.toContain('No introduced-commit range');
   });
 });
 

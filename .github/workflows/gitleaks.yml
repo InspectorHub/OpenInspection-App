@@ -11,6 +11,13 @@ name: Secret scanning
 #   2. the commits the pull request introduces, so a secret added and
 #      removed again inside one pull request is still caught -- it would
 #      live on in history either way.
+# This job is exempt from the Dependabot hold-back in the other workflows:
+# it is a cheap Ubuntu job, and secret scanning must not wait for a
+# maintainer to remember to trigger it, so Dependabot pull requests are
+# scanned automatically like any other. A manual dispatch scans the commits
+# the dispatched branch introduces relative to the `base` input (merge-base
+# range) and fails closed if that range cannot be computed; the weekly
+# schedule scans main's tree only.
 # Only newly introduced commits are scanned, never the full history:
 # rescanning history on every run would keep this check permanently red
 # over old findings and train everyone to ignore it. Known false
@@ -22,6 +29,12 @@ on:
   schedule:
     - cron: "30 6 * * 1"
   workflow_dispatch:
+    inputs:
+      base:
+        description: "Branch the dispatched branch is compared against for the introduced-commits scan"
+        required: false
+        default: "main"
+        type: string
 
 permissions:
   contents: read
@@ -66,14 +79,50 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_INPUT: ${{ inputs.base }}
         run: |
           case "$EVENT_NAME" in
             pull_request)
               RANGE="${PR_BASE_SHA}..${PR_HEAD_SHA}"
               ;;
-            *)
-              echo "No introduced-commit range for ${EVENT_NAME}; tree scan only."
+            workflow_dispatch)
+              # Manual runs only: scan what this branch introduces relative
+              # to the base branch. Fail closed -- never fall back to a
+              # tree-only scan -- if the range cannot be computed.
+              case "$BASE_INPUT" in
+                ''|*[!A-Za-z0-9._/-]*|*..*|/*|*/|*//*|-*)
+                  echo "::error::invalid base input: $BASE_INPUT"
+                  exit 1
+                  ;;
+              esac
+              base_ref=""
+              for candidate in "origin/$BASE_INPUT" "$BASE_INPUT"; do
+                if git rev-parse --verify --quiet "$candidate^{commit}" > /dev/null; then
+                  base_ref="$candidate"
+                  break
+                fi
+              done
+              if [ -z "$base_ref" ]; then
+                echo "::error::base ref not found: $BASE_INPUT"
+                exit 1
+              fi
+              if ! merge_base="$(git merge-base "$base_ref" HEAD)"; then
+                echo "::error::cannot compute merge-base of $base_ref and HEAD"
+                exit 1
+              fi
+              if [ "$merge_base" = "$(git rev-parse HEAD)" ]; then
+                echo "HEAD is already contained in $base_ref; no introduced commits, tree scan only."
+                exit 0
+              fi
+              RANGE="${merge_base}..HEAD"
+              ;;
+            schedule)
+              echo "Weekly schedule scans the tree only."
               exit 0
+              ;;
+            *)
+              echo "::error::unexpected event: $EVENT_NAME"
+              exit 1
               ;;
           esac
           echo "Scanning commits: ${RANGE}"

@@ -181,28 +181,36 @@ describe.skipIf(!bashAvailable)('ios-simulator-published.sh', () => {
     expect(flow.slice(retry, signInTap)).toContain('timeout: 20000');
   });
 
-  it('scrolls the iOS republish modal again after the checkbox dismisses the keyboard', () => {
+  it('ticks the notice box before typing the summary, then submits after a single swipe', () => {
     const flow = readFileSync(REPUBLISH_FLOW, 'utf8');
     const checkbox = flow.indexOf('- tapOn: "Send the report-updated notices"');
-    const secondScroll = flow.indexOf('- swipe:', checkbox);
-    const publishReady = flow.indexOf('visible: "Just publish"', secondScroll);
-    const publish = flow.indexOf('- tapOn: "Just publish"', publishReady);
+    const summary = flow.indexOf('inputText: "${SUMMARY}"', checkbox);
+    const scroll = flow.indexOf('- swipe:', summary);
+    const publishReady = flow.indexOf('visible: "Publish report"', scroll);
+    const publish = flow.indexOf('text: "Publish report"', publishReady);
     expect(checkbox).toBeGreaterThan(0);
-    expect(secondScroll).toBeGreaterThan(checkbox);
-    expect(publishReady).toBeGreaterThan(secondScroll);
+    expect(summary).toBeGreaterThan(checkbox);
+    expect(scroll).toBeGreaterThan(summary);
+    expect(publishReady).toBeGreaterThan(scroll);
     expect(publish).toBeGreaterThan(publishReady);
+    expect((flow.slice(summary, publish).match(/- swipe:/g) ?? []).length).toBe(1);
+    // Exactly one checkbox tap from the first tap through submission: a second
+    // one would toggle the notices back off while the test above still passed.
+    expect((flow.slice(checkbox, publish).match(/- tapOn: "Send the report-updated notices"/g) ?? []).length).toBe(1);
+    expect(flow.slice(publish, publish + 80)).toContain('index: 1');
   });
 
   it('scrolls the iOS publish modal so the footer is in the accessibility tree before tapping it', () => {
     const flow = readFileSync(PUBLISHED_FLOW, 'utf8');
     const checkbox = flow.indexOf('- assertVisible: "Send the report-updated notices"');
     const scroll = flow.indexOf('- swipe:', checkbox);
-    const publishReady = flow.indexOf('visible: "Just publish"', scroll);
-    const publish = flow.indexOf('- tapOn: "Just publish"', publishReady);
+    const publishReady = flow.indexOf('visible: "Publish report"', scroll);
+    const publish = flow.indexOf('text: "Publish report"', publishReady);
     expect(checkbox).toBeGreaterThan(0);
     expect(scroll).toBeGreaterThan(checkbox);
     expect(publishReady).toBeGreaterThan(scroll);
     expect(publish).toBeGreaterThan(publishReady);
+    expect(flow.slice(publish, publish + 80)).toContain('index: 1');
   });
 
   it('scrolls back to the published banner after closing the final receipt', () => {

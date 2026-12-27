@@ -14,6 +14,12 @@ on:
     branches: ["main"]
   schedule:
     - cron: "0 6 * * 1"
+  # A Dependabot pull request is held back only while Dependabot itself
+  # triggered the run; a maintainer-triggered pull_request run (pushing a
+  # commit to the branch, closing and reopening, or Update branch) runs it
+  # for real, so the code scanning / code quality branch rules see a result
+  # on the pull request. A manual dispatch is a reference run only.
+  workflow_dispatch:
 
 # A newer push to the same pull request supersedes the run in progress; the
 # weekly scheduled run is never cancelled by a pull request run.
@@ -24,6 +30,7 @@ concurrency:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]' || github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       security-events: write

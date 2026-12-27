@@ -2,10 +2,9 @@
 // scripts/hub-messages.mjs
 //
 // Regenerate the hub message dictionary in src/hub/hub-messages.ts from a
-// local OpenInspection engine checkout. The @inspectorhub/hub-ui and
-// @inspectorhub/shared-ui packages themselves come from npm; only the
-// dictionary is generated here, because the package carries no message
-// catalogue and the app injects its own words.
+// local OpenInspection engine checkout. The @inspectorhub/hub-ui package
+// itself comes from npm; only the dictionary is generated here, because the
+// package carries no message catalogue and the app injects its own words.
 //
 // Usage:
 //   npm run hub-ui:messages -- --engine <path-to-engine-checkout>
