@@ -29,16 +29,17 @@ appId: io.inspectorhub.app
 - extendedWaitUntil:
     visible: "Send the report-updated notices"
     timeout: 20000
+# Tick the notice box before typing: the summary textarea raises the iOS keyboard and shifts the sheet, so tapping the
+# checkbox afterwards landed on the backdrop and closed the publish modal in CI (Maestro debug artifacts, 0.18.0).
+- tapOn: "Send the report-updated notices"
 - tapOn: "What changed in this amendment?"
 - inputText: "${SUMMARY}"
-# `hideKeyboard` cannot dismiss the keyboard of a web textarea on iOS ("Couldn't hide the keyboard", seen on CI). Scroll to the box, then
-# tap it to move focus off the field and dismiss the keyboard. The smaller viewport can leave the footer below the fold, so scroll again.
+# `hideKeyboard` cannot dismiss the keyboard of a web textarea on iOS ("Couldn't hide the keyboard", seen on CI), so swipe
+# to move focus off the field. The modal footer stays pinned while its body scrolls, so one swipe brings the submit button
+# into the accessibility tree (as in part A); a second swipe is unnecessary.
 - swipe:
     start: 50%, 50%
     end: 50%, 12%
-- tapOn: "Send the report-updated notices"
-# field-ui 0.18.0: the single swipe above already dismisses the keyboard and brings the footer into the accessibility tree.
-# A second swipe above the checkbox overscrolls the modal on iOS and closes it before the submit button can be tapped.
 - extendedWaitUntil:
     visible: "Publish report"
     timeout: 20000

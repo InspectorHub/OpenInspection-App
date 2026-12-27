@@ -181,15 +181,20 @@ describe.skipIf(!bashAvailable)('ios-simulator-published.sh', () => {
     expect(flow.slice(retry, signInTap)).toContain('timeout: 20000');
   });
 
-  it('taps the republish footer directly after the checkbox, without a second swipe that dismisses the modal', () => {
+  it('ticks the notice box before typing the summary, then submits after a single swipe', () => {
     const flow = readFileSync(REPUBLISH_FLOW, 'utf8');
     const checkbox = flow.indexOf('- tapOn: "Send the report-updated notices"');
-    const publishReady = flow.indexOf('visible: "Publish report"', checkbox);
+    const summary = flow.indexOf('inputText: "${SUMMARY}"', checkbox);
+    const scroll = flow.indexOf('- swipe:', summary);
+    const publishReady = flow.indexOf('visible: "Publish report"', scroll);
     const publish = flow.indexOf('text: "Publish report"', publishReady);
     expect(checkbox).toBeGreaterThan(0);
-    expect(publishReady).toBeGreaterThan(checkbox);
-    expect(flow.slice(checkbox, publishReady)).not.toContain('- swipe:');
+    expect(summary).toBeGreaterThan(checkbox);
+    expect(scroll).toBeGreaterThan(summary);
+    expect(publishReady).toBeGreaterThan(scroll);
     expect(publish).toBeGreaterThan(publishReady);
+    expect((flow.slice(summary, publish).match(/- swipe:/g) ?? []).length).toBe(1);
+    expect(flow.slice(summary, publish)).not.toContain('tapOn: "Send the report-updated notices"');
     expect(flow.slice(publish, publish + 80)).toContain('index: 1');
   });
 
