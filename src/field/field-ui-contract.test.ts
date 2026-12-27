@@ -91,7 +91,10 @@ export const appSlotsWithStatus: FieldHostSlots = { humanCheck: 'not-required', 
 // FieldUrls and host slots. The change that reaches the app is the publish dialog: editor_publish_just_publish
 // ("Just publish") is gone, and the submit button now reads hub_publish_submit ("Publish report"); the golden Maestro
 // flows were updated with it.
-const PINNED = '0.18.0';
+// 0.18.1 (2026-12-27): re-read the v0.18.0..v0.18.1 source diff (shared-ui Modal, field-ui PublishModal and tests).
+// The publish dialog now passes closeOnBackdropClick={false} so a backdrop tap cannot discard the amendment draft;
+// no photo/upload helper, public type or rendered layout changed.
+const PINNED = '0.18.1';
 const REREAD = `@inspectorhub/field-ui is no longer ${PINNED}. Before bumping the pin, re-read: this file, src/field/batch-attach.test.ts (it has its own pin and models the photo-batch ordering of field-ui), src/field/uploader-refusal.test.ts, src/media/pending-doc-append.ts against the package's appendPendingPhoto, and src/field/photo-urls.ts against FieldUrls. Then update PINNED here and in batch-attach.test.ts after re-reading.`;
 
 describe('the installed @inspectorhub/field-ui', () => {
