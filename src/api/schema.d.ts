@@ -245,7 +245,7 @@ export interface paths {
         };
         /**
          * Get inspection for current tenant
-         * @description Retrieve detailed information about a single inspection.
+         * @description Retrieve detailed information about a single inspection. The publishedVersionNumber, editingAgain and contentLocked fields describe the report named by reportId, or the primary report when none is named; a report that is not on this inspection answers 404.
          */
         get: operations["getInspection"];
         put?: never;
@@ -311,7 +311,7 @@ export interface paths {
         put?: never;
         /**
          * Converge a report document after a template change
-         * @description Called after the template snapshot of the inspection changed: the live document is diffed against the new snapshot, added items are seeded, removed ones are dropped, and every connected editor resyncs. No body. Callers on the inspection roster only.
+         * @description Called after the template snapshot of the addressed report changed (the primary report, unless reportId names another report of the inspection): the live document is diffed against the new snapshot, added items are seeded, removed ones are dropped, and every connected editor resyncs. No body. Callers on the inspection roster only.
          */
         post: operations["restructureCollabDocument"];
         delete?: never;
@@ -329,13 +329,13 @@ export interface paths {
         };
         /**
          * List the version history of a report document
-         * @description Lists the snapshots kept for the inspection report document, taken automatically and on demand, without their contents. Callers on the inspection roster only; the response is the Durable Object answer unchanged.
+         * @description Lists the snapshots kept for the addressed report document (the primary report, unless reportId names another report of the inspection), taken automatically and on demand, without their contents. Callers on the inspection roster only; the response is the Durable Object answer unchanged.
          */
         get: operations["listCollabSnapshots"];
         put?: never;
         /**
          * Capture a snapshot of a report document
-         * @description Takes a snapshot of the inspection report document now, for the version history. No body. Callers on the inspection roster only.
+         * @description Takes a snapshot of the addressed report document now (the primary report, unless reportId names another report of the inspection), for the version history. No body. Callers on the inspection roster only.
          */
         post: operations["captureCollabSnapshot"];
         delete?: never;
@@ -1001,7 +1001,7 @@ export interface paths {
         };
         /**
          * Get structured report data
-         * @description Return the structured report payload of an inspection: header facts, rating levels, rating counts and sections with their items.
+         * @description Return the structured report payload of an inspection: header facts, rating levels, rating counts and sections with their items. Pass reportId to render a specific report of the inspection instead of the primary one.
          */
         get: operations["listInspectionReportData"];
         put?: never;
@@ -1021,7 +1021,7 @@ export interface paths {
         };
         /**
          * List inspection results for current tenant
-         * @description Return the saved findings of an inspection as a map keyed by item id. Pass scope to read the slice for one unit.
+         * @description Return the saved findings of one report of an inspection as a map keyed by item id: the report named by reportId, or the primary report when none is named. Pass scope to read the slice for one unit.
          */
         get: operations["listInspectionResults"];
         put?: never;
@@ -1131,7 +1131,7 @@ export interface paths {
         head?: never;
         /**
          * Replace the per-inspection template snapshot
-         * @description Replaces the templateSnapshot JSON wholesale. Validated against TemplateSchemaV2. Used by the inspection editor for inline structural edits (rating system swap, add/remove section/item). Refused with 403 when the inspection was made from a template that produces an official form supplied with the software: its structure is read-only.
+         * @description Replaces the templateSnapshot JSON wholesale. Validated against TemplateSchemaV2. Used by the inspection editor for inline structural edits (rating system swap, add/remove section/item). With reportId, replaces that report's own snapshot instead of the inspection snapshot, so editing an applied-template report never overwrites the primary structure; naming the primary report writes the inspection snapshot, which is its structure. Refused with 403 when the snapshot being replaced — or, for a report with no structure of its own, the inspection snapshot it renders — was made from a template that produces an official form supplied with the software: its structure is read-only.
          */
         patch: operations["patchInspectionTemplateSnapshot"];
         trace?: never;
@@ -1580,6 +1580,8 @@ export interface components {
                             ratingCustom?: {
                                 /** @description Words in this item ratingOptions that count as defect. */
                                 defectOptions?: string[];
+                                /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                nonDefectOptions?: string[];
                                 /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                 pendingDefectReview?: string[];
                                 /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -1599,8 +1601,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -1612,8 +1619,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -1631,8 +1643,13 @@ export interface components {
                                     comment: string;
                                     /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                     photos: string[];
-                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                     abbrev?: string;
                                 }[];
@@ -1651,6 +1668,8 @@ export interface components {
                         ratingCustom?: {
                             /** @description Words in this item ratingOptions that count as defect. */
                             defectOptions?: string[];
+                            /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                            nonDefectOptions?: string[];
                             /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                             pendingDefectReview?: string[];
                             /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -1670,8 +1689,13 @@ export interface components {
                                 title: string;
                                 /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                 comment: string;
-                                /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                 default: boolean;
+                                /**
+                                 * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                 * @enum {string}
+                                 */
+                                defaultWhen?: "always" | "when-satisfactory";
                                 /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                 abbrev?: string;
                             }[];
@@ -1683,8 +1707,13 @@ export interface components {
                                 title: string;
                                 /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                 comment: string;
-                                /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                 default: boolean;
+                                /**
+                                 * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                 * @enum {string}
+                                 */
+                                defaultWhen?: "always" | "when-satisfactory";
                                 /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                 abbrev?: string;
                             }[];
@@ -1702,8 +1731,13 @@ export interface components {
                                 comment: string;
                                 /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                 photos: string[];
-                                /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                 default: boolean;
+                                /**
+                                 * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                 * @enum {string}
+                                 */
+                                defaultWhen?: "always" | "when-satisfactory";
                                 /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                 abbrev?: string;
                             }[];
@@ -1765,6 +1799,8 @@ export interface components {
                             ratingCustom?: {
                                 /** @description Words in this item ratingOptions that count as defect. */
                                 defectOptions?: string[];
+                                /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                nonDefectOptions?: string[];
                                 /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                 pendingDefectReview?: string[];
                                 /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -1784,8 +1820,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -1797,8 +1838,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -1816,8 +1862,13 @@ export interface components {
                                     comment: string;
                                     /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                     photos: string[];
-                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                     abbrev?: string;
                                 }[];
@@ -1904,6 +1955,8 @@ export interface components {
                             ratingCustom?: {
                                 /** @description Words in this item ratingOptions that count as defect. */
                                 defectOptions?: string[];
+                                /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                nonDefectOptions?: string[];
                                 /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                 pendingDefectReview?: string[];
                                 /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -1923,8 +1976,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -1936,8 +1994,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -1955,8 +2018,13 @@ export interface components {
                                     comment: string;
                                     /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                     photos: string[];
-                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                     abbrev?: string;
                                 }[];
@@ -2026,6 +2094,8 @@ export interface components {
                             ratingCustom?: {
                                 /** @description Words in this item ratingOptions that count as defect. */
                                 defectOptions?: string[];
+                                /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                nonDefectOptions?: string[];
                                 /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                 pendingDefectReview?: string[];
                                 /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -2045,8 +2115,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2058,8 +2133,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2077,8 +2157,13 @@ export interface components {
                                     comment: string;
                                     /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                     photos: string[];
-                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                     abbrev?: string;
                                 }[];
@@ -2165,6 +2250,8 @@ export interface components {
                             ratingCustom?: {
                                 /** @description Words in this item ratingOptions that count as defect. */
                                 defectOptions?: string[];
+                                /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                nonDefectOptions?: string[];
                                 /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                 pendingDefectReview?: string[];
                                 /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -2184,8 +2271,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2197,8 +2289,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2216,8 +2313,13 @@ export interface components {
                                     comment: string;
                                     /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                     photos: string[];
-                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                     abbrev?: string;
                                 }[];
@@ -2304,6 +2406,8 @@ export interface components {
                             ratingCustom?: {
                                 /** @description Words in this item ratingOptions that count as defect. */
                                 defectOptions?: string[];
+                                /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                nonDefectOptions?: string[];
                                 /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                 pendingDefectReview?: string[];
                                 /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -2323,8 +2427,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2336,8 +2445,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2355,8 +2469,13 @@ export interface components {
                                     comment: string;
                                     /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                     photos: string[];
-                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                     abbrev?: string;
                                 }[];
@@ -2443,6 +2562,8 @@ export interface components {
                             ratingCustom?: {
                                 /** @description Words in this item ratingOptions that count as defect. */
                                 defectOptions?: string[];
+                                /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                nonDefectOptions?: string[];
                                 /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                 pendingDefectReview?: string[];
                                 /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -2462,8 +2583,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2475,8 +2601,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2494,8 +2625,13 @@ export interface components {
                                     comment: string;
                                     /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                     photos: string[];
-                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                     abbrev?: string;
                                 }[];
@@ -2582,6 +2718,8 @@ export interface components {
                             ratingCustom?: {
                                 /** @description Words in this item ratingOptions that count as defect. */
                                 defectOptions?: string[];
+                                /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                nonDefectOptions?: string[];
                                 /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                 pendingDefectReview?: string[];
                                 /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -2601,8 +2739,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2614,8 +2757,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2633,8 +2781,13 @@ export interface components {
                                     comment: string;
                                     /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                     photos: string[];
-                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                     abbrev?: string;
                                 }[];
@@ -2704,6 +2857,8 @@ export interface components {
                             ratingCustom?: {
                                 /** @description Words in this item ratingOptions that count as defect. */
                                 defectOptions?: string[];
+                                /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                nonDefectOptions?: string[];
                                 /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                 pendingDefectReview?: string[];
                                 /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -2723,8 +2878,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2736,8 +2896,13 @@ export interface components {
                                     title: string;
                                     /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                     comment: string;
-                                    /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                     abbrev?: string;
                                 }[];
@@ -2755,8 +2920,13 @@ export interface components {
                                     comment: string;
                                     /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                     photos: string[];
-                                    /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                    /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                     default: boolean;
+                                    /**
+                                     * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                     * @enum {string}
+                                     */
+                                    defaultWhen?: "always" | "when-satisfactory";
                                     /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                     abbrev?: string;
                                 }[];
@@ -3215,6 +3385,8 @@ export interface components {
             internalNotes?: string | null;
             /** @description Denormalized price cache in cents. ABSENT without the inspectionFees capability. */
             price?: number;
+            /** @description True when a price was explicitly set on this inspection, so a price of 0 means free rather than not priced yet. ABSENT without the inspectionFees capability. */
+            priceSet?: boolean;
             /** @description Discount applied to the order, in cents, or null. ABSENT without the inspectionFees capability. */
             discountAmount?: number | null;
             /** @description Id of the discount code applied to the order, or null. */
@@ -3688,6 +3860,8 @@ export interface components {
                 referredByContactId?: string | null;
                 /** @description Closing date of the property sale (YYYY-MM-DD), or null. */
                 closingDate?: string | null;
+                /** @description True when a price was explicitly set on this inspection, so a price of 0 means free rather than not priced yet. ABSENT without the inspectionFees capability. */
+                priceSet?: boolean;
                 /** @description Discount applied to the order, in cents, or null. ABSENT without the inspectionFees capability. */
                 discountAmount?: number | null;
                 /** @description Id of the discount code applied to the order, or null. */
@@ -3832,8 +4006,6 @@ export interface components {
                 id: string;
                 /** @description Section title. */
                 title: string;
-                /** @description Icon name for the section, or null. */
-                icon?: string | null;
                 /** @description Number of items in the section rated as defects. */
                 defectCount: number;
                 /** @description Disclaimer printed under the section heading, or null when the template sets none. */
@@ -3919,6 +4091,8 @@ export interface components {
                     ratingCustom?: {
                         /** @description Words in this item ratingOptions that count as defect. */
                         defectOptions?: string[];
+                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                        nonDefectOptions?: string[];
                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                         pendingDefectReview?: string[];
                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -5190,6 +5364,8 @@ export interface operations {
                             retiredReason: "superseded" | "uninstalled" | null;
                             /** @description The state or country whose rules this template is written to, or null when it is written to none */
                             jurisdiction: string | null;
+                            /** @description When this template was created, epoch ms. Rows are newest first, with name and id breaking same-millisecond ties */
+                            createdAt: number;
                             /** @description Id of the marketplace library this template was installed from, or null for a template the company wrote */
                             marketplaceLibraryId?: string | null;
                             ratingReview: {
@@ -5222,7 +5398,7 @@ export interface operations {
                     name: string;
                     /** @description Default report appearance profile id for inspections from this template; null inherits the tenant default */
                     defaultProfileId?: string | null;
-                    /** @description Template checklist definition in the v2 schema format, sent as an object or as a JSON string that is parsed and validated. */
+                    /** @description Template checklist definition in the v2 schema format, sent as an object or as a JSON string that is parsed and validated. Settings retired from the format are removed on arrival and counted in the response; any other unrecognised key is refused. */
                     schema: string | {
                         /**
                          * @description Template format version. Only version 2 is accepted; the older flat format is rejected.
@@ -5293,6 +5469,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -5312,8 +5490,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5325,8 +5508,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5344,8 +5532,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -5364,6 +5557,8 @@ export interface operations {
                                 ratingCustom?: {
                                     /** @description Words in this item ratingOptions that count as defect. */
                                     defectOptions?: string[];
+                                    /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                    nonDefectOptions?: string[];
                                     /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                     pendingDefectReview?: string[];
                                     /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -5383,8 +5578,13 @@ export interface operations {
                                         title: string;
                                         /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                         comment: string;
-                                        /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                        /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                         default: boolean;
+                                        /**
+                                         * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                         * @enum {string}
+                                         */
+                                        defaultWhen?: "always" | "when-satisfactory";
                                         /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                         abbrev?: string;
                                     }[];
@@ -5396,8 +5596,13 @@ export interface operations {
                                         title: string;
                                         /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                         comment: string;
-                                        /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                        /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                         default: boolean;
+                                        /**
+                                         * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                         * @enum {string}
+                                         */
+                                        defaultWhen?: "always" | "when-satisfactory";
                                         /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                         abbrev?: string;
                                     }[];
@@ -5415,8 +5620,13 @@ export interface operations {
                                         comment: string;
                                         /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                         photos: string[];
-                                        /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                        /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                         default: boolean;
+                                        /**
+                                         * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                         * @enum {string}
+                                         */
+                                        defaultWhen?: "always" | "when-satisfactory";
                                         /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                         abbrev?: string;
                                     }[];
@@ -5478,6 +5688,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -5497,8 +5709,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5510,8 +5727,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5529,8 +5751,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -5617,6 +5844,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -5636,8 +5865,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5649,8 +5883,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5668,8 +5907,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -5739,6 +5983,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -5758,8 +6004,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5771,8 +6022,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5790,8 +6046,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -5878,6 +6139,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -5897,8 +6160,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5910,8 +6178,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -5929,8 +6202,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -6017,6 +6295,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -6036,8 +6316,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6049,8 +6334,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6068,8 +6358,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -6156,6 +6451,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -6175,8 +6472,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6188,8 +6490,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6207,8 +6514,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -6295,6 +6607,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -6314,8 +6628,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6327,8 +6646,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6346,8 +6670,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -6417,6 +6746,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -6436,8 +6767,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6449,8 +6785,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6468,8 +6809,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -6580,6 +6926,8 @@ export interface operations {
                         /** @description Response payload */
                         data: {
                             template?: unknown;
+                            /** @description How many settings retired from the template format were removed from the submitted document on arrival; 0 when the document carried none. */
+                            retiredSettingsRemoved: number;
                         };
                         /** @description Error detail; present only when the request failed. */
                         error?: {
@@ -6677,7 +7025,7 @@ export interface operations {
                     name?: string;
                     /** @description Default report appearance profile id for inspections from this template; null inherits the tenant default */
                     defaultProfileId?: string | null;
-                    /** @description Template checklist definition in the v2 schema format, sent as an object or as a JSON string that is parsed and validated. */
+                    /** @description Template checklist definition in the v2 schema format, sent as an object or as a JSON string that is parsed and validated. Settings retired from the format are removed on arrival and counted in the response; any other unrecognised key is refused. */
                     schema?: string | {
                         /**
                          * @description Template format version. Only version 2 is accepted; the older flat format is rejected.
@@ -6748,6 +7096,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -6767,8 +7117,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6780,8 +7135,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6799,8 +7159,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -6819,6 +7184,8 @@ export interface operations {
                                 ratingCustom?: {
                                     /** @description Words in this item ratingOptions that count as defect. */
                                     defectOptions?: string[];
+                                    /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                    nonDefectOptions?: string[];
                                     /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                     pendingDefectReview?: string[];
                                     /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -6838,8 +7205,13 @@ export interface operations {
                                         title: string;
                                         /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                         comment: string;
-                                        /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                        /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                         default: boolean;
+                                        /**
+                                         * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                         * @enum {string}
+                                         */
+                                        defaultWhen?: "always" | "when-satisfactory";
                                         /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                         abbrev?: string;
                                     }[];
@@ -6851,8 +7223,13 @@ export interface operations {
                                         title: string;
                                         /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                         comment: string;
-                                        /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                        /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                         default: boolean;
+                                        /**
+                                         * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                         * @enum {string}
+                                         */
+                                        defaultWhen?: "always" | "when-satisfactory";
                                         /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                         abbrev?: string;
                                     }[];
@@ -6870,8 +7247,13 @@ export interface operations {
                                         comment: string;
                                         /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                         photos: string[];
-                                        /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                        /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                         default: boolean;
+                                        /**
+                                         * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                         * @enum {string}
+                                         */
+                                        defaultWhen?: "always" | "when-satisfactory";
                                         /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                         abbrev?: string;
                                     }[];
@@ -6933,6 +7315,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -6952,8 +7336,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6965,8 +7354,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -6984,8 +7378,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -7072,6 +7471,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -7091,8 +7492,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7104,8 +7510,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7123,8 +7534,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -7194,6 +7610,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -7213,8 +7631,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7226,8 +7649,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7245,8 +7673,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -7333,6 +7766,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -7352,8 +7787,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7365,8 +7805,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7384,8 +7829,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -7472,6 +7922,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -7491,8 +7943,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7504,8 +7961,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7523,8 +7985,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -7611,6 +8078,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -7630,8 +8099,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7643,8 +8117,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7662,8 +8141,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -7750,6 +8234,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -7769,8 +8255,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7782,8 +8273,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7801,8 +8297,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -7872,6 +8373,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -7891,8 +8394,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7904,8 +8412,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -7923,8 +8436,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -8035,6 +8553,8 @@ export interface operations {
                         /** @description Response payload */
                         data: {
                             template?: unknown;
+                            /** @description How many settings retired from the template format were removed from the submitted document on arrival; 0 when the document carried none or no schema was sent. */
+                            retiredSettingsRemoved: number;
                         };
                         /** @description Error detail; present only when the request failed. */
                         error?: {
@@ -8067,7 +8587,10 @@ export interface operations {
     };
     getInspection: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which report the published-state fields describe; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Inspection id. */
@@ -8102,11 +8625,11 @@ export interface operations {
                             };
                             /** @description The associated template schema */
                             template?: unknown;
-                            /** @description The version of the primary report that clients read, or null while clients see none (never published, or retracted). */
+                            /** @description The version of the addressed report (the one named by reportId, or the primary) that clients read, or null while clients see none (never published, or retracted). */
                             publishedVersionNumber: number | null;
-                            /** @description True while the published primary report is open for "Edit and republish": clients still read publishedVersionNumber and the inspector has unpublished edits. */
+                            /** @description True while the published addressed report (the one named by reportId, or the primary) is open for "Edit and republish": clients still read publishedVersionNumber and the inspector has unpublished edits. */
                             editingAgain: boolean;
-                            /** @description True when a write to the primary report content is refused (409 REPORT_PUBLISHED): the report and the order are both published. The editor opens read-only exactly then. */
+                            /** @description True when a write to the addressed report content (the one named by reportId, or the primary) is refused (409 REPORT_PUBLISHED): the report and the order are both published. The editor opens read-only exactly then. */
                             contentLocked: boolean;
                             /** @description Id of the primary report of this inspection, or null when it has none yet. A native device writes it into the manifest of an exported package; the importer refuses a package for an existing inspection whose report id differs from this one. The key is always present on a server that supports it; a missing key means an older server. */
                             primaryReportId: string | null;
@@ -8183,7 +8706,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Inspection not found */
+            /** @description Inspection not found, or the named report is not on this inspection */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8233,7 +8756,10 @@ export interface operations {
     };
     recordCollabFollowup: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Id of the report whose document is addressed; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Id of the inspection whose report document is addressed. */
@@ -8329,7 +8855,10 @@ export interface operations {
     };
     restoreCollabSnapshot: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Id of the report whose document is addressed; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Id of the inspection whose report document is addressed. */
@@ -8404,7 +8933,10 @@ export interface operations {
     };
     restructureCollabDocument: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Id of the report whose document is addressed; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Id of the inspection whose report document is addressed. */
@@ -8467,7 +8999,10 @@ export interface operations {
     };
     listCollabSnapshots: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Id of the report whose document is addressed; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Id of the inspection whose report document is addressed. */
@@ -8533,7 +9068,10 @@ export interface operations {
     };
     captureCollabSnapshot: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Id of the report whose document is addressed; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Id of the inspection whose report document is addressed. */
@@ -8595,7 +9133,10 @@ export interface operations {
     };
     getCollabSnapshot: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Id of the report whose document is addressed; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Id of the inspection whose report document is addressed. */
@@ -9564,7 +10105,10 @@ export interface operations {
     };
     createInspectionItemsPhotosAnnotation: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which report of the inspection the photo belongs to; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Inspection the photo belongs to. */
@@ -9632,7 +10176,10 @@ export interface operations {
     };
     cropInspectionItemPhoto: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which report of the inspection the photo belongs to; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Inspection id */
@@ -10318,7 +10865,10 @@ export interface operations {
     };
     getInspectionPublishReadiness: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Report whose readiness to evaluate; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Inspection identifier to evaluate for publish readiness */
@@ -10385,7 +10935,10 @@ export interface operations {
     };
     listInspectionReportData: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which report of the inspection to render; absent means the primary report. A report applied from its own template renders that template’s snapshot. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Inspection id. */
@@ -10435,6 +10988,8 @@ export interface operations {
             query?: {
                 /** @description Optional per-unit scope to slice the results map (unit id, or "_default" for the common scope). Omit for the full map. */
                 scope?: string;
+                /** @description Which report of the inspection to read; absent means the primary report. A report that is not on this inspection answers 404. */
+                reportId?: string;
             };
             header?: never;
             path: {
@@ -10485,6 +11040,13 @@ export interface operations {
                         meta?: unknown;
                     };
                 };
+            };
+            /** @description Inspection not found in this tenant, or the named report is not on this inspection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10698,7 +11260,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
-                    /** @description Full v2 template structure to overwrite the inspection snapshot with */
+                    /** @description Full v2 template structure to overwrite the snapshot with */
                     snapshot: {
                         /**
                          * @description Template format version. Only version 2 is accepted; the older flat format is rejected.
@@ -10769,6 +11331,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -10788,8 +11352,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -10801,8 +11370,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -10820,8 +11394,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -10840,6 +11419,8 @@ export interface operations {
                                 ratingCustom?: {
                                     /** @description Words in this item ratingOptions that count as defect. */
                                     defectOptions?: string[];
+                                    /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                    nonDefectOptions?: string[];
                                     /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                     pendingDefectReview?: string[];
                                     /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -10859,8 +11440,13 @@ export interface operations {
                                         title: string;
                                         /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                         comment: string;
-                                        /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                        /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                         default: boolean;
+                                        /**
+                                         * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                         * @enum {string}
+                                         */
+                                        defaultWhen?: "always" | "when-satisfactory";
                                         /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                         abbrev?: string;
                                     }[];
@@ -10872,8 +11458,13 @@ export interface operations {
                                         title: string;
                                         /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                         comment: string;
-                                        /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                        /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                         default: boolean;
+                                        /**
+                                         * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                         * @enum {string}
+                                         */
+                                        defaultWhen?: "always" | "when-satisfactory";
                                         /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                         abbrev?: string;
                                     }[];
@@ -10891,8 +11482,13 @@ export interface operations {
                                         comment: string;
                                         /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                         photos: string[];
-                                        /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                        /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                         default: boolean;
+                                        /**
+                                         * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                         * @enum {string}
+                                         */
+                                        defaultWhen?: "always" | "when-satisfactory";
                                         /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                         abbrev?: string;
                                     }[];
@@ -10954,6 +11550,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -10973,8 +11571,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -10986,8 +11589,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11005,8 +11613,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -11093,6 +11706,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -11112,8 +11727,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11125,8 +11745,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11144,8 +11769,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -11215,6 +11845,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -11234,8 +11866,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11247,8 +11884,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11266,8 +11908,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -11354,6 +12001,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -11373,8 +12022,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11386,8 +12040,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11405,8 +12064,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -11493,6 +12157,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -11512,8 +12178,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11525,8 +12196,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11544,8 +12220,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -11632,6 +12313,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -11651,8 +12334,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11664,8 +12352,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11683,8 +12376,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -11771,6 +12469,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -11790,8 +12490,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11803,8 +12508,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11822,8 +12532,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -11893,6 +12608,8 @@ export interface operations {
                                     ratingCustom?: {
                                         /** @description Words in this item ratingOptions that count as defect. */
                                         defectOptions?: string[];
+                                        /** @description Words the owner explicitly unchecked as defect. They resolve neutral (not defect, no severity), overriding a same-label defect level and keyword derivation, so they never feed the report summary. */
+                                        nonDefectOptions?: string[];
                                         /** @description Backfill-guessed defect words not yet confirmed or unchecked, one per word. */
                                         pendingDefectReview?: string[];
                                         /** @description The owner explicitly confirmed the current order even though it deviates from good-to-bad; cleared when the order is edited again. */
@@ -11912,8 +12629,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11925,8 +12647,13 @@ export interface operations {
                                             title: string;
                                             /** @description Plain-text body of the canned comment, inserted into the report when the entry is included on an inspection. */
                                             comment: string;
-                                            /** @description When true the entry is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the entry is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default entry is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this comment. */
                                             abbrev?: string;
                                         }[];
@@ -11944,8 +12671,13 @@ export interface operations {
                                             comment: string;
                                             /** @description Storage keys of photos attached to the canned defect at template level. Rarely used: photos taken during an inspection are stored with that inspection instead. */
                                             photos: string[];
-                                            /** @description When true the defect is included automatically on new inspections; when false the inspector must switch it on. */
+                                            /** @description When true the defect is included automatically on new inspections, subject to defaultWhen; when false the inspector must switch it on. */
                                             default: boolean;
+                                            /**
+                                             * @description When a default defect is included untouched: always, or only while the item is rated satisfactory. Absent means always. One of: always, when-satisfactory.
+                                             * @enum {string}
+                                             */
+                                            defaultWhen?: "always" | "when-satisfactory";
                                             /** @description Optional shortcode of up to 12 characters that the inspector types in the editor to fill in this defect. */
                                             abbrev?: string;
                                         }[];
@@ -12037,6 +12769,8 @@ export interface operations {
                         /** @description True when reports from this template carry the generic summary page first. Absent or false means no summary page. */
                         summaryPage?: boolean;
                     };
+                    /** @description When set, the snapshot of this report of the inspection is replaced instead of the inspection snapshot, except for the primary report, whose structure is the inspection snapshot. The report must belong to the inspection. */
+                    reportId?: string;
                 };
             };
         };
@@ -12322,7 +13056,10 @@ export interface operations {
     };
     uploadInspection: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which report of the inspection the photo belongs to; absent means the primary report. */
+                reportId?: string;
+            };
             header?: never;
             path: {
                 /** @description Inspection the photo is stored under. */
