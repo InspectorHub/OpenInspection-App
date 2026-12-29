@@ -28,6 +28,7 @@ import { SignOutControl } from './SignOutControl';
 import { useBackHandler } from './use-back-handler';
 import { useWaitingCount } from './use-waiting-count';
 import { useOnline } from './worklist/useOnline';
+import type { Network } from '../platform/network';
 import { DesktopSettings } from './DesktopSettings';
 import type { DesktopSettingsPort } from '../desktop/updater-port';
 
@@ -54,6 +55,8 @@ export interface SettingsProps {
   onChangeServer(): void;
   /** See `ClearLocalDataControl`. */
   onWiping?(wiping: boolean): void;
+  /** Link state, supplied by the shell. */
+  network: Pick<Network, 'online' | 'onChange'>;
   timers?: TimerPort;
   locale?: string;
   /** Omitted by Capacitor; present only in the Electron renderer. */
@@ -80,12 +83,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * tied to the server's version policy: whatever else is refused, a person can always get their data out and their sign-in off.
  * The back key and the Back button both return to the list.
  */
-export function Settings({ services, origin, stack, role, onBack, onExport, onImport, onLeave, onArrive, onSignedOut, onCleared, onChangeServer, onWiping, timers, locale, desktop, onNotificationsGranted }: SettingsProps) {
+export function Settings({ services, origin, stack, role, onBack, onExport, onImport, onLeave, onArrive, onSignedOut, onCleared, onChangeServer, onWiping, timers, locale, desktop, onNotificationsGranted, network }: SettingsProps) {
   const language = locale ?? FORMAT_LOCALE;
   const state = useClientState(services.clientState);
   const policy = clientPolicy(state, origin);
   const accountUrl = factsFor(state, origin).accountUrl;
-  const online = useOnline();
+  const online = useOnline(network);
   const waiting = useWaitingCount(services.db, timers === undefined ? {} : { timers });
   const heading = useRef<HTMLHeadingElement>(null);
   const [changingServer, setChangingServer] = useState(false);

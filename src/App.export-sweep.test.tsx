@@ -8,6 +8,7 @@ import { createSignedInWorld, restartOffline, type World } from './app/test-supp
 import { exportFileName } from './export/format';
 import { DAY_MS } from './offline/lock';
 import { fakeAppState, fakeScheduler } from './offline/test-support/fakes';
+import { onlineNetwork } from './test-support/network';
 
 configure({ asyncUtilTimeout: 5000 });
 afterEach(cleanup);
@@ -28,7 +29,7 @@ describe('archives left in the cache are swept by age', () => {
     const old = seedArchive(world, 10 * MINUTE);
     const young = seedArchive(world, 9 * MINUTE);
     world.files.seedCache('camera.tmp', null);
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
     await screen.findByRole('heading', { name: 'Work list' });
     await waitFor(() => expect(world.files.cacheNames()).not.toContain(old));
     expect(world.files.cacheNames().sort()).toEqual([young, 'camera.tmp'].sort());
@@ -37,7 +38,7 @@ describe('archives left in the cache are swept by age', () => {
   it('when the app returns to the foreground', async () => {
     const world = await createSignedInWorld({ startMs: START });
     const appState = fakeAppState();
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
     await screen.findByRole('heading', { name: 'Work list' });
     const old = seedArchive(world, 11 * MINUTE);
     const young = seedArchive(world, 2 * MINUTE);
@@ -50,7 +51,7 @@ describe('archives left in the cache are swept by age', () => {
 
   it('on sign-out', async () => {
     const world = await createSignedInWorld({ startMs: START });
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
     await screen.findByRole('heading', { name: 'Work list' });
     const old = seedArchive(world, 30 * MINUTE);
     const user = userEvent.setup();
@@ -62,7 +63,7 @@ describe('archives left in the cache are swept by age', () => {
   it('when the device locks', async () => {
     const world = await createSignedInWorld({ startMs: START });
     const scheduler = fakeScheduler();
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={scheduler} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={scheduler} />);
     await screen.findByRole('heading', { name: 'Work list' });
     const old = seedArchive(world, 30 * MINUTE);
     world.clock.advance(31 * DAY_MS);
@@ -75,7 +76,7 @@ describe('archives left in the cache are swept by age', () => {
   it('when local data is cleared', async () => {
     const world = await createSignedInWorld({ startMs: START });
     world.clock.advance(31 * DAY_MS);
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
     expect(await screen.findByRole('heading', { name: 'Verification needed' })).toBeInTheDocument();
     world.files.seedCache(exportFileName(world.clock.now() - 20 * MINUTE), null);
     const user = userEvent.setup();

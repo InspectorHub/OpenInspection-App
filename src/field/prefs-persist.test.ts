@@ -98,19 +98,19 @@ describe('prefs persistence: a change made offline', () => {
     // survives a restart
     expect((await restart(w).load()).autoAdvance).toBe('keyboard');
     // a second field joins the pending set; the first stays
-    await prefs.patch({ cloneDefault: 'all' });
-    expect((await stored(w.db))?.pending).toEqual({ autoAdvance: 'keyboard', cloneDefault: 'all' });
+    await prefs.patch({ cloneDefault: 'rating' });
+    expect((await stored(w.db))?.pending).toEqual({ autoAdvance: 'keyboard', cloneDefault: 'rating' });
     // the last write to one field wins
     await prefs.patch({ autoAdvance: 'off' });
-    expect((await stored(w.db))?.pending).toEqual({ autoAdvance: 'off', cloneDefault: 'all' });
+    expect((await stored(w.db))?.pending).toEqual({ autoAdvance: 'off', cloneDefault: 'rating' });
   });
 
   it('sits on top of the persisted company value, not the default', async () => {
     const w = await resourceWorld({ answers: [reply(200, { autoAdvance: 'off', pinnedTagIds: ['t1'] })] });
     await createPrefs(w.deps).load();
     w.state.online = false;
-    const result = await restart(w).patch({ cloneDefault: 'all' });
-    expect(result).toEqual({ ok: true, data: { ...DEFAULT_INSPECTION_PREFS, autoAdvance: 'off', pinnedTagIds: ['t1'], cloneDefault: 'all' } });
+    const result = await restart(w).patch({ cloneDefault: 'rating' });
+    expect(result).toEqual({ ok: true, data: { ...DEFAULT_INSPECTION_PREFS, autoAdvance: 'off', pinnedTagIds: ['t1'], cloneDefault: 'rating' } });
   });
 
   it('a request that cannot be answered (no connection, a lost answer, a server error) is also kept as pending', async () => {

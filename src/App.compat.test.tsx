@@ -7,6 +7,7 @@ import { composeWith, type AppServices } from './app/compose';
 import { createSignedInWorld, type World } from './app/test-support/world';
 import { fakeAppState, fakeScheduler } from './offline/test-support/fakes';
 import { fakeNetwork } from './offline/test-support/replay-world';
+import { onlineNetwork } from './test-support/network';
 
 configure({ asyncUtilTimeout: 5000 });
 
@@ -44,7 +45,7 @@ describe('the app looks at the server again when it returns to the foreground', 
     let reply: Response | null = null;
     const { services, compatCalls } = restart(world, { current: () => reply });
     const appState = fakeAppState();
-    render(<App open={() => Promise.resolve(services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
     expect(await screen.findByRole('heading', { name: 'Work list' })).toBeInTheDocument();
     await waitFor(() => expect(appState.listeners()).toBeGreaterThan(0));
     expect(compatCalls()).toBe(0);
@@ -59,7 +60,7 @@ describe('the app looks at the server again when it returns to the foreground', 
     const world = await createSignedInWorld();
     const { services, compatCalls } = restart(world, { current: () => COMPAT({}) });
     const appState = fakeAppState();
-    render(<App open={() => Promise.resolve(services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
     await screen.findByRole('heading', { name: 'Work list' });
     await waitFor(() => expect(appState.listeners()).toBeGreaterThan(0));
     act(() => appState.emit(false));
@@ -73,7 +74,7 @@ describe('the app looks at the server again when it returns to the foreground', 
     const world = await createSignedInWorld();
     const { services, compatCalls } = restart(world, { current: () => null });
     const appState = fakeAppState();
-    render(<App open={() => Promise.resolve(services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
     await screen.findByRole('heading', { name: 'Work list' });
     await waitFor(() => expect(appState.listeners()).toBeGreaterThan(0));
     act(() => appState.emit(true));
@@ -89,7 +90,7 @@ describe('the app looks at the server again when it returns to the foreground', 
     const world = await createSignedInWorld();
     const { services } = restart(world, { current: () => COMPAT({}) });
     const appState = fakeAppState();
-    const view = render(<App open={() => Promise.resolve(services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
+    const view = render(<App network={onlineNetwork} open={() => Promise.resolve(services)} allowInsecureHttp={false} scheduler={fakeScheduler()} appState={appState} />);
     await screen.findByRole('heading', { name: 'Work list' });
     view.unmount();
     expect(appState.listeners()).toBe(0);

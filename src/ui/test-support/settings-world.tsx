@@ -7,6 +7,7 @@ import { createManualTimers } from '../../collab/test-support/manual-timers';
 import { DEFAULT_INSPECTION_PREFS } from '../../field/resources-library';
 import { Settings, type SettingsProps } from '../Settings';
 import { refreshSummary } from './worklist-render';
+import { onlineNetwork } from '../../test-support/network';
 
 export function compat(patch: Partial<CompatInfo> = {}): CompatInfo {
   return { minSupported: null, recommended: null, downloadUrl: null, accountUrl: null, serverContractVersion: 2, serverTooOld: false, nativeLoginVerified: false, ...patch };
@@ -27,7 +28,7 @@ export function stackWith(refresh = vi.fn(() => Promise.resolve(refreshSummary({
 export async function open(world: World, props: Partial<SettingsProps> = {}) {
   const services = { ...world.services, openExternal: vi.fn(() => Promise.resolve()) };
   const handlers = { onBack: vi.fn(), onExport: vi.fn(), onImport: vi.fn(), onLeave: vi.fn(), onArrive: vi.fn(), onSignedOut: vi.fn(), onCleared: vi.fn(), onChangeServer: vi.fn() };
-  render(<Settings services={services} origin={world.server.origin} stack={null} locale="en-US" timers={createManualTimers()} {...handlers} {...props} role={props.role ?? 'inspector'} />);
+  render(<Settings network={onlineNetwork} services={services} origin={world.server.origin} stack={null} locale="en-US" timers={createManualTimers()} {...handlers} {...props} role={props.role ?? 'inspector'} />);
   return { services, ...handlers };
 }
 

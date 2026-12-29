@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { HubError, type HubApi, type OnSiteAgreement } from '../hub/api';
 import { AgreementSign } from './AgreementSign';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -46,7 +47,7 @@ function draw() {
 
 describe('AgreementSign', () => {
   it('shows the agreement and disclosure as text, never as injected markup', async () => {
-    render(<AgreementSign api={fakeApi()} inspectionId="insp-1" onBack={vi.fn()} onSigned={vi.fn()} />);
+    render(<AgreementSign network={onlineNetwork} api={fakeApi()} inspectionId="insp-1" onBack={vi.fn()} onSigned={vi.fn()} />);
     expect(await screen.findByText('Standard Agreement')).toBeInTheDocument();
     expect(screen.getByTestId('agreement-body')).toHaveTextContent('The client agrees to the inspection.');
     expect(screen.getByTestId('agreement-body').querySelector('script')).toBeNull();
@@ -60,7 +61,7 @@ describe('AgreementSign', () => {
     const api = fakeApi();
     const onSigned = vi.fn();
     const user = userEvent.setup();
-    render(<AgreementSign api={api} inspectionId="insp-1" onBack={vi.fn()} onSigned={onSigned} />);
+    render(<AgreementSign network={onlineNetwork} api={api} inspectionId="insp-1" onBack={vi.fn()} onSigned={onSigned} />);
     await screen.findByText('Standard Agreement');
     const submit = screen.getByRole('button', { name: 'Sign Agreement' });
     expect(submit).toBeDisabled();
@@ -78,7 +79,7 @@ describe('AgreementSign', () => {
 
   it('says plainly when there is no template to sign', async () => {
     const api = fakeApi({ getAgreement: vi.fn(() => Promise.resolve(null)) });
-    render(<AgreementSign api={api} inspectionId="insp-1" onBack={vi.fn()} onSigned={vi.fn()} />);
+    render(<AgreementSign network={onlineNetwork} api={api} inspectionId="insp-1" onBack={vi.fn()} onSigned={vi.fn()} />);
     expect(await screen.findByText(/no agreement template exists yet/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign Agreement' })).toBeNull();
   });
@@ -87,7 +88,7 @@ describe('AgreementSign', () => {
     const api = fakeApi({
       getAgreement: vi.fn(() => Promise.reject(new HubError('refused', 403))),
     });
-    render(<AgreementSign api={api} inspectionId="insp-1" onBack={vi.fn()} onSigned={vi.fn()} />);
+    render(<AgreementSign network={onlineNetwork} api={api} inspectionId="insp-1" onBack={vi.fn()} onSigned={vi.fn()} />);
     expect(await screen.findByText(/not available for your account/i)).toBeInTheDocument();
   });
 

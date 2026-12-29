@@ -11,7 +11,7 @@ import { useOnline } from './worklist/useOnline';
 export interface TrashScreenProps {
   api: HubApi;
   onBack(): void;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
 }
 
 /**

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HubError, type HubApi } from '../hub/api';
 import { ContactsScreen } from './ContactsScreen';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -36,7 +37,7 @@ describe('ContactsScreen', () => {
     const onMessage = vi.fn();
     const onOpenDetail = vi.fn();
     const user = userEvent.setup();
-    render(<ContactsScreen api={fakeApi()} onBack={vi.fn()} onOpenDetail={onOpenDetail} onMessage={onMessage} />);
+    render(<ContactsScreen network={onlineNetwork} api={fakeApi()} onBack={vi.fn()} onOpenDetail={onOpenDetail} onMessage={onMessage} />);
     expect(await screen.findByRole('button', { name: 'Jane Doe' })).toBeInTheDocument();
     expect(screen.getByText(/Agent · Sunrise Realty/)).toBeInTheDocument();
 
@@ -56,7 +57,7 @@ describe('ContactsScreen', () => {
   it('adds a contact through the shared dialog and opens the new record', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
-    render(<ContactsScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} onMessage={vi.fn()} />);
+    render(<ContactsScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} onMessage={vi.fn()} />);
     await screen.findByRole('button', { name: 'Jane Doe' });
 
     await user.click(screen.getByRole('button', { name: 'Add Contact' }));
@@ -81,7 +82,7 @@ describe('ContactsScreen', () => {
   it('edits a contact, keeping the stated language the detail carried', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
-    render(<ContactsScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} onMessage={vi.fn()} />);
+    render(<ContactsScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} onMessage={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: 'Jane Doe' }));
     await screen.findByRole('heading', { name: 'Jane Doe' });
 
@@ -108,7 +109,7 @@ describe('ContactsScreen', () => {
   it('validates like the web form and words a taken email plainly', async () => {
     const api = fakeApi({ createContact: vi.fn(() => Promise.reject(new HubError('refused', 409))) });
     const user = userEvent.setup();
-    render(<ContactsScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} onMessage={vi.fn()} />);
+    render(<ContactsScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} onMessage={vi.fn()} />);
     await screen.findByRole('button', { name: 'Jane Doe' });
 
     await user.click(screen.getByRole('button', { name: 'Add Contact' }));

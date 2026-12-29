@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSignedInWorld } from '../app/test-support/world';
 import { compat, open, stackWith } from './test-support/settings-world';
+import { fakeNetwork } from '../offline/test-support/replay-world';
 
 afterEach(() => {
   cleanup();
@@ -21,9 +22,6 @@ function expectUnavailable(button: HTMLElement): void {
   expect(button).toHaveFocus();
 }
 
-function setLink(online: boolean): void {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
-}
 
 describe('Settings: import package', () => {
   it('sits right after Export unsent data, is enabled when sync is allowed, and hands the tap to the caller once', async () => {
@@ -39,9 +37,10 @@ describe('Settings: import package', () => {
   });
 
   it('offline: disabled, with the reason beside it (not hidden), and a tap does nothing', async () => {
-    setLink(false);
     const world = await createSignedInWorld();
-    const { onImport } = await open(world, { stack: stackWith() });
+    const { onImport } = await open(world, { stack: stackWith(), network: fakeNetwork(false) });
+    // Link state is unknown until the port answers; the reason appears once it does.
+    await screen.findByText('Connect to the internet to import a package.');
     const button = screen.getByRole('button', IMPORT);
     expectUnavailable(button);
     expect(screen.getByText('Connect to the internet to import a package.')).toBeVisible();
@@ -51,14 +50,12 @@ describe('Settings: import package', () => {
   });
 
   it('comes back when the link does', async () => {
-    setLink(false);
+    const network = fakeNetwork(false);
     const world = await createSignedInWorld();
-    await open(world, { stack: stackWith() });
+    await open(world, { stack: stackWith(), network });
+    await screen.findByText('Connect to the internet to import a package.');
     expectUnavailable(screen.getByRole('button', IMPORT));
-    act(() => {
-      setLink(true);
-      window.dispatchEvent(new Event('online'));
-    });
+    act(() => network.set(true));
     expect(screen.getByRole('button', IMPORT)).not.toHaveAttribute('aria-disabled');
     expect(screen.queryByText('Connect to the internet to import a package.')).toBeNull();
   });

@@ -6,6 +6,7 @@ import { getDesktopBridge } from './desktop/bridge';
 import { composeDesktop } from './desktop/compose-desktop';
 import { createDesktopAppState } from './desktop/app-state-desktop';
 import { createDesktopStackFactory } from './desktop/stack-desktop';
+import { createBrowserNetwork } from './desktop/network-browser';
 import { createDesktopDiagDeps } from './desktop/diag-deps-desktop';
 import type { DesktopSettingsPort } from './desktop/updater-port';
 import type { UpdaterState } from '../electron/shared/ipc-contract';
@@ -22,7 +23,9 @@ const observerReady = import.meta.env.DEV
 const bridge = getDesktopBridge();
 const callbacks = registerCallbackRouter(createDesktopAppLike(bridge));
 const appState = createDesktopAppState(bridge);
-const offline = createDesktopStackFactory({ bridge, appState });
+// One link-state source for the desktop shell, shared by the offline stack and every screen.
+const network = createBrowserNetwork(window);
+const offline = createDesktopStackFactory({ bridge, appState, network });
 const diagnostics = createDesktopDiagDeps(bridge);
 const openDesktopServices = () => composeDesktop(bridge);
 followSystemColorScheme(document.documentElement, window.matchMedia('(prefers-color-scheme: dark)'));
@@ -52,7 +55,7 @@ function DesktopRenderer() {
     openLogs: () => { void bridge.shell.openLogs(); },
     openDataFolder: () => { void bridge.shell.openDataFolder(); },
   }), [updater]);
-  return <App open={openDesktopServices} callbacks={callbacks} appState={appState} offline={offline} desktopSettings={desktop} diagnostics={diagnostics} />;
+  return <App open={openDesktopServices} callbacks={callbacks} appState={appState} offline={offline} network={network} desktopSettings={desktop} diagnostics={diagnostics} />;
 }
 
 const root = document.getElementById('root');

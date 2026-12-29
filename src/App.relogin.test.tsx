@@ -12,6 +12,7 @@ import { createFakePlugin } from './media/test-support/fakes';
 import { fakeScheduler } from './offline/test-support/fakes';
 import { fakeNetwork } from './offline/test-support/replay-world';
 import { withStatus } from './ui/test-support/worklist-render';
+import { onlineNetwork } from './test-support/network';
 
 configure({ asyncUtilTimeout: 5000 });
 
@@ -76,7 +77,7 @@ async function open(auth: boolean, held?: { session?: HeldAuthSession }): Promis
   }
   const world = await created;
   await seedLocalData(world.db);
-  render(<App open={() => Promise.resolve(world.services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factoryFor(world, auth)} />);
+  render(<App network={onlineNetwork} open={() => Promise.resolve(world.services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factoryFor(world, auth)} />);
   await screen.findByRole('heading', { name: 'Work list' });
   return world;
 }

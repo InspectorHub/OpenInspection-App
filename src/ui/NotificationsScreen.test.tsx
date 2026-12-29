@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HubApi } from '../hub/api';
 import { NotificationsScreen } from './NotificationsScreen';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -45,7 +46,7 @@ describe('NotificationsScreen', () => {
     const api = fakeApi();
     const onOpenDetail = vi.fn();
     const user = userEvent.setup();
-    render(<NotificationsScreen api={api} onBack={vi.fn()} onOpenDetail={onOpenDetail} />);
+    render(<NotificationsScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={onOpenDetail} />);
     expect(await screen.findByText('Unread')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /New message from Jane Doe/ }));
     expect(api.markNotificationsRead).toHaveBeenCalledWith(['n1']);
@@ -55,7 +56,7 @@ describe('NotificationsScreen', () => {
   it('marks all read', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
-    render(<NotificationsScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<NotificationsScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: 'Mark all read' }));
     expect(api.markAllNotificationsRead).toHaveBeenCalled();
   });

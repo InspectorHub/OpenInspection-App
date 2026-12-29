@@ -11,7 +11,7 @@ export interface NotificationsScreenProps {
   api: HubApi;
   onBack(): void;
   onOpenDetail(inspectionId: string): void;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
   /** Told after read state changes, so unread badges can refresh. */
   onUnreadMayChange?(): void;
 }

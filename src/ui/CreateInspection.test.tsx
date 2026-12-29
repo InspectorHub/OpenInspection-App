@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HubApi } from '../hub/api';
 import { CreateInspection } from './CreateInspection';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -28,7 +29,7 @@ describe('CreateInspection', () => {
     const api = fakeApi();
     const onCreated = vi.fn();
     const user = userEvent.setup();
-    render(<CreateInspection api={api} onBack={vi.fn()} onCreated={onCreated} now={() => new Date(2026, 11, 17).getTime()} />);
+    render(<CreateInspection network={onlineNetwork} api={api} onBack={vi.fn()} onCreated={onCreated} now={() => new Date(2026, 11, 17).getTime()} />);
 
     const address = await screen.findByLabelText('Property address');
     // A retired template is not offered.
@@ -61,7 +62,7 @@ describe('CreateInspection', () => {
 
   it('stops at each step until the required fields are right', async () => {
     const user = userEvent.setup();
-    render(<CreateInspection api={fakeApi()} onBack={vi.fn()} onCreated={vi.fn()} />);
+    render(<CreateInspection network={onlineNetwork} api={fakeApi()} onBack={vi.fn()} onCreated={vi.fn()} />);
     await screen.findByLabelText('Property address');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByText(/at least 5 characters/)).toBeInTheDocument();

@@ -7,6 +7,7 @@ import { App } from '../App';
 import { createWorld } from '../app/test-support/world';
 import { AUTH_ERROR_MESSAGES } from '../auth/errors';
 import { ServerSetup } from './ServerSetup';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(() => {
   cleanup();
@@ -43,7 +44,7 @@ describe('release build (DEV off)', () => {
     vi.stubEnv('DEV', false);
     const world = await createWorld();
     await world.db.run("INSERT INTO device_state (key, value) VALUES ('server_url', ?)", [LAN_ADDRESS]);
-    render(<App open={() => Promise.resolve(world.services)} allowInsecureHttp />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(world.services)} allowInsecureHttp />);
     expect(await screen.findByRole('heading', { name: 'Choose your server' })).toBeInTheDocument();
     expect(screen.queryByLabelText(PLAIN_HTTP_LABEL)).toBeNull();
   });
@@ -63,7 +64,7 @@ describe('development build (DEV on), the control', () => {
     vi.stubEnv('DEV', true);
     const world = await createWorld();
     await world.db.run("INSERT INTO device_state (key, value) VALUES ('server_url', ?)", [LAN_ADDRESS]);
-    render(<App open={() => Promise.resolve(world.services)} allowInsecureHttp />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(world.services)} allowInsecureHttp />);
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 
@@ -71,7 +72,7 @@ describe('development build (DEV on), the control', () => {
     vi.stubEnv('DEV', true);
     const world = await createWorld();
     await world.db.run("INSERT INTO device_state (key, value) VALUES ('server_url', ?)", [LAN_ADDRESS]);
-    render(<App open={() => Promise.resolve(world.services)} allowInsecureHttp={false} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(world.services)} allowInsecureHttp={false} />);
     expect(await screen.findByRole('heading', { name: 'Choose your server' })).toBeInTheDocument();
   });
 });

@@ -134,7 +134,7 @@ export interface CalendarScreenProps {
   kv: KeyValue;
   origin: string;
   onOpenDetail(id: string): void;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
   now?: () => number;
 }
 

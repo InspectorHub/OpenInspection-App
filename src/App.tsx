@@ -37,8 +37,8 @@ export interface AppProps {
    * work screen appears and stopped when it goes away (sign-out, lock, another account or server). Omitted: no stack is built.
    */
   offline?: StackFactory;
-  /** Link state for the editor and foreground version checks. Omitted: the editor uses browser link state. */
-  network?: Network;
+  /** The one link-state source for this shell, supplied by the entry point; every screen reads it through this port. */
+  network: Network;
   /** Desktop-only Settings controls. Capacitor entry never supplies this. */
   desktopSettings?: DesktopSettingsPort;
   /** Platform diagnostics dependencies; Electron supplies browser/filesystem-backed adapters. */
@@ -179,7 +179,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
       if (!active) return;
       // Offline there is nothing to ask. A link state that cannot be read is not known, and unknown goes ahead.
       void (async () => {
-        const online = network === undefined ? true : await network.online().catch(() => true);
+        const online = await network.online().catch(() => true);
         if (online) await services.refreshCompat(sessionOrigin);
       })();
     });
@@ -218,7 +218,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
           }}
           onChangeServer={() => setScreen({ kind: 'setup', back: screen })}
           onWiping={setWiping}
-          {...(network === undefined ? {} : { network })}
+          network={network}
           onBack={
             screen.backToLock
               ? () => {
@@ -248,7 +248,7 @@ export function App({ open, allowInsecureHttp = true, callbacks, appState, sched
             }}
             desktopSettings={desktopSettings}
             diagnostics={diagnostics}
-            {...(network === undefined ? {} : { network })}
+            network={network}
           />
         </OfflineStackContext.Provider>
       );

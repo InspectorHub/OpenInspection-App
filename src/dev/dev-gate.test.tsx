@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSignedInWorld, createWorld } from '../app/test-support/world';
 import { ServerSetup } from '../ui/ServerSetup';
 import { SignedIn } from '../ui/SignedIn';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(() => {
   cleanup();
@@ -17,7 +18,7 @@ const IDENTITY = { userId: 'u1', tenantId: 't1', role: 'inspector' };
 
 async function renderSignedIn() {
   const world = await createSignedInWorld();
-  render(<SignedIn services={world.services} origin={world.server.origin} identity={IDENTITY} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
+  render(<SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={IDENTITY} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
   return userEvent.setup();
 }
 

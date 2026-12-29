@@ -25,7 +25,7 @@ export interface InvoicesScreenProps {
   api: HubApi;
   onBack(): void;
   onOpenDetail(inspectionId: string): void;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
   /** Hands the payment link to the share sheet or clipboard. Tests only. */
   share?: (url: string, title: string) => Promise<'shared' | 'copied' | null>;
 }

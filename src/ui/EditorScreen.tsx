@@ -46,8 +46,8 @@ export interface EditorScreenProps {
   inspectionId: string;
   /** Leaves the editor for the work list. */
   onExit(): void;
-  /** Link state for the editor's own online checks. Defaults to the browser's. */
-  network?: Network;
+  /** Link state for the editor's own online checks, supplied by the shell. */
+  network: Network;
   timers?: TimerPort;
   registry?: EditorRegistry;
 }
@@ -64,20 +64,6 @@ export interface EditorScreenProps {
 export const READ_ONLY_NOTICE = 'Some actions are turned off until you update the app. You can still read this inspection.';
 
 
-/** Browser link state only; this does not check whether the server is reachable. */
-const browserNetwork: Network = {
-  online: async () => navigator.onLine,
-  onChange: (cb) => {
-    const notify = () => cb(navigator.onLine);
-    window.addEventListener('online', notify);
-    window.addEventListener('offline', notify);
-    return () => {
-      window.removeEventListener('online', notify);
-      window.removeEventListener('offline', notify);
-    };
-  },
-};
-
 type Phase = { kind: 'loading' } | { kind: 'ready'; source: FieldDataSource; data: EditorData; lock: ReportLock } | { kind: 'failed'; message: string };
 
 /**
@@ -90,7 +76,7 @@ function ReopenBanner({ lockRef, serverLocked, openPublish, reopen, onReopened, 
   openPublish(): void;
   reopen: MutableRefObject<(() => Promise<ReopenOutcome>) | null>;
   onReopened(): void;
-  network: Network | undefined;
+  network: Network;
 }) {
   const online = useOnline(network) !== false;
   const [busy, setBusy] = useState(false);
@@ -195,7 +181,7 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
     let live = true;
     let photoCache: PhotoCache | undefined;
     const release = registry.register(inspectionId);
-    const flag = openNetworkFlag(network ?? browserNetwork, { timers });
+    const flag = openNetworkFlag(network, { timers });
     const observation = editorObserver.current()?.({ isOnline: flag.isOnline, hasLiveDoc: () => registry.liveDoc(inspectionId) !== null, readOnly: !canEdit });
     const stopEvents = stack.onEditorEvent((event) => {
       if (event.inspectionId === inspectionId && event.kind !== 'unquarantined') leave.current();

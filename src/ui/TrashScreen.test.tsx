@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HubError, type HubApi } from '../hub/api';
 import { TrashScreen } from './TrashScreen';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -30,7 +31,7 @@ describe('TrashScreen', () => {
   it('lists the bin with its retention wording and restores an inspection', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
-    render(<TrashScreen api={api} onBack={vi.fn()} />);
+    render(<TrashScreen network={onlineNetwork} api={api} onBack={vi.fn()} />);
     expect(await screen.findByText('9 Gone St')).toBeInTheDocument();
     expect(screen.getByText(/Deleted .* by Ivy Inspector · Permanently erased/)).toBeInTheDocument();
     expect(screen.getByText(/stay here for 30 days/)).toBeInTheDocument();
@@ -43,7 +44,7 @@ describe('TrashScreen', () => {
   it('asks before deleting permanently, and only then erases', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
-    render(<TrashScreen api={api} onBack={vi.fn()} />);
+    render(<TrashScreen network={onlineNetwork} api={api} onBack={vi.fn()} />);
     await screen.findByText('9 Gone St');
 
     await user.click(screen.getByRole('button', { name: 'Delete permanently' }));
@@ -61,7 +62,7 @@ describe('TrashScreen', () => {
 
   it('says plainly when the role is refused the bin', async () => {
     const api = fakeApi({ listTrash: vi.fn(() => Promise.reject(new HubError('refused', 403))) });
-    render(<TrashScreen api={api} onBack={vi.fn()} />);
+    render(<TrashScreen network={onlineNetwork} api={api} onBack={vi.fn()} />);
     expect(await screen.findByText(/not available for your role/)).toBeInTheDocument();
   });
 });

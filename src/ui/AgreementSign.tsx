@@ -19,7 +19,7 @@ export interface AgreementSignProps {
   onBack(): void;
   /** Called after a signature is recorded, so the detail behind can refresh its gate. */
   onSigned(): void;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
 }
 
 /**

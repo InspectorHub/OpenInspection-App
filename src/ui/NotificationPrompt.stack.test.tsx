@@ -10,6 +10,7 @@ import { createMemoryKeyValue } from '../platform/kv';
 import { createNotificationPermission } from '../platform/notifications';
 import { SignedIn } from './SignedIn';
 import { createListWorld, seedMedia, seedPkg } from './test-support/worklist-world';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -26,7 +27,7 @@ async function mountOverList(display: string, platform: 'android' | 'ios') {
   const services = { ...world.services, db: list.db, notifications: permission, notificationAsk: createNotificationAsk({ kv, permission }) };
   render(
     <OfflineStackContext.Provider value={list.stack}>
-      <SignedIn services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+      <SignedIn network={onlineNetwork} services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
     </OfflineStackContext.Provider>,
   );
   return { plugin, kv };

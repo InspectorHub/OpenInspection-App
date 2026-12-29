@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HubError, type HubApi, type InvoiceSummary } from '../hub/api';
 import { InvoicesScreen } from './InvoicesScreen';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -82,7 +83,7 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
 describe('InvoicesScreen', () => {
   it('lists invoices with status and total, and filters by status', async () => {
     const user = userEvent.setup();
-    render(<InvoicesScreen api={fakeApi()} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen network={onlineNetwork} api={fakeApi()} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     expect(await screen.findByText('Invoice 1042')).toBeInTheDocument();
     expect(screen.getByText('partial')).toBeInTheDocument();
     expect(screen.getAllByText(/Jane Doe/).length).toBeGreaterThan(0);
@@ -95,7 +96,7 @@ describe('InvoicesScreen', () => {
     const user = userEvent.setup();
     const api = fakeApi();
     const share = vi.fn(() => Promise.resolve('copied' as const));
-    render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} share={share} />);
+    render(<InvoicesScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} share={share} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
     expect(await screen.findByText('Still owed')).toBeInTheDocument();
     expect(screen.getByText('$350.00')).toBeInTheDocument();
@@ -117,7 +118,7 @@ describe('InvoicesScreen', () => {
 
   it('offers no payment request on a paid invoice, but the ledger stays open', async () => {
     const user = userEvent.setup();
-    render(<InvoicesScreen api={fakeApi()} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen network={onlineNetwork} api={fakeApi()} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1043/ }));
     expect(await screen.findByText('Paid', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send payment request' })).toBeNull();
@@ -130,7 +131,7 @@ describe('InvoicesScreen', () => {
   it('records cash taken on site through the shared payments dialog', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
     await user.click(await screen.findByRole('button', { name: 'Payments' }));
 
@@ -169,7 +170,7 @@ describe('InvoicesScreen', () => {
         recordedBy: 'user-ivy', recordedByName: null, refundsId: null,
       });
     const api = fakeApi({ recordInvoicePayment: record });
-    render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
     await user.click(await screen.findByRole('button', { name: 'Payments' }));
     await screen.findByText('Record a payment');
@@ -191,7 +192,7 @@ describe('InvoicesScreen', () => {
   it('corrects a mistyped payment from the ledger', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
     await user.click(await screen.findByRole('button', { name: 'Payments' }));
     await user.click(await screen.findByRole('button', { name: 'Correct' }));
@@ -221,7 +222,7 @@ describe('InvoicesScreen', () => {
     const refused = fakeApi({
       getFinanceContext: vi.fn(() => Promise.resolve({ companyTimeZone: 'America/New_York', canManageFinance: false })),
     });
-    render(<InvoicesScreen api={refused} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen network={onlineNetwork} api={refused} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: /Invoice 1042/ }));
     await user.click(await screen.findByRole('button', { name: 'Payments' }));
     expect(await screen.findByText(/not available for your role/)).toBeInTheDocument();
@@ -230,7 +231,7 @@ describe('InvoicesScreen', () => {
 
   it('says invoices are not available when the server refuses the list', async () => {
     const api = fakeApi({ listInvoices: vi.fn(() => Promise.reject(new HubError('refused', 403))) });
-    render(<InvoicesScreen api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
+    render(<InvoicesScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} />);
     expect(await screen.findByText(/not available for your role/)).toBeInTheDocument();
   });
 });

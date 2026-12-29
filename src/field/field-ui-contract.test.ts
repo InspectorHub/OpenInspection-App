@@ -94,7 +94,7 @@ export const appSlotsWithStatus: FieldHostSlots = { humanCheck: 'not-required', 
 // 0.18.1 (2026-12-27): re-read the v0.18.0..v0.18.1 source diff (shared-ui Modal, field-ui PublishModal and tests).
 // The publish dialog now passes closeOnBackdropClick={false} so a backdrop tap cannot discard the amendment draft;
 // no photo/upload helper, public type or rendered layout changed.
-const PINNED = '0.18.1';
+const PINNED = '0.19.0';
 const REREAD = `@inspectorhub/field-ui is no longer ${PINNED}. Before bumping the pin, re-read: this file, src/field/batch-attach.test.ts (it has its own pin and models the photo-batch ordering of field-ui), src/field/uploader-refusal.test.ts, src/media/pending-doc-append.ts against the package's appendPendingPhoto, and src/field/photo-urls.ts against FieldUrls. Then update PINNED here and in batch-attach.test.ts after re-reading.`;
 
 describe('the installed @inspectorhub/field-ui', () => {

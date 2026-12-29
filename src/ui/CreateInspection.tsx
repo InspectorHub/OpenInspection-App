@@ -11,7 +11,7 @@ export interface CreateInspectionProps {
   api: HubApi;
   onBack(): void;
   onCreated(inspectionId: string): void;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
   now?: () => number;
 }
 

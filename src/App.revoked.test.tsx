@@ -7,6 +7,7 @@ import { App } from './App';
 import { createSignedInWorld, rowCounts, seedLocalData, type World } from './app/test-support/world';
 import { setRevoked } from './offline/lock-state';
 import { fakeScheduler } from './offline/test-support/fakes';
+import { onlineNetwork } from './test-support/network';
 
 configure({ asyncUtilTimeout: 5000 });
 
@@ -34,7 +35,7 @@ async function openRevoked(): Promise<World> {
   await seedLocalData(world.db);
   await world.files.write('/p', new Uint8Array([1]));
   await setRevoked(world.db);
-  render(<App open={() => Promise.resolve(world.services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
+  render(<App network={onlineNetwork} open={() => Promise.resolve(world.services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
   return world;
 }
 

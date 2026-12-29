@@ -6,6 +6,7 @@ import type { ReconcileOutcome } from '../../offline/reconciler';
 import type { RefreshSummary } from '../../offline/work-package';
 import { WorkList, type WorkListProps } from '../WorkList';
 import { NOW } from './worklist-world';
+import { onlineNetwork } from '../../test-support/network';
 
 export function reconcileOutcome(patch: Partial<ReconcileOutcome> = {}): ReconcileOutcome {
   return {
@@ -36,7 +37,7 @@ export function refreshSummary(patch: Partial<RefreshSummary> = {}): RefreshSumm
 }
 
 export function renderList(stack: OfflineStack, props: Partial<WorkListProps> = {}) {
-  return render(<WorkList stack={stack} now={() => NOW} locale="en-US" pollMs={0} {...props} />);
+  return render(<WorkList network={onlineNetwork} stack={stack} now={() => NOW} locale="en-US" pollMs={0} {...props} />);
 }
 
 /** The same stack with a status store the test can write to. */

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HubApi, HubDetail } from '../hub/api';
 import { createMemoryKeyValue } from '../platform/kv';
 import { InspectionDetail } from './InspectionDetail';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -65,7 +66,7 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
 
 function renderDetail(api: HubApi, role = 'inspector') {
   return render(
-    <InspectionDetail api={api} kv={createMemoryKeyValue()} origin={ORIGIN} inspectionId="insp-1" role={role} onBack={vi.fn()} onOpenEditor={vi.fn()} />,
+    <InspectionDetail network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} inspectionId="insp-1" role={role} onBack={vi.fn()} onOpenEditor={vi.fn()} />,
   );
 }
 
@@ -184,7 +185,7 @@ describe('InspectionDetail', () => {
     });
     const share = vi.fn(() => Promise.resolve('copied' as const));
     render(
-      <InspectionDetail api={api} kv={createMemoryKeyValue()} origin={ORIGIN} inspectionId="insp-1" role="inspector" onBack={vi.fn()} share={share} />,
+      <InspectionDetail network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} inspectionId="insp-1" role="inspector" onBack={vi.fn()} share={share} />,
     );
     await user.click(await screen.findByRole('button', { name: 'Share payment link' }));
     await waitFor(() => expect(share).toHaveBeenCalledWith('https://example.test/invoice/insp-1?token=secret-token', 'Share payment link'));

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HubApi } from '../hub/api';
 import { AccountScreen } from './AccountScreen';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -39,7 +40,7 @@ describe('AccountScreen', () => {
   it('loads the profile and saves edits through the profile route', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<AccountScreen api={api} onBack={vi.fn()} />);
+    render(<AccountScreen network={onlineNetwork} api={api} onBack={vi.fn()} />);
     expect(await screen.findByDisplayValue('Ivy Inspector')).toBeInTheDocument();
     expect(screen.getByText('ivy@example.test')).toBeInTheDocument();
     const phone = screen.getByLabelText('Phone');
@@ -63,7 +64,7 @@ describe('AccountScreen', () => {
   it('toggles one notification channel and lists what is always sent', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
-    render(<AccountScreen api={api} onBack={vi.fn()} />);
+    render(<AccountScreen network={onlineNetwork} api={api} onBack={vi.fn()} />);
     const sms = await screen.findByRole('checkbox', { name: 'New booking: Text' });
     expect(sms).not.toBeChecked();
     await user.click(sms);
@@ -75,7 +76,7 @@ describe('AccountScreen', () => {
   it('puts the toggle back when the save fails', async () => {
     const user = userEvent.setup();
     const api = fakeApi({ setNotificationPreference: vi.fn(() => Promise.reject(new Error('down'))) });
-    render(<AccountScreen api={api} onBack={vi.fn()} />);
+    render(<AccountScreen network={onlineNetwork} api={api} onBack={vi.fn()} />);
     const email = await screen.findByRole('checkbox', { name: 'New booking: Email' });
     expect(email).toBeChecked();
     await user.click(email);
@@ -86,7 +87,7 @@ describe('AccountScreen', () => {
     const user = userEvent.setup();
     // The default fake is an older server: no push channel, no push checkbox.
     const older = fakeApi();
-    const first = render(<AccountScreen api={older} onBack={vi.fn()} />);
+    const first = render(<AccountScreen network={onlineNetwork} api={older} onBack={vi.fn()} />);
     await screen.findByRole('checkbox', { name: 'New booking: Email' });
     expect(screen.queryByRole('checkbox', { name: 'New booking: Push' })).toBeNull();
     first.unmount();
@@ -101,7 +102,7 @@ describe('AccountScreen', () => {
         }),
       ),
     });
-    render(<AccountScreen api={api} onBack={vi.fn()} />);
+    render(<AccountScreen network={onlineNetwork} api={api} onBack={vi.fn()} />);
     const push = await screen.findByRole('checkbox', { name: 'New booking: Push' });
     expect(push).not.toBeChecked();
     await user.click(push);

@@ -63,8 +63,8 @@ export interface SignedInProps {
   onWiping?(wiping: boolean): void;
   /** Timers of the polling reads (the upload count). Defaults to the real ones. */
   timers?: TimerPort;
-  /** Link state for the editor. Defaults to the device's. */
-  network?: Network;
+  /** The shell's link-state source, forwarded to every screen that reads it. */
+  network: Network;
   desktopSettings?: DesktopSettingsPort;
   diagnostics?: DiagDeps;
   /** Opens the sign-in screen again while this device is still signed in (the session was lost). Without it the work list offers no button. */
@@ -364,7 +364,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           </Screen>
         }
       >
-        <EditorScreen services={services} stack={stack} origin={origin} inspectionId={editing} onExit={back} {...(network === undefined ? {} : { network })} />
+        <EditorScreen services={services} stack={stack} origin={origin} inspectionId={editing} onExit={back} network={network} />
       </Suspense>
       </EditorBoundary>
     );
@@ -380,7 +380,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
             setCreating(false);
             setDetailId(inspectionId);
           }}
-          {...(network === undefined ? {} : { network })}
+          network={network}
         />
         {prompt}
       </>
@@ -407,7 +407,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
                   openInspection(detailId);
                 },
               })}
-          {...(network === undefined ? {} : { network })}
+          network={network}
         />
         {prompt}
       </>
@@ -429,7 +429,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
             setMessageContactId(contactId);
             setTab('messages');
           }}
-          {...(network === undefined ? {} : { network })}
+          network={network}
         />
         {prompt}
       </>
@@ -447,7 +447,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
             openDetail(inspectionId);
           }}
           onUnreadMayChange={refreshUnread}
-          {...(network === undefined ? {} : { network })}
+          network={network}
         />
         {prompt}
       </>
@@ -465,7 +465,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
             setMoreSurface(null);
             openDetail(inspectionId);
           }}
-          {...(network === undefined ? {} : { network })}
+          network={network}
         />
         {prompt}
       </>
@@ -475,7 +475,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   if (moreSurface === 'trash') {
     return (
       <>
-        <TrashScreen api={hubApi} onBack={() => setMoreSurface(null)} {...(network === undefined ? {} : { network })} />
+        <TrashScreen api={hubApi} onBack={() => setMoreSurface(null)} network={network} />
         {prompt}
       </>
     );
@@ -484,7 +484,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   if (moreSurface === 'account') {
     return (
       <>
-        <AccountScreen api={hubApi} onBack={() => setMoreSurface(null)} {...(network === undefined ? {} : { network })} />
+        <AccountScreen api={hubApi} onBack={() => setMoreSurface(null)} network={network} />
         {prompt}
       </>
     );
@@ -539,6 +539,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           onChangeServer={onChangeServer}
           onWiping={onWiping}
           timers={timers}
+          network={network}
           desktop={desktopSettings}
           onNotificationsGranted={registerPush}
         />
@@ -582,7 +583,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     return (
       <>
         {header}
-        <CalendarScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} {...(network === undefined ? {} : { network })} />
+        <CalendarScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} network={network} />
         {tabSpacer}
         {tabBar}
         {drawer}
@@ -603,7 +604,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           files={services.files}
           sharer={services.sharer}
           onUnreadMayChange={refreshUnread}
-          {...(network === undefined ? {} : { network })}
+          network={network}
         />
         {tabSpacer}
         {tabBar}
@@ -684,7 +685,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
           </>
         )
       ) : (
-        <WorkList stack={stack} notices={notices} onOpenInspection={openInspection} onOpenDetail={openDetail} onSignInAgain={onSignInAgain} restoreScrollY={listScrollY.current} onSettings={() => openSettings('work')} settingsRef={settingsTrigger} onExportAll={() => setExporting({})} onExport={(inspectionId) => setExporting({ only: [inspectionId] })} onSnapshot={setWorkSnapshot} />
+        <WorkList network={network} stack={stack} notices={notices} onOpenInspection={openInspection} onOpenDetail={openDetail} onSignInAgain={onSignInAgain} restoreScrollY={listScrollY.current} onSettings={() => openSettings('work')} settingsRef={settingsTrigger} onExportAll={() => setExporting({})} onExport={(inspectionId) => setExporting({ only: [inspectionId] })} onSnapshot={setWorkSnapshot} />
       )}
       <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-base">
         <dt className="text-ih-fg-3">Role</dt>

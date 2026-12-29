@@ -8,6 +8,7 @@ import type { CompatInfo } from '../auth/server-config';
 import { withStatus } from './test-support/worklist-render';
 import { createListWorld, seedPkg, at } from './test-support/worklist-world';
 import { SignedIn } from './SignedIn';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -20,7 +21,7 @@ function compat(over: Partial<CompatInfo>): CompatInfo {
 describe('SignedIn shows the client notices without taking anything away', () => {
   it('control: with nothing asked of the person there is no notice at all', async () => {
     const world = await createSignedInWorld();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
+    render(<SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   });
 
@@ -30,7 +31,7 @@ describe('SignedIn shows the client notices without taking anything away', () =>
     await seedPkg(list.db, { id: 'a', scheduledAt: at(0) });
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+        <SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     act(() => world.services.clientState.applyCompat(world.server.origin, compat({ minSupported: '9.0.0' })));
@@ -42,7 +43,7 @@ describe('SignedIn shows the client notices without taking anything away', () =>
 
   it('server too old: the notice is there, and the screen is otherwise the same', async () => {
     const world = await createSignedInWorld();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
+    render(<SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     act(() => world.services.clientState.applyCompat(world.server.origin, compat({ serverTooOld: true })));
     expect(await screen.findByRole('heading', { level: 2, name: 'Server version too old' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
@@ -56,7 +57,7 @@ describe('one panel owns the update requirement, and it leaves with the requirem
     const { stack, status } = withStatus(list.stack);
     render(
       <OfflineStackContext.Provider value={stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+        <SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     act(() => {
@@ -74,7 +75,7 @@ describe('one panel owns the update requirement, and it leaves with the requirem
     const { stack, status } = withStatus(list.stack);
     render(
       <OfflineStackContext.Provider value={stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+        <SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     act(() => {
@@ -93,7 +94,7 @@ describe('one panel owns the update requirement, and it leaves with the requirem
 describe('the export without a work list says it is unchecked', () => {
   it('when the stack failed to load, the export button says the list cannot be checked with the server first', async () => {
     const world = await createSignedInWorld();
-    render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} stackFailed />);
+    render(<SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} stackFailed />);
     expect(screen.getByRole('button', { name: 'Export unsent data' })).toBeInTheDocument();
     expect(screen.getByText('This export cannot check the list with the server first.')).toBeInTheDocument();
   });
@@ -104,7 +105,7 @@ describe('the export without a work list says it is unchecked', () => {
     await seedPkg(list.db, { id: 'a', scheduledAt: at(0) });
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+        <SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     expect(await screen.findByTestId('row-a')).toBeInTheDocument();
@@ -115,7 +116,7 @@ describe('the export without a work list says it is unchecked', () => {
 describe('heading order', () => {
   it('the first-level heading comes before every second-level notice heading, with and without an offline stack', async () => {
     const world = await createSignedInWorld();
-    const plain = render(<SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
+    const plain = render(<SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     act(() => world.services.clientState.applyCompat(world.server.origin, compat({ minSupported: '9.0.0', serverTooOld: true })));
     await screen.findByRole('heading', { level: 2, name: 'Update required' });
     const order = (): number[] => screen.getAllByRole('heading').map((h) => Number(h.tagName.slice(1)));
@@ -125,7 +126,7 @@ describe('heading order', () => {
     const list = await createListWorld();
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+        <SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     await screen.findByRole('heading', { level: 2, name: 'Update required' });

@@ -7,13 +7,14 @@ import { App } from './App';
 import { createSignedInWorld, restartOffline, seedLocalData, type World } from './app/test-support/world';
 import { DAY_MS } from './offline/lock';
 import { fakeScheduler } from './offline/test-support/fakes';
+import { onlineNetwork } from './test-support/network';
 
 configure({ asyncUtilTimeout: 5000 });
 afterEach(cleanup);
 
 async function clearFromSettings(world: World) {
   const scheduler = fakeScheduler();
-  render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={scheduler} />);
+  render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={scheduler} />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Settings' }));
   await user.click(await screen.findByRole('button', { name: 'Clear local data' }));
@@ -67,7 +68,7 @@ describe('Clear local data from Settings', () => {
   it('control: before any clear the same screen is watched by the lock check', async () => {
     const world = await createSignedInWorld();
     const scheduler = fakeScheduler();
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={scheduler} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={scheduler} />);
     await screen.findByRole('button', { name: 'Settings' });
     await waitFor(() => expect(scheduler.active()).toBe(1));
   });
