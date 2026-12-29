@@ -83,9 +83,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mount(over: { stack?: OfflineStack; inspectionId?: string; onExit?: () => void; registry?: ReturnType<typeof createEditorRegistry>; network?: Network | null } = {}): ReactNode {
+function mount(over: { stack?: OfflineStack; inspectionId?: string; onExit?: () => void; registry?: ReturnType<typeof createEditorRegistry>; network?: Network } = {}): ReactNode {
   return (
-    <EditorScreen services={world.services} stack={over.stack ?? stack} origin={world.server.origin} inspectionId={over.inspectionId ?? INSPECTION} onExit={over.onExit ?? vi.fn()} {...(over.network === null ? {} : { network: over.network ?? network })} {...(over.registry === undefined ? {} : { registry: over.registry })} />
+    <EditorScreen network={over.network ?? network} services={world.services} stack={over.stack ?? stack} origin={world.server.origin} inspectionId={over.inspectionId ?? INSPECTION} onExit={over.onExit ?? vi.fn()} {...(over.registry === undefined ? {} : { registry: over.registry })} />
   );
 }
 
@@ -123,42 +123,6 @@ describe('the editor screen link state', () => {
     expect(listeners.size).toBe(0);
   });
 
-  it.each([true, false])('without an adapter, starts with navigator.onLine=%s', async (online) => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
-    render(mount({ network: null }));
-    await screen.findByTestId('address');
-    expect(currentSource().isOnline()).toBe(online);
-  });
-
-  it('without an adapter, follows browser link changes and disposes both browser listeners', async () => {
-    const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    const add = vi.spyOn(window, 'addEventListener');
-    const remove = vi.spyOn(window, 'removeEventListener');
-    const view = render(mount({ network: null }));
-    await screen.findByTestId('address');
-    const source = currentSource();
-    const seen: boolean[] = [];
-    source.onOnlineChange((online) => seen.push(online));
-    const stopped: boolean[] = [];
-    const stop = source.onOnlineChange((online) => stopped.push(online));
-    stop();
-    link.mockReturnValue(true);
-    act(() => window.dispatchEvent(new Event('online')));
-    expect(source.isOnline()).toBe(true);
-    link.mockReturnValue(false);
-    act(() => window.dispatchEvent(new Event('offline')));
-    expect(source.isOnline()).toBe(false);
-    expect(seen).toEqual([true, false]);
-    expect(stopped).toEqual([]);
-    const browserListeners = add.mock.calls.filter(([event]) => event === 'online' || event === 'offline');
-    expect(browserListeners.map(([event]) => event).sort()).toEqual(['offline', 'online']);
-    view.unmount();
-    for (const [event, listener] of browserListeners) expect(remove).toHaveBeenCalledWith(event, listener);
-    link.mockReturnValue(true);
-    act(() => window.dispatchEvent(new Event('online')));
-    expect(source.isOnline()).toBe(false);
-    expect(seen).toEqual([true, false]);
-  });
 });
 
 describe('the editor screen', () => {
@@ -334,7 +298,8 @@ describe('the editor screen while a required update turns editing off', () => {
     expect(screen.queryByText(READ_ONLY_NOTICE)).toBeNull();
     expect(screen.getByTestId('read-only')).toHaveTextContent('false');
   });
-});
+});
+
 
 /** Lays the server's lock fields over the cached inspection answer, as the work-package refresher stores them. */
 async function cacheLock(lock: Record<string, unknown>): Promise<void> {

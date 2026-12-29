@@ -37,8 +37,8 @@ export interface WorkListProps {
   onExport?: (inspectionId: string) => void;
   /** Opens the export of everything on the device, from the header. Without it the header offers none. */
   onExportAll?: () => void;
-  /** Link state. Without it the page's own online and offline events are used. */
-  network?: Pick<Network, 'online' | 'onChange'>;
+  /** Link state, supplied by the shell. */
+  network: Pick<Network, 'online' | 'onChange'>;
   now?: () => number;
   /** The language of the relative and calendar wording. Defaults to the interface language (`FORMAT_LOCALE`), never the device's. */
   locale?: string;

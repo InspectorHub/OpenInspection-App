@@ -9,6 +9,7 @@ import { saveIdentity, writeDeviceState } from '../auth/server-config';
 import { countAtRisk } from '../offline/at-risk';
 import { atRiskLines } from './ClearLocalDataControl';
 import { SignIn } from './SignIn';
+import { onlineNetwork } from '../test-support/network';
 
 configure({ asyncUtilTimeout: 5000 });
 afterEach(cleanup);
@@ -29,7 +30,7 @@ async function mismatchScreen(mismatch: IdentityMismatch, options: { unsent: boo
   }
   vi.spyOn(world.services.flow, 'signIn').mockRejectedValue(new AuthError('identity_mismatch', undefined, mismatch));
   const onWiping = vi.fn<(wiping: boolean) => void>();
-  render(<SignIn services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} onWiping={onWiping} />);
+  render(<SignIn network={onlineNetwork} services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} onWiping={onWiping} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
   const panel = await screen.findByRole('alert');
@@ -54,7 +55,7 @@ describe('SignIn when the account is not the one whose data is on the device', (
     await saveIdentity(world.db, { userId: 'u1', tenantId: 't1', role: 'inspector' });
     await writeDeviceState(world.db, 'identity_origin', ORIGIN);
     vi.spyOn(world.services.flow, 'signIn').mockRejectedValue(new AuthError('identity_mismatch', undefined, SAME_COMPANY));
-    render(<SignIn services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
+    render(<SignIn network={onlineNetwork} services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
     const panel = await screen.findByRole('alert');
     expect(panel).toHaveTextContent(/same company/i);
@@ -77,7 +78,7 @@ describe('SignIn when the account is not the one whose data is on the device', (
     const world = await createWorld();
     await saveIdentity(world.db, { userId: 'u1', tenantId: 't1', role: 'owner' });
     vi.spyOn(world.services.flow, 'signIn').mockRejectedValue(new AuthError('identity_mismatch', undefined, OTHER_COMPANY));
-    render(<SignIn services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
+    render(<SignIn network={onlineNetwork} services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('a server this version of the app did not record')).toBeInTheDocument();
   });
@@ -134,7 +135,7 @@ describe('SignIn when the account is not the one whose data is on the device', (
   it('control: the same error without the detail still shows the fixed one-line message and no recovery panel', async () => {
     const world = await createWorld();
     vi.spyOn(world.services.flow, 'signIn').mockRejectedValue(new AuthError('identity_mismatch'));
-    render(<SignIn services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
+    render(<SignIn network={onlineNetwork} services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This device holds data for a different account.');
     expect(screen.queryByRole('button', { name: "Keep this device's data" })).toBeNull();

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderList } from './test-support/worklist-render';
 import { at, createListWorld, NOW, seedPkg } from './test-support/worklist-world';
 import { WorkList } from './WorkList';
+import { onlineNetwork } from '../test-support/network';
 
 let scrollTo: ReturnType<typeof vi.fn>;
 
@@ -44,7 +45,7 @@ describe('the work list restores the scroll position it is given', () => {
     const view = renderList(world.stack, { restoreScrollY: 480 });
     await screen.findByTestId('row-a');
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    view.rerender(<WorkList stack={world.stack} now={() => NOW} locale="en-US" pollMs={0} restoreScrollY={900} />);
+    view.rerender(<WorkList network={onlineNetwork} stack={world.stack} now={() => NOW} locale="en-US" pollMs={0} restoreScrollY={900} />);
     expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 

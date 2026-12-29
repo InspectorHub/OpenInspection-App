@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HubError, type HubApi } from '../hub/api';
 import { MessagesScreen } from './MessagesScreen';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -56,7 +57,7 @@ describe('MessagesScreen', () => {
   it('lists threads with unread counts, opens one and replies', async () => {
     const api = fakeApi();
     const user = userEvent.setup();
-    render(<MessagesScreen api={api} />);
+    render(<MessagesScreen network={onlineNetwork} api={api} />);
     expect(await screen.findByRole('button', { name: /Jane Doe, 2 unread/ })).toBeInTheDocument();
     expect(screen.getByText(/Can we move to Friday\?/)).toBeInTheDocument();
 
@@ -71,7 +72,7 @@ describe('MessagesScreen', () => {
 
   it('says plainly when the role cannot use messages', async () => {
     const api = fakeApi({ listThreads: vi.fn(() => Promise.reject(new HubError('refused', 403))) });
-    render(<MessagesScreen api={api} />);
+    render(<MessagesScreen network={onlineNetwork} api={api} />);
     expect(await screen.findByText(/not available for your role/)).toBeInTheDocument();
   });
 
@@ -86,7 +87,7 @@ describe('MessagesScreen', () => {
       removeCache: vi.fn(() => Promise.resolve()),
     };
     const sharer = { share: vi.fn(() => Promise.resolve()) };
-    render(<MessagesScreen api={api} initialContactId="c1" files={files} sharer={sharer} />);
+    render(<MessagesScreen network={onlineNetwork} api={api} initialContactId="c1" files={files} sharer={sharer} />);
     const link = await screen.findByRole('link', { name: /floor-plan\.pdf/ });
     await user.click(link);
     expect(api.downloadMessageAttachment).toHaveBeenCalledWith('c1', 'a1');

@@ -9,6 +9,7 @@ import { createMemoryKeyValue } from '../platform/kv';
 import { CalendarScreen, addDays, civilDay, weekStart } from './CalendarScreen';
 import { HubError } from '../hub/api';
 import { TabBar } from './TabBar';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -37,7 +38,7 @@ describe('CalendarScreen', () => {
       { id: 'b', address: '2 Oak Ave', clientName: 'Ben', status: 'confirmed', date: '2026-12-18', publishedVersionNumber: null, startMs: null, rawDate: '2026-12-18', inspectorId: null, inspectorName: null },
       { id: 'a', address: '1 Main St', clientName: 'Jane', status: 'scheduled', date: '2026-12-17', publishedVersionNumber: 2, startMs: null, rawDate: '2026-12-17', inspectorId: null, inspectorName: null },
     ]);
-    render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={onOpenDetail} now={() => NOW} />);
+    render(<CalendarScreen network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={onOpenDetail} now={() => NOW} />);
     expect(await screen.findByRole('button', { name: 'Details: 1 Main St' })).toBeInTheDocument();
     expect(screen.getByText(/Jane · Scheduled · Published v2/)).toBeInTheDocument();
     expect(api.listSchedule).toHaveBeenCalledWith('2026-12-14', '2026-12-20');
@@ -54,14 +55,14 @@ describe('CalendarScreen', () => {
       NOW - 3_600_000,
     );
     const api = { listSchedule: vi.fn(() => Promise.reject(new Error('down'))) } as unknown as HubApi;
-    render(<CalendarScreen api={api} kv={kv} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
+    render(<CalendarScreen network={onlineNetwork} api={api} kv={kv} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
     expect(await screen.findByText(/Saved copy from/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Details: 1 Main St' })).toBeInTheDocument();
   });
 
   it('says the schedule could not be loaded when there is no saved copy', async () => {
     const api = { listSchedule: vi.fn(() => Promise.reject(new Error('down'))) } as unknown as HubApi;
-    render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
+    render(<CalendarScreen network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
     expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument());
   });
@@ -80,7 +81,7 @@ describe('CalendarScreen reschedule', () => {
       reschedule,
       listInspectors: vi.fn(() => Promise.reject(new HubError('refused', 403))),
     } as unknown as HubApi;
-    render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
+    render(<CalendarScreen network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
     await user.click(await screen.findByRole('button', { name: 'Reschedule: 1 Main St' }));
     const dateField = screen.getByLabelText('New date');
     expect(dateField).toHaveValue('2026-12-17');
@@ -103,7 +104,7 @@ describe('CalendarScreen reschedule', () => {
       reschedule: vi.fn(() => Promise.reject(new HubError('refused', 409))),
       listInspectors: vi.fn(() => Promise.reject(new HubError('refused', 403))),
     } as unknown as HubApi;
-    render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
+    render(<CalendarScreen network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
     await user.click(await screen.findByRole('button', { name: 'Reschedule: 1 Main St' }));
     await user.click(screen.getByRole('button', { name: 'Save new time' }));
     expect(await screen.findByText(/overlaps other work/)).toBeInTheDocument();
@@ -130,7 +131,7 @@ describe('CalendarScreen reassign', () => {
         ]),
       ),
     } as unknown as HubApi;
-    render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
+    render(<CalendarScreen network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
     expect(await screen.findByText(/Ivy Inspector/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reschedule: 1 Main St' }));
     const picker = await screen.findByLabelText('Inspector');
@@ -152,7 +153,7 @@ describe('CalendarScreen reassign', () => {
       reschedule: vi.fn(() => Promise.resolve()),
       listInspectors: vi.fn(() => Promise.reject(new HubError('refused', 403))),
     } as unknown as HubApi;
-    render(<CalendarScreen api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
+    render(<CalendarScreen network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
     await user.click(await screen.findByRole('button', { name: 'Reschedule: 1 Main St' }));
     expect(screen.queryByLabelText('Inspector')).toBeNull();
     expect(screen.getByLabelText('New date')).toBeInTheDocument();

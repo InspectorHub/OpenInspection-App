@@ -9,6 +9,7 @@ import { backRegistry, pressBack } from './back-button';
 import { Locked } from './Locked';
 import { ServerSetup } from './ServerSetup';
 import { SignIn } from './SignIn';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -21,7 +22,7 @@ const press = (exit = vi.fn()): (() => void) => {
 describe('the back key on the sign-in screens', () => {
   it('sign-in at the root: the back key leaves the app (nothing to go back to)', async () => {
     const world = await createWorld();
-    render(<SignIn services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
+    render(<SignIn network={onlineNetwork} services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
     const exit = vi.fn();
     press(exit);
     expect(exit).toHaveBeenCalledTimes(1);
@@ -30,7 +31,7 @@ describe('the back key on the sign-in screens', () => {
   it('sign-in reached from the lock screen: the back key is the Back button', async () => {
     const world = await createWorld();
     const onBack = vi.fn();
-    render(<SignIn services={world.services} origin={ORIGIN} relogin notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} onBack={onBack} />);
+    render(<SignIn network={onlineNetwork} services={world.services} origin={ORIGIN} relogin notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} onBack={onBack} />);
     const exit = vi.fn();
     press(exit);
     expect(onBack).toHaveBeenCalledTimes(1);
@@ -41,7 +42,7 @@ describe('the back key on the sign-in screens', () => {
     let held: HeldAuthSession | null = null;
     const world = await createWorld({ authSession: (server) => (held = createHeldAuthSession(server)) });
     const onBack = vi.fn();
-    render(<SignIn services={world.services} origin={ORIGIN} relogin notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} onBack={onBack} />);
+    render(<SignIn network={onlineNetwork} services={world.services} origin={ORIGIN} relogin notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} onBack={onBack} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect((held as HeldAuthSession | null)?.opened).toBe(1));
     const exit = vi.fn();

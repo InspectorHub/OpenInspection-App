@@ -7,6 +7,7 @@ import { createSignedInWorld, type World } from '../app/test-support/world';
 import { Locked } from './Locked';
 import { ServerSetup } from './ServerSetup';
 import { SignIn } from './SignIn';
+import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
@@ -25,7 +26,7 @@ type Screen = 'locked' | 'sign-in' | 'server-setup';
 function show(kind: Screen, world: World, s: AppServices): void {
   const origin = world.server.origin;
   if (kind === 'locked') render(<Locked services={s} origin={origin} reason="expired" onOutcome={vi.fn()} onSignInRequired={vi.fn()} onCleared={vi.fn()} />);
-  else if (kind === 'sign-in') render(<SignIn services={s} origin={origin} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
+  else if (kind === 'sign-in') render(<SignIn network={onlineNetwork} services={s} origin={origin} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
   else render(<ServerSetup services={s} onConnected={vi.fn()} devHttpSwitch={false} initialUrl="" />);
 }
 

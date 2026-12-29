@@ -15,7 +15,7 @@ export interface MessagesScreenProps {
   api: HubApi;
   /** A conversation to open straight away (from a contact), if any. */
   initialContactId?: string | null;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
   /** Told after a conversation is read or a reply lands, so unread badges can refresh. */
   onUnreadMayChange?(): void;
   /** Where a downloaded attachment is staged for the system viewer. Without both, opening one says it cannot. */

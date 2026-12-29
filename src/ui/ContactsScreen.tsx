@@ -16,7 +16,7 @@ export interface ContactsScreenProps {
   onOpenDetail(inspectionId: string): void;
   /** Opens the conversation with this contact. */
   onMessage(contactId: string): void;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
 }
 
 function typeLabel(type: string, strings: ShellStrings): string {

@@ -14,6 +14,7 @@ import { DAY_MS } from './offline/lock';
 import { setRevoked } from './offline/lock-state';
 import { fakeAppState, fakeScheduler } from './offline/test-support/fakes';
 import { fakeNetwork } from './offline/test-support/replay-world';
+import { onlineNetwork } from './test-support/network';
 
 configure({ asyncUtilTimeout: 5000 });
 
@@ -80,7 +81,7 @@ describe('the offline stack follows the signed-in screen', () => {
   it('builds one stack for a signed-in launch, starts it, and hands it to the work screen through context', async () => {
     const world = await createSignedInWorld();
     const { factory, stacks, network } = rig(world);
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
     await waitFor(() => expect(screen.getByTestId('stack-account')).toHaveTextContent(/^tenant-[^/]+\/user-[^/]+$/));
     expect(factory).toHaveBeenCalledTimes(1);
     const input = factory.mock.calls[0]?.[0];
@@ -92,7 +93,7 @@ describe('the offline stack follows the signed-in screen', () => {
 
   it('builds none when no factory is given', async () => {
     const world = await createSignedInWorld();
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} />);
     expect(await screen.findByTestId('stack-account')).toHaveTextContent('none');
   });
 
@@ -101,7 +102,7 @@ describe('the offline stack follows the signed-in screen', () => {
     const { factory, stacks } = rig(world);
     render(
       <StrictMode>
-        <App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />
+        <App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />
       </StrictMode>,
     );
     await settledStack(stacks);
@@ -112,7 +113,7 @@ describe('the offline stack follows the signed-in screen', () => {
   it('sign-out stops it: no listener and no timer remains, and the sign-in screen holds none', async () => {
     const world = await createSignedInWorld();
     const { factory, stacks, network, timers } = rig(world);
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
     await settledStack(stacks);
     expect(network.listeners()).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole('button', { name: 'leave' }));
@@ -127,7 +128,7 @@ describe('the offline stack follows the signed-in screen', () => {
     const world = await createSignedInWorld();
     world.clock.advance(31 * DAY_MS);
     const { factory } = rig(world);
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
     await screen.findByRole('heading', { name: 'Verification needed' });
     expect(factory).not.toHaveBeenCalled();
   });
@@ -136,7 +137,7 @@ describe('the offline stack follows the signed-in screen', () => {
     const world = await createSignedInWorld();
     await setRevoked(world.db);
     const { factory } = rig(world);
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
     await screen.findByText(/This data belongs to your company/);
     expect(factory).not.toHaveBeenCalled();
   });
@@ -145,7 +146,7 @@ describe('the offline stack follows the signed-in screen', () => {
     const world = await createSignedInWorld();
     const scheduler = fakeScheduler();
     const { factory, stacks, network, timers } = rig(world);
-    render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={scheduler} appState={fakeAppState()} offline={factory} />);
+    render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={scheduler} appState={fakeAppState()} offline={factory} />);
     await settledStack(stacks);
     await waitFor(() => expect(scheduler.active()).toBe(1));
 
@@ -171,7 +172,7 @@ describe('the offline stack follows the signed-in screen', () => {
   it('unmounting the app stops the stack', async () => {
     const world = await createSignedInWorld();
     const { factory, stacks, network } = rig(world);
-    const view = render(<App open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
+    const view = render(<App network={onlineNetwork} open={() => Promise.resolve(restartOffline(world).services)} allowInsecureHttp={false} scheduler={fakeScheduler()} offline={factory} />);
     await settledStack(stacks);
     view.unmount();
     await waitFor(() => expect(stacks[0]?.isStopped()).toBe(true));

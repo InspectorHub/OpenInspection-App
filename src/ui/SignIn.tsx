@@ -29,8 +29,8 @@ export interface SignInProps {
   onWiping?(wiping: boolean): void;
   /** Present when this screen was reached from the lock screen: returns to it, with the lock evaluated again. */
   onBack?(): void;
-  /** Link state. Without it the page's own online and offline events are used. */
-  network?: Pick<Network, 'online' | 'onChange'>;
+  /** Link state, supplied by the shell. */
+  network: Pick<Network, 'online' | 'onChange'>;
   /** The timers behind the sign-in countdown. Defaults to the real ones. */
   timers?: TimerPort;
 }

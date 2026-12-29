@@ -9,7 +9,7 @@ import { useOnline } from './worklist/useOnline';
 export interface AccountScreenProps {
   api: HubApi;
   onBack(): void;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
 }
 
 const CHANNELS: NotificationChannel[] = ['email', 'sms', 'in_app', 'push'];

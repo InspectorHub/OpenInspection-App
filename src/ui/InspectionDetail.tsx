@@ -34,7 +34,7 @@ export interface InspectionDetailProps {
   onBack(): void;
   /** Opens the offline editor. Absent for staff, whose work is booking and delivery. */
   onOpenEditor?: () => void;
-  network?: Pick<Network, 'online' | 'onChange'>;
+  network: Pick<Network, 'online' | 'onChange'>;
   /** Local confirmation for a publish or a send finished here. Absent means silent. */
   notifier?: LocalNotifier;
   now?: () => number;
@@ -306,7 +306,7 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
           inspectionId={inspectionId}
           onBack={() => setSigning(false)}
           onSigned={() => setReloads((count) => count + 1)}
-          {...(network === undefined ? {} : { network })}
+          network={network}
         />
       </Screen>
     );

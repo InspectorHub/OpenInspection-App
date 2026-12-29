@@ -8,6 +8,7 @@ import { createSignedInWorld } from '../app/test-support/world';
 import { createPush, type PushPluginLike } from '../platform/push';
 import { at, createListWorld, seedPkg } from './test-support/worklist-world';
 import { SignedIn } from './SignedIn';
+import { onlineNetwork } from '../test-support/network';
 
 vi.mock('./EditorScreen', () => ({
   EditorScreen: ({ inspectionId, onExit }: { inspectionId: string; onExit(): void }) => (
@@ -50,7 +51,7 @@ describe('SignedIn push registration and taps', () => {
     const fake = plugin();
     const push = createPush(fake, 'android');
     const services = { ...world.services, push };
-    render(<SignedIn services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
+    render(<SignedIn network={onlineNetwork} services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     await waitFor(() => expect(fake.register).toHaveBeenCalled());
     act(() => fake.emit('registration', { value: 'token-1' }));
     await waitFor(() => expect(world.fetched.some((url) => url.endsWith('/api/notifications/devices'))).toBe(true));
@@ -77,7 +78,7 @@ describe('SignedIn push registration and taps', () => {
     await push.start(() => Promise.resolve({ pushConfigured: true }), world.server.origin);
     fake.tap({ entityType: 'inspection', entityId: 'insp-1', notificationId: 'n1' });
     const services = { ...world.services, push };
-    render(<SignedIn services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
+    render(<SignedIn network={onlineNetwork} services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />);
     expect(await screen.findByRole('heading', { name: 'Inspection details' })).toBeInTheDocument();
   });
 
@@ -91,7 +92,7 @@ describe('SignedIn push registration and taps', () => {
     const services = { ...world.services, push };
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+        <SignedIn network={onlineNetwork} services={services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     const user = userEvent.setup();

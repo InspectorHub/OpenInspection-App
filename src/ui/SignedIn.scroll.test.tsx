@@ -7,6 +7,7 @@ import { OfflineStackContext } from '../app/stack-context';
 import { createSignedInWorld } from '../app/test-support/world';
 import { at, createListWorld, seedPkg } from './test-support/worklist-world';
 import { SignedIn } from './SignedIn';
+import { onlineNetwork } from '../test-support/network';
 
 // The editor itself is tested elsewhere; here only where the page is scrolled to when it opens and when it closes.
 vi.mock('./EditorScreen', () => ({
@@ -43,7 +44,7 @@ async function mount() {
   await seedPkg(list.db, { id: 'a', scheduledAt: at(0) });
   render(
     <OfflineStackContext.Provider value={list.stack}>
-      <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+      <SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
     </OfflineStackContext.Provider>,
   );
   await screen.findByTestId('row-a');

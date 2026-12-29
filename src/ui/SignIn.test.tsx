@@ -9,6 +9,8 @@ import { AUTH_ERROR_CODES, AUTH_ERROR_MESSAGES, AuthError } from '../auth/errors
 import type { SignInResult } from '../auth/pkce-login';
 import { createManualTimers } from '../collab/test-support/manual-timers';
 import { formatSignInCountdown, SignIn } from './SignIn';
+import { onlineNetwork } from '../test-support/network';
+import { fakeNetwork } from '../offline/test-support/replay-world';
 
 afterEach(cleanup);
 
@@ -22,7 +24,7 @@ interface Rendered {
   onChangeServer: ReturnType<typeof vi.fn<() => void>>;
 }
 
-async function renderSignIn(options: { relogin?: boolean; notices?: ('server_too_old' | 'update_required' | 'update_available')[]; held?: boolean; downloadUrl?: string | null; openExternal?: (url: string) => Promise<void> } = {}): Promise<Rendered> {
+async function renderSignIn(options: { relogin?: boolean; notices?: ('server_too_old' | 'update_required' | 'update_available')[]; held?: boolean; downloadUrl?: string | null; openExternal?: (url: string) => Promise<void>; network?: { online(): Promise<boolean>; onChange(cb: (online: boolean) => void): () => void } } = {}): Promise<Rendered> {
   let held: HeldAuthSession | null = null;
   const world = await createWorld({
     authSession: options.held === false ? undefined : (server) => (held = createHeldAuthSession(server)),
@@ -30,7 +32,7 @@ async function renderSignIn(options: { relogin?: boolean; notices?: ('server_too
   if (options.openExternal !== undefined) world.services.openExternal = options.openExternal;
   const onSignedIn = vi.fn<(result: SignInResult) => void>();
   const onChangeServer = vi.fn<() => void>();
-  render(<SignIn services={world.services} origin={ORIGIN} relogin={options.relogin ?? false} notices={options.notices ?? []} {...(options.downloadUrl === undefined ? {} : { downloadUrl: options.downloadUrl })} onSignedIn={onSignedIn} onChangeServer={onChangeServer} />);
+  render(<SignIn network={options.network ?? onlineNetwork} services={world.services} origin={ORIGIN} relogin={options.relogin ?? false} notices={options.notices ?? []} {...(options.downloadUrl === undefined ? {} : { downloadUrl: options.downloadUrl })} onSignedIn={onSignedIn} onChangeServer={onChangeServer} />);
   return { world, held, onSignedIn, onChangeServer };
 }
 
@@ -130,7 +132,7 @@ describe('SignIn button', () => {
       };
       const app = { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) };
       const world = await createWorld({ authSession: () => createAndroidAuthSession({ browser, app }) });
-      render(<SignIn services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
+      render(<SignIn network={onlineNetwork} services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} />);
       return { finish, opened: () => opened };
     }
 
@@ -217,7 +219,7 @@ describe('SignIn expiry countdown', () => {
   async function renderWaiting() {
     const timers = createManualTimers();
     const world = await createWorld({ authSession: (server) => createHeldAuthSession(server) });
-    render(<SignIn services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} timers={timers} />);
+    render(<SignIn network={onlineNetwork} services={world.services} origin={ORIGIN} relogin={false} notices={[]} onSignedIn={vi.fn()} onChangeServer={vi.fn()} timers={timers} />);
     return { world, timers };
   }
 
@@ -264,30 +266,20 @@ describe('SignIn expiry countdown', () => {
 
 describe('SignIn offline', () => {
   it('tapping Sign in with no link says so and never opens the browser', async () => {
-    const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    try {
-      const { world, held } = await renderSignIn();
-      const signIn = vi.spyOn(world.services.flow, 'signIn');
-      await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
-      const alert = await screen.findByRole('alert');
-      expect(alert).toHaveTextContent(/need an internet connection to sign in/i);
-      expect(alert).toHaveTextContent(/work on this device is safe/i);
-      expect(signIn).not.toHaveBeenCalled();
-      expect(held?.opened).toBe(0);
-    } finally {
-      link.mockRestore();
-    }
+    const { world, held } = await renderSignIn({ network: fakeNetwork(false) });
+    const signIn = vi.spyOn(world.services.flow, 'signIn');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/need an internet connection to sign in/i);
+    expect(alert).toHaveTextContent(/work on this device is safe/i);
+    expect(signIn).not.toHaveBeenCalled();
+    expect(held?.opened).toBe(0);
   });
 
   it('control: with a link the sign-in opens', async () => {
-    const link = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-    try {
-      const { held } = await renderSignIn();
-      await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
-      await vi.waitFor(() => expect(held?.opened).toBe(1));
-    } finally {
-      link.mockRestore();
-    }
+    const { held } = await renderSignIn({ network: fakeNetwork(true) });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+    await vi.waitFor(() => expect(held?.opened).toBe(1));
   });
 });
 

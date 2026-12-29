@@ -51,8 +51,8 @@ export interface EditorStatusProps {
   inspectionId?: string;
   /** Retries every failed upload on this device. Without it there is no Retry: the work list's panel is the only way. */
   onRetry?(): Promise<void>;
-  /** Link state source. Without one the page's own online and offline events are used. */
-  network?: Pick<Network, 'online' | 'onChange'> | undefined;
+  /** Link state source, supplied by the shell. */
+  network: Pick<Network, 'online' | 'onChange'>;
   timers?: TimerPort | undefined;
 }
 

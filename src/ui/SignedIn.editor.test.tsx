@@ -8,6 +8,7 @@ import { createSignedInWorld } from '../app/test-support/world';
 import { at, createListWorld, seedPkg } from './test-support/worklist-world';
 import { EDITOR_UNAVAILABLE } from './EditorBoundary';
 import { SignedIn } from './SignedIn';
+import { onlineNetwork } from '../test-support/network';
 
 // What the screen does is tested with it; here only how the work list reaches it and gets back.
 vi.mock('./EditorScreen', () => ({
@@ -33,7 +34,7 @@ describe('SignedIn opens the editor from the work list', () => {
     await seedPkg(list.db, { id: 'b', scheduledAt: at(1) });
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+        <SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     const user = userEvent.setup();
@@ -59,7 +60,7 @@ describe('SignedIn when the editor chunk cannot be loaded', () => {
     await seedPkg(list.db, { id: 'a', scheduledAt: at(0) });
     render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
+        <SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} />
       </OfflineStackContext.Provider>,
     );
     const user = userEvent.setup();
@@ -92,7 +93,7 @@ describe('SignedIn reopens the editor after a lock', () => {
   function renderSignedIn(world: Awaited<ReturnType<typeof createSignedInWorld>>, list: Awaited<ReturnType<typeof createListWorld>>, memory: { current: string | null }) {
     return render(
       <OfflineStackContext.Provider value={list.stack}>
-        <SignedIn services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} editingMemory={memory} />
+        <SignedIn network={onlineNetwork} services={world.services} origin={world.server.origin} identity={identity} onSignedOut={vi.fn()} onChangeServer={vi.fn()} editingMemory={memory} />
       </OfflineStackContext.Provider>,
     );
   }
