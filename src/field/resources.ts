@@ -1,7 +1,7 @@
 import type { FieldResources } from '@inspectorhub/field-ui';
 import { createCommentsLibrary, createCostItems, createPrefs, createRepairItems } from './resources-library';
 import { createMediaPool, createTemplateSearch } from './resources-media';
-import { createAiAssist, createPublishReadiness, createVersionHistory } from './resources-misc';
+import { createAiAssist, createEquipmentCheck, createPublishReadiness, createVersionHistory } from './resources-misc';
 import { createItemTags, type ItemTagsHooks } from './resources-tags';
 import type { ResourceDeps } from './resources-shared';
 
@@ -25,6 +25,7 @@ export function createResources(deps: ResourceDeps, hooks: ItemTagsHooks = {}): 
     repairItems: createRepairItems(deps),
     mediaPool: createMediaPool(deps),
     aiAssist: createAiAssist(deps),
+    equipmentCheck: createEquipmentCheck(deps),
     publishReadiness: createPublishReadiness(deps),
     templateSearch: createTemplateSearch(deps),
     versionHistory: createVersionHistory(deps),

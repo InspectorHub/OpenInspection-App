@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MESSAGES } from './messages';
-import { createAiAssist, createPublishReadiness, createVersionHistory } from './resources-misc';
+import { createAiAssist, createEquipmentCheck, createPublishReadiness, createVersionHistory } from './resources-misc';
 import { resourceWorld } from './test-support/resource-world';
 import { reply } from './test-support/scripted-api';
 
@@ -121,5 +121,111 @@ describe('AI assist', () => {
     w.state.online = false;
     expect(await ai.run({ intent: 'assist', payload: { text: 'x' } })).toEqual({ ok: false, error: MESSAGES.needsConnection });
     expect(w.api.calls).toHaveLength(1);
+  });
+});
+
+describe('equipment recall check', () => {
+  const input = { brand: 'Acme', model: 'WH-50', serial: 'S123', equipmentType: 'water_heater', manufactureYear: 2020 };
+  const notice = {
+    id: 'cpsc:1',
+    number: '26-101',
+    title: 'Acme Water Heaters Recalled',
+    date: '2026-01-15',
+    hazard: 'Fire hazard',
+    remedy: 'Stop using it',
+    url: 'https://www.cpsc.gov/Recalls/2026/acme',
+    match: 'model',
+  };
+
+  it('posts the nameplate to the recall-check route and answers the house envelope verdict', async () => {
+    const w = await resourceWorld({ answers: [reply(200, { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [notice] } })] });
+    expect(await createEquipmentCheck(w.deps).run(input)).toEqual({ ok: true, tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [notice] });
+    expect(w.api.calls[0]).toMatchObject({ method: 'POST', path: '/api/equipment/recall-check', json: input, timeoutMs: 10_000 });
+  });
+
+  it('accepts a notice whose number, date and url are null, as the API schema allows', async () => {
+    const bare = { ...notice, number: null, date: null, url: null, hazard: null, remedy: null };
+    const w = await resourceWorld({ answers: [reply(200, { success: true, data: { tier: 'possible', dataAsOf: null, stale: true, notices: [bare] } })] });
+    expect(await createEquipmentCheck(w.deps).run(input)).toEqual({
+      ok: true,
+      tier: 'possible',
+      dataAsOf: null,
+      stale: true,
+      notices: [{ id: 'cpsc:1', number: null, title: notice.title, date: null, url: null, match: 'model' }],
+    });
+  });
+
+  it('reads an absent or empty nullable notice field as null, and accepts a bare result envelope', async () => {
+    const rest = { id: notice.id, title: notice.title, hazard: notice.hazard, remedy: notice.remedy, match: notice.match };
+    const w = await resourceWorld({
+      answers: [
+        reply(200, { ok: true, tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ ...rest, number: '', date: '' }] }),
+      ],
+    });
+    expect(await createEquipmentCheck(w.deps).run(input)).toEqual({
+      ok: true,
+      tier: 'recall',
+      dataAsOf: '2026-12-29',
+      stale: false,
+      notices: [{ id: 'cpsc:1', number: null, title: notice.title, date: null, hazard: notice.hazard, remedy: notice.remedy, url: null, match: 'model' }],
+    });
+  });
+
+  it('fails closed on a malformed conclusion instead of quoting half of it', async () => {
+    const bodies: unknown[] = [
+      { success: true, data: { tier: 'safe', dataAsOf: '2026-12-29', stale: false, notices: [] } },
+      { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ id: 'cpsc:1' }] } },
+      { success: true, data: { tier: 'none', dataAsOf: 42, stale: false, notices: [] } },
+      { success: true, data: { tier: 'none', stale: false, notices: [] } },
+      // A match tier carries its supporting notices; without one it is not a quotable conclusion.
+      { success: true, data: { tier: 'recall', dataAsOf: null, stale: false, notices: [] } },
+      { success: true, data: { tier: 'possible', dataAsOf: '2026-12-29', stale: false, notices: [] } },
+      // Contradictory envelopes: an explicit failure marker rejects the reply.
+      { success: true, data: { ok: false, tier: 'none', dataAsOf: '2026-12-29', stale: false, notices: [] } },
+      { success: false, data: { ok: true, tier: 'none', dataAsOf: '2026-12-29', stale: false, notices: [] } },
+      // `none` with a matching notice, or without a data date, contradicts itself.
+      { success: true, data: { tier: 'none', dataAsOf: '2026-12-29', stale: false, notices: [notice] } },
+      { success: true, data: { tier: 'none', dataAsOf: null, stale: false, notices: [] } },
+      // A nullable notice field carrying the wrong type is not a complete answer either.
+      { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ ...notice, number: 26101 }] } },
+      { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ ...notice, url: ['https://example.invalid'] }] } },
+      'not json at all',
+    ];
+    const w = await resourceWorld({ answers: bodies.map((body) => reply(200, body)) });
+    const check = createEquipmentCheck(w.deps);
+    for (const body of bodies) expect(await check.run(input), JSON.stringify(body)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+  });
+
+  it('offline sends and queues nothing and says it needs a connection; an empty brand or model sends nothing', async () => {
+    const w = await resourceWorld({ online: false });
+    const check = createEquipmentCheck(w.deps);
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.needsConnection });
+    w.state.online = true;
+    expect(await check.run({ brand: ' ', model: 'WH-50' })).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+    expect(await check.run({ brand: 'Acme', model: '' })).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+    expect(w.api.calls).toHaveLength(0);
+  });
+
+  it('a lost answer, a refusal and a server without the route each read as a sentence, never a throw', async () => {
+    const w = await resourceWorld({
+      answers: [
+        { kind: 'problem', problem: 'unknown' },
+        { kind: 'problem', problem: 'auth' },
+        reply(403, {}),
+        reply(500, { error: 'Recall data is not ready.' }),
+        // An older engine has no recall-check route: unavailable, not its not-found sentence.
+        reply(404, { error: 'Not found' }),
+      ],
+    });
+    const check = createEquipmentCheck(w.deps);
+    // Read-only despite the POST: a timeout is unavailable, never "may or may not have been saved".
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.sessionExpired });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.forbidden });
+    expect(await check.run(input)).toEqual({ ok: false, error: 'Recall data is not ready.' });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+    // Even the API layer throwing is a sentence, never a rejection.
+    w.api.send = () => Promise.reject(new Error('boom'));
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
   });
 });
