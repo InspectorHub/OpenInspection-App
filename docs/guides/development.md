@@ -744,6 +744,8 @@ and points Tailwind's `@source` at the package build, and Vite resolves the two 
 
 | Removed inspection | Remove or quarantine the open inspection from another session and reconcile: the editor leaves for the list. |
 
+| Equipment recall check | On an item with brand, model and serial attributes (a water heater, say), the equipment panel under the attributes decodes the manufacture year from the serial on the device, online or offline. "Check recalls" asks the server (`POST /api/equipment/recall-check`) and shows the verdict inline; offline the button is disabled with a needs-connection note and nothing is queued, and a server without the route reads as unavailable. |
+
 
 
 ## The shared hub surfaces

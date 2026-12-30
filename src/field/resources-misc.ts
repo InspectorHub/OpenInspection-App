@@ -1,13 +1,13 @@
-import type { AiAssistInput, AiAssistResult, CommandResult, FieldResources, VersionSnapshotContent, VersionSnapshotEntry } from '@inspectorhub/field-ui';
+import type { AiAssistInput, AiAssistResult, CommandResult, EquipmentRecallNotice, EquipmentRecallResult, FieldResources, VersionSnapshotContent, VersionSnapshotEntry } from '@inspectorhub/field-ui';
 import { apiPath } from './api-client';
 import { bodyData, isRec, isSuccess, problemResult, serverMessage } from './commands-shared';
 import { MESSAGES, blockedOf, failureOf, needsConnectionResult } from './messages';
 import { asList, readBody, writeFailure, type PublishReadiness, type ResourceDeps } from './resources-shared';
 
 /**
- * The online-only members: the publish pre-flight, the stored versions of the report content, and AI writing
- * assistance. Offline, a read answers its "could not read" shape and a write answers the "needs a connection" sentence;
- * none of them rejects.
+ * The online-only members: the publish pre-flight, the stored versions of the report content, AI writing
+ * assistance, and the equipment recall check. Offline, a read answers its "could not read" shape and a write answers
+ * the "needs a connection" sentence; none of them rejects.
  */
 
 function readiness(json: unknown): PublishReadiness | null {
@@ -126,6 +126,101 @@ export function createAiAssist(deps: ResourceDeps): NonNullable<FieldResources['
         return input.intent === 'assist' ? await assist(input) : await review(input);
       } catch {
         return unavailable();
+      }
+    },
+  };
+}
+
+const recallUnavailable = (error: string = MESSAGES.recallUnavailable): EquipmentRecallResult => ({ ok: false, error });
+
+const RECALL_TIERS = ['recall', 'possible', 'none', 'quiet', 'unavailable'] as const;
+const RECALL_MATCHES = ['model', 'model_family', 'brand'] as const;
+
+const nonEmptyText = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+
+/**
+ * A nullable notice field: a non-empty string, or null when the source carries none (absent and empty read the
+ * same). `undefined` marks a wrong-typed value, which fails the whole reply closed.
+ */
+function nullableText(value: unknown): string | null | undefined {
+  if (value === null || value === undefined || value === '') return null;
+  return typeof value === 'string' ? value : undefined;
+}
+
+function recallNotice(value: unknown): EquipmentRecallNotice | null {
+  if (!isRec(value)) return null;
+  const id = nonEmptyText(value.id);
+  const number = nullableText(value.number);
+  const title = nonEmptyText(value.title);
+  const date = nullableText(value.date);
+  const url = nullableText(value.url);
+  const match = RECALL_MATCHES.find((m) => m === value.match);
+  if (!id || number === undefined || !title || date === undefined || url === undefined || !match) return null;
+  const hazard = nonEmptyText(value.hazard);
+  const remedy = nonEmptyText(value.remedy);
+  return { id, number, title, date, ...(hazard ? { hazard } : {}), ...(remedy ? { remedy } : {}), url, match };
+}
+
+/**
+ * The recall verdict in a reply, or the unavailable sentence. A reply is answered `ok: true` only when its JSON has
+ * the full result shape — a known tier, a data date or null, a stale flag, and notices that each carry the fields the
+ * panel prints. A notice's number, date and url are nullable in the API contract (a synced notice may carry none of
+ * them), so null there is a complete answer, not a malformed one. Anything else fails closed: a half-read recall
+ * conclusion is worse than none, because the inspector may quote it.
+ */
+function recallVerdict(body: unknown): EquipmentRecallResult {
+  // The route answers the house envelope { success, data }; a bare { ok: true, ... } result, and a { data }
+  // envelope around one, are also accepted so the host does not break if the route changes envelope.
+  const payload = isRec(body) && isRec(body.data) && !('tier' in body) ? body.data : body;
+  if (!isRec(payload)) return recallUnavailable();
+  const envelopeOk = isRec(body) && body.success === true && payload === body.data;
+  // An explicit failure marker in either envelope rejects the reply, even when the other marker says success:
+  // a contradictory answer is not a conclusion the inspector may quote.
+  if ((isRec(body) && body.success === false) || payload.ok === false) return recallUnavailable(nonEmptyText(payload.error));
+  if (payload.ok !== true && !envelopeOk) return recallUnavailable(nonEmptyText(payload.error));
+  const tier = RECALL_TIERS.find((t) => t === payload.tier);
+  if (!tier || typeof payload.stale !== 'boolean' || !Array.isArray(payload.notices)) return recallUnavailable();
+  if (payload.dataAsOf !== null && typeof payload.dataAsOf !== 'string') return recallUnavailable();
+  // Tier and notices must agree, or the verdict is not a conclusion the inspector may quote: a match tier
+  // carries its supporting notices (the panel would auto-add a recall comment on it), and `none` means no
+  // matching notice was found in data as of a known date (an undated `none` would let the panel date the
+  // comment by the check instead of by the data).
+  if ((tier === 'recall' || tier === 'possible') && payload.notices.length === 0) return recallUnavailable();
+  if (tier === 'none' && (payload.notices.length > 0 || payload.dataAsOf === null)) return recallUnavailable();
+  const notices: EquipmentRecallNotice[] = [];
+  for (const raw of payload.notices) {
+    const notice = recallNotice(raw);
+    if (!notice) return recallUnavailable();
+    notices.push(notice);
+  }
+  return { ok: true, tier, dataAsOf: payload.dataAsOf, stale: payload.stale, notices };
+}
+
+/**
+ * The equipment recall check over `POST /api/equipment/recall-check`, through the app's authenticated API layer
+ * (pinned origin, Bearer token), like AI assistance. The member is always present, so the panel can show its
+ * disabled button and needs-connection note offline while the serial age decode beside it keeps working; `run`
+ * itself refuses offline without sending or queueing anything. It never rejects.
+ */
+export function createEquipmentCheck(deps: ResourceDeps): NonNullable<FieldResources['equipmentCheck']> {
+  return {
+    run: async (input) => {
+      try {
+        if (!deps.isOnline()) return recallUnavailable(MESSAGES.needsConnection);
+        if (input.brand.trim() === '' || input.model.trim() === '') return recallUnavailable();
+        // Read-only despite the POST (the nameplate travels in the body), so a lost answer is simply unavailable,
+        // never the "may or may not have been saved" sentence a write gets. The bound matches the panel's own
+        // waiting limit, so the request does not outlive the check it answers.
+        const outcome = await deps.api.send({ method: 'POST', path: '/api/equipment/recall-check', json: input, timeoutMs: 10_000 });
+        if (outcome.kind === 'problem') return recallUnavailable(problemResult(outcome.problem, MESSAGES.recallUnavailable).error);
+        if (!isSuccess(outcome.status)) {
+          // A server without the route yet (an older engine) reads as unavailable, not as its own not-found sentence.
+          if (outcome.status === 404 || outcome.status === 405 || outcome.status === 501) return recallUnavailable();
+          return recallUnavailable(serverMessage(outcome.json) ?? (outcome.status === 403 ? MESSAGES.forbidden : undefined));
+        }
+        return recallVerdict(outcome.json);
+      } catch {
+        return recallUnavailable();
       }
     },
   };
