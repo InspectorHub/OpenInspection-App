@@ -147,6 +147,35 @@ function nullableText(value: unknown): string | null | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+/**
+ * An ISO date or datetime naming a real calendar day: the server sends the data date as its last-sync
+ * timestamp and a notice date as YYYY-MM-DD, and the panel prints the day either way. A string that merely
+ * looks date-shaped (2026-02-30, a 25th hour) is not a date the inspector may quote.
+ */
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|([+-]\d{2}):(\d{2}))?)?$/;
+
+function isIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const parts = ISO_DATE.exec(value);
+  if (!parts) return false;
+  const [year, month, day] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return false;
+  const within = (part: string | undefined, max: number) => part === undefined || Number(part) <= max;
+  return within(parts[4], 23) && within(parts[5], 59) && within(parts[6], 59) && within(parts[7]?.slice(1), 23) && within(parts[8], 59);
+}
+
+/** The canonical notice address the panel offers as a link: http(s) only, never another scheme. */
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function recallNotice(value: unknown): EquipmentRecallNotice | null {
   if (!isRec(value)) return null;
   const id = nonEmptyText(value.id);
@@ -156,6 +185,8 @@ function recallNotice(value: unknown): EquipmentRecallNotice | null {
   const url = nullableText(value.url);
   const match = RECALL_MATCHES.find((m) => m === value.match);
   if (!id || number === undefined || !title || date === undefined || url === undefined || !match) return null;
+  if (date !== null && !isIsoDate(date)) return null;
+  if (url !== null && !isHttpUrl(url)) return null;
   const hazard = nonEmptyText(value.hazard);
   const remedy = nonEmptyText(value.remedy);
   return { id, number, title, date, ...(hazard ? { hazard } : {}), ...(remedy ? { remedy } : {}), url, match };
@@ -165,35 +196,41 @@ function recallNotice(value: unknown): EquipmentRecallNotice | null {
  * The recall verdict in a reply, or the unavailable sentence. A reply is answered `ok: true` only when its JSON has
  * the full result shape — a known tier, a data date or null, a stale flag, and notices that each carry the fields the
  * panel prints. A notice's number, date and url are nullable in the API contract (a synced notice may carry none of
- * them), so null there is a complete answer, not a malformed one. Anything else fails closed: a half-read recall
+ * them), so null there is a complete answer, not a malformed one; a date or url that is present must still be a
+ * real ISO date and an http(s) address, as must the data date. Anything else fails closed: a half-read recall
  * conclusion is worse than none, because the inspector may quote it.
  */
 function recallVerdict(body: unknown): EquipmentRecallResult {
   // The route answers the house envelope { success, data }; a bare { ok: true, ... } result, and a { data }
   // envelope around one, are also accepted so the host does not break if the route changes envelope.
   const payload = isRec(body) && isRec(body.data) && !('tier' in body) ? body.data : body;
-  if (!isRec(payload)) return recallUnavailable();
+  // A refusal carries the sentence the server wrote. The house failure envelope writes it on the outer
+  // envelope, beside `success` ({ success: false, error: { code, message } }), so that is read first and an
+  // inner result's own error only when the outer envelope carries none.
+  const fail = (): EquipmentRecallResult => recallUnavailable(serverMessage(body) ?? serverMessage(payload));
+  if (!isRec(payload)) return fail();
   const envelopeOk = isRec(body) && body.success === true && payload === body.data;
   // An explicit failure marker in either envelope rejects the reply, even when the other marker says success:
   // a contradictory answer is not a conclusion the inspector may quote.
-  if ((isRec(body) && body.success === false) || payload.ok === false) return recallUnavailable(nonEmptyText(payload.error));
-  if (payload.ok !== true && !envelopeOk) return recallUnavailable(nonEmptyText(payload.error));
+  if ((isRec(body) && body.success === false) || payload.ok === false) return fail();
+  if (payload.ok !== true && !envelopeOk) return fail();
   const tier = RECALL_TIERS.find((t) => t === payload.tier);
-  if (!tier || typeof payload.stale !== 'boolean' || !Array.isArray(payload.notices)) return recallUnavailable();
-  if (payload.dataAsOf !== null && typeof payload.dataAsOf !== 'string') return recallUnavailable();
+  if (!tier || typeof payload.stale !== 'boolean' || !Array.isArray(payload.notices)) return fail();
+  const dataAsOf = payload.dataAsOf;
+  if (dataAsOf !== null && !isIsoDate(dataAsOf)) return fail();
   // Tier and notices must agree, or the verdict is not a conclusion the inspector may quote: a match tier
   // carries its supporting notices (the panel would auto-add a recall comment on it), and `none` means no
   // matching notice was found in data as of a known date (an undated `none` would let the panel date the
   // comment by the check instead of by the data).
-  if ((tier === 'recall' || tier === 'possible') && payload.notices.length === 0) return recallUnavailable();
-  if (tier === 'none' && (payload.notices.length > 0 || payload.dataAsOf === null)) return recallUnavailable();
+  if ((tier === 'recall' || tier === 'possible') && payload.notices.length === 0) return fail();
+  if (tier === 'none' && (payload.notices.length > 0 || dataAsOf === null)) return fail();
   const notices: EquipmentRecallNotice[] = [];
   for (const raw of payload.notices) {
     const notice = recallNotice(raw);
-    if (!notice) return recallUnavailable();
+    if (!notice) return fail();
     notices.push(notice);
   }
-  return { ok: true, tier, dataAsOf: payload.dataAsOf, stale: payload.stale, notices };
+  return { ok: true, tier, dataAsOf, stale: payload.stale, notices };
 }
 
 /**

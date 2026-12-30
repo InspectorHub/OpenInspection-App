@@ -189,11 +189,67 @@ describe('equipment recall check', () => {
       // A nullable notice field carrying the wrong type is not a complete answer either.
       { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ ...notice, number: 26101 }] } },
       { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ ...notice, url: ['https://example.invalid'] }] } },
+      // A data date the panel would print must be a real ISO date or datetime, not any string: the server
+      // sends the last-sync timestamp, and a garbage or impossible date is not a quotable conclusion.
+      { success: true, data: { tier: 'none', dataAsOf: 'not-a-date', stale: false, notices: [] } },
+      { success: true, data: { tier: 'none', dataAsOf: '2026-02-30', stale: false, notices: [] } },
+      { success: true, data: { tier: 'none', dataAsOf: '2026-13-01', stale: false, notices: [] } },
+      { success: true, data: { tier: 'none', dataAsOf: '', stale: false, notices: [] } },
+      { success: true, data: { tier: 'none', dataAsOf: '2026-12-29T25:00:00Z', stale: false, notices: [] } },
+      // The same for a notice date, which the panel prints beside the recall number.
+      { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ ...notice, date: '15/01/2026' }] } },
+      { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ ...notice, date: '2026-02-30' }] } },
+      // And for a notice url, which the panel offers as a link: only an http(s) address is quotable.
+      { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ ...notice, url: 'javascript:alert(1)' }] } },
+      { success: true, data: { tier: 'recall', dataAsOf: '2026-12-29', stale: false, notices: [{ ...notice, url: 'not a url' }] } },
       'not json at all',
     ];
     const w = await resourceWorld({ answers: bodies.map((body) => reply(200, body)) });
     const check = createEquipmentCheck(w.deps);
     for (const body of bodies) expect(await check.run(input), JSON.stringify(body)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+  });
+
+  it('accepts the ISO timestamp the server sends as the data date, with a zone or a date alone', async () => {
+    const w = await resourceWorld({
+      answers: [
+        reply(200, { success: true, data: { tier: 'none', dataAsOf: '2026-12-29T04:05:06.789Z', stale: false, notices: [] } }),
+        reply(200, { success: true, data: { tier: 'none', dataAsOf: '2026-12-29T04:05:06+02:00', stale: false, notices: [] } }),
+        reply(200, { success: true, data: { tier: 'none', dataAsOf: '2026-02-28', stale: false, notices: [] } }),
+      ],
+    });
+    const check = createEquipmentCheck(w.deps);
+    expect(await check.run(input)).toEqual({ ok: true, tier: 'none', dataAsOf: '2026-12-29T04:05:06.789Z', stale: false, notices: [] });
+    expect(await check.run(input)).toEqual({ ok: true, tier: 'none', dataAsOf: '2026-12-29T04:05:06+02:00', stale: false, notices: [] });
+    expect(await check.run(input)).toEqual({ ok: true, tier: 'none', dataAsOf: '2026-02-28', stale: false, notices: [] });
+  });
+
+  it('surfaces the refusal sentence from the outer envelope, where the server writes it', async () => {
+    const w = await resourceWorld({
+      answers: [
+        // The house failure envelope: the error sits beside `success`, not inside `data`.
+        reply(200, { success: false, error: { code: 'RECALL_UNAVAILABLE', message: 'The recall library is warming up.' } }),
+        reply(200, { success: false, error: 'The recall library is warming up.', data: { ok: true, tier: 'none', dataAsOf: '2026-12-29', stale: false, notices: [] } }),
+        reply(200, { success: false, error: { code: 'RECALL_UNAVAILABLE', message: 'Outer sentence.' }, data: { ok: false, error: 'Inner sentence.' } }),
+      ],
+    });
+    const check = createEquipmentCheck(w.deps);
+    expect(await check.run(input)).toEqual({ ok: false, error: 'The recall library is warming up.' });
+    expect(await check.run(input)).toEqual({ ok: false, error: 'The recall library is warming up.' });
+    expect(await check.run(input)).toEqual({ ok: false, error: 'Outer sentence.' });
+  });
+
+  it('still surfaces an inner refusal sentence when the outer envelope carries none', async () => {
+    const w = await resourceWorld({
+      answers: [
+        reply(200, { success: true, data: { ok: false, error: 'Inner refusal.' } }),
+        reply(200, { ok: false, error: 'Bare refusal.' }),
+        reply(200, { ok: false, error: { code: 'RECALL_UNAVAILABLE', message: 'Bare object refusal.' } }),
+      ],
+    });
+    const check = createEquipmentCheck(w.deps);
+    expect(await check.run(input)).toEqual({ ok: false, error: 'Inner refusal.' });
+    expect(await check.run(input)).toEqual({ ok: false, error: 'Bare refusal.' });
+    expect(await check.run(input)).toEqual({ ok: false, error: 'Bare object refusal.' });
   });
 
   it('offline sends and queues nothing and says it needs a connection; an empty brand or model sends nothing', async () => {
