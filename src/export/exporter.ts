@@ -50,6 +50,13 @@ export interface Preflight {
   /** The same two counts when the removed inspections are included as well (the quarantine box ticked). */
   videosWithQuarantined: number;
   photoEditsWithQuarantined: number;
+  /** Tag changes among the default selection that stay on this device: the package has no place for them. */
+  tagChanges: number;
+  /** Set-aside restore copies among the default selection that stay on this device. */
+  restoreBackups: number;
+  /** The same two counts when the removed inspections are included as well. */
+  tagChangesWithQuarantined: number;
+  restoreBackupsWithQuarantined: number;
   /** The inspections that would be exported by default, for `run` to notice changes since. */
   ids: string[];
 }
@@ -121,7 +128,7 @@ export function createExporter(deps: ExporterDeps): Exporter {
     const found = await identityOf(deps.db);
     const confirmed = deps.reconcile === undefined ? false : await deps.reconcile().catch(() => false);
     const company = await loadTenantName(deps.db).catch(() => null);
-    if (found.kind !== 'ok') return { confirmed, included: 0, quarantined: 0, company, reportIdUnknown: 0, videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, ids: [] };
+    if (found.kind !== 'ok') return { confirmed, included: 0, quarantined: 0, company, reportIdUnknown: 0, videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, tagChanges: 0, restoreBackups: 0, tagChangesWithQuarantined: 0, restoreBackupsWithQuarantined: 0, ids: [] };
     const plan = await collectPlan(deps.db, found.identity, { includeQuarantined: false });
     // The counts for the selection with the removed inspections included as well: only collected when there are
     // any, so the common case stays one plan. The reconcile above runs once; this is a second read, not a second check.
@@ -136,6 +143,10 @@ export function createExporter(deps: ExporterDeps): Exporter {
       photoEdits: plan.omitted.photoEdits,
       videosWithQuarantined: withQuarantined.omitted.videos,
       photoEditsWithQuarantined: withQuarantined.omitted.photoEdits,
+      tagChanges: plan.omitted.tagChanges,
+      restoreBackups: plan.omitted.restoreBackups,
+      tagChangesWithQuarantined: withQuarantined.omitted.tagChanges,
+      restoreBackupsWithQuarantined: withQuarantined.omitted.restoreBackups,
       ids: plan.inspections.map((row) => row.id),
     };
   }

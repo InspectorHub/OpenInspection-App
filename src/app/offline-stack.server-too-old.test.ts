@@ -193,6 +193,27 @@ describe('a server on an older contract: no sync, local work goes on (Review Foc
     await stack.stop();
   });
 
+  it('an editor opened while too old reconnects by itself when the server is updated, with no reopen or network change', async () => {
+    const w = await createStackWorld();
+    w.pkg.overrides.set('/api/inspections/insp-1/collab/ticket', () => jsonReply(200, { success: true, data: { ticket: 'ticket0123456789abcdef' } }));
+    const state = clientState(true);
+    const stack = w.make({ serverTooOld: serverTooOldFor(state, ORIGIN) });
+    await run(stack);
+    const handle = stack.connector.connect('insp-1', {});
+    await handle.persistenceSynced;
+    await flush();
+    // Halted as locked: no ticket was asked for and no socket opened.
+    expect(w.pkg.requests.filter((r) => r.path.includes('/collab/ticket'))).toEqual([]);
+    expect(w.sockets.opened).toEqual([]);
+    state.applyCompat(ORIGIN, compat(false));
+    await flush();
+    await stack.idle();
+    expect(w.pkg.requests.filter((r) => r.path.includes('/collab/ticket')).length).toBeGreaterThan(0);
+    expect(w.sockets.opened.length).toBeGreaterThan(0);
+    handle.destroy();
+    await stack.stop();
+  });
+
   it('learning that the server is too old after the stack is running stops the next requests', async () => {
     const w = await createStackWorld();
     await loaded(w);

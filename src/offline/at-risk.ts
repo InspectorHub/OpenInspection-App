@@ -12,6 +12,8 @@ export interface AtRisk {
   createdHere: number;
   /** Inspections whose stored document holds edits the server has not been shown to have. */
   unsyncedEdits: number;
+  /** Copies a version restore set aside; the only recovery copy of the discarded document, never on the server. */
+  restoreBackups: number;
   total: number;
 }
 
@@ -41,5 +43,7 @@ export async function countAtRisk(db: Db): Promise<AtRisk> {
   const rows = await db.query<{ n: number }>('SELECT COUNT(*) AS n FROM work_package WHERE server_confirmed <> 1');
   const createdHere = Number(rows[0]?.n ?? 0);
   const unsyncedEdits = await countUnsyncedDocuments(db);
-  return { waiting, orphaned, createdHere, unsyncedEdits, total: waiting + orphaned + createdHere + unsyncedEdits };
+  const backupRows = await db.query<{ n: number }>('SELECT COUNT(*) AS n FROM restore_backups');
+  const restoreBackups = Number(backupRows[0]?.n ?? 0);
+  return { waiting, orphaned, createdHere, unsyncedEdits, restoreBackups, total: waiting + orphaned + createdHere + unsyncedEdits + restoreBackups };
 }

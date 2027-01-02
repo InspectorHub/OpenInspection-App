@@ -615,15 +615,31 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
         persistence.whenSynced.then(undefined, failStorage);
         doc.on('update', forward);
         // Edits typed into the old document while it was being torn down are not in the first backup: save again
-        // (best-effort, overwriting the slot, under the same time the notice names). Residual: an edit applied
-        // during this last write is not in the backup.
-        if (savedVector !== null && !destroyed) {
+        // (best-effort, overwriting the slot, under the same time the notice names). This also covers a document
+        // that was empty when the restore began (no first backup) and a first backup write that failed: whatever
+        // the old document holds now is saved before it is destroyed. Residual: an edit applied during this last
+        // write is not in the backup.
+        if (!destroyed) {
+          const lateState = backupStateOf(oldDoc);
           const now = Y.encodeStateVector(oldDoc);
-          if (now.length !== savedVector.length || now.some((b, i) => b !== savedVector[i])) {
+          const differs = savedVector === null || now.length !== savedVector.length || now.some((b, i) => b !== savedVector[i]);
+          if (lateState !== null && differs) {
+            const at = backedUpAt === 0 ? clock.now() : backedUpAt;
             try {
-              await saveRestoreBackup(deps.db, docName, Y.encodeStateAsUpdate(oldDoc), backedUpAt);
+              await saveRestoreBackup(deps.db, docName, lateState, at);
+              if (savedVector === null && !destroyed) {
+                // No copy was saved (or announced) before the teardown, so this one raises the notice itself.
+                const notice: DiscardedCopyNotice = { kind: 'restore', atMs: at, itemCount: countFindings(oldDoc), backedUp: true };
+                discarded = notice;
+                notify(() => opts.onDiscarded?.(notice));
+                try {
+                  deps.onRestoreBackup?.({ inspectionId, backedUpAt: at });
+                } catch {
+                  // A failing listener must not change what the connection does.
+                }
+              }
             } catch {
-              // The first backup stands.
+              // The first backup, if any, stands.
             }
           }
         }

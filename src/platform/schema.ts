@@ -324,7 +324,7 @@ export const DEVICE_STATE_KEYS = [
  *  - `inspection_prefs:<account key>`: the company's editor preferences as last read, plus the changes made on this device that
  *    the server has not heard yet (`field/prefs-store.ts`). Wiped by a clear with the rest of the account's data.
  */
-export const DEVICE_STATE_KEY_PREFIXES = ['client_id:', 'tag_rejected:', 'inspection_prefs:'] as const;
+export const DEVICE_STATE_KEY_PREFIXES = ['client_id:', 'tag_rejected:', 'inspection_prefs:', 'item_tags_pull_cursor:', 'hub_cache:'] as const;
 
 export type DeviceStateKey = (typeof DEVICE_STATE_KEYS)[number] | `${(typeof DEVICE_STATE_KEY_PREFIXES)[number]}${string}`;
 

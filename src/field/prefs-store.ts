@@ -23,7 +23,7 @@ import { writeFailure } from './resources-shared';
  * Last write wins per field.
  */
 
-export const PREFS_ROUTE = '/api/tenant/inspection-prefs';
+const PREFS_ROUTE = '/api/tenant/inspection-prefs';
 
 /** What the store needs to know about the preference's shape; the shape itself stays with `resources-library.ts`. */
 export interface PrefsCodec {
@@ -69,11 +69,16 @@ interface State {
 
 type Verdict = 'sent' | 'refused' | 'later';
 
-/** Only the status decides; no server text is kept. 401 is the session, not the change, so it waits like a lost answer. */
-function verdictOf(outcome: Awaited<ReturnType<Api['send']>>): Verdict {
+/**
+ * The status decides, and a 2xx must also carry a body the codec recognises as preferences: a captive portal (or any
+ * other intermediary) answering 200 with a login page or an empty object is not the server accepting the change, so
+ * the change stays pending instead of being cleared as sent. No server text is kept either way. 401 is the session,
+ * not the change, so it waits like a lost answer.
+ */
+function verdictOf(outcome: Awaited<ReturnType<Api['send']>>, codec: PrefsCodec): Verdict {
   if (outcome.kind === 'problem') return 'later';
   const { status } = outcome;
-  if (status >= 200 && status < 300) return 'sent';
+  if (status >= 200 && status < 300) return codec.parse(outcome.json) === null ? 'later' : 'sent';
   if (status === 401 || status === 408 || status === 425 || status === 429 || status >= 500) return 'later';
   return 'refused';
 }
@@ -171,7 +176,7 @@ export function createPrefsStore(deps: PrefsStoreDeps, codec: PrefsCodec): Prefs
     let body: unknown;
     try {
       const outcome = await deps.api.send({ method: 'PATCH', path: PREFS_ROUTE, json: sent });
-      verdict = verdictOf(outcome);
+      verdict = verdictOf(outcome, codec);
       body = outcome.kind === 'response' ? outcome.json : undefined;
     } catch {
       return 'later';
@@ -231,13 +236,13 @@ export function createPrefsStore(deps: PrefsStoreDeps, codec: PrefsCodec): Prefs
     } catch {
       return locally();
     }
-    const verdict = verdictOf(outcome);
+    const verdict = verdictOf(outcome, codec);
     if (verdict === 'later') return locally();
     if (verdict === 'refused') return writeFailure(outcome, MESSAGES.prefsNotSaved);
     const answered = outcome.kind === 'response' ? codec.parse(outcome.json) : null;
     try {
-      // The server now holds this value, which is newer than anything waiting for the same field, whether or not its
-      // answer carried a body: an older waiting value must not be sent later over it.
+      // The server now holds this value (its answer carried recognisable preferences), which is newer than anything
+      // waiting for the same field: an older waiting value must not be sent later over it.
       const next = await update((current) => ({ prefs: answered ?? current.prefs, pending: omit(current.pending, change) }));
       return { ok: true, data: shown(next) };
     } catch {

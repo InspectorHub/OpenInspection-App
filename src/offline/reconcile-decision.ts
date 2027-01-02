@@ -225,7 +225,7 @@ async function readLocal(db: Db, account: Account, registry: CommandRegistry, ma
 /**
  * A cheap summary, per candidate, of everything the unsent predicate and the package flags read: the queue and the
  * media table by state (count, newest row, attempts), the stored document (rows, newest row, bytes), both sync proof
- * rows, and the package row. It moves when a row is added, removed or changed. One transaction, grouped queries,
+ * rows, the set-aside restore copy, the unsent tag rows, and the package row. It moves when a row is added, removed or changed. One transaction, grouped queries,
  * no id list in any statement.
  */
 export async function fingerprints(db: Db, ids: ReadonlySet<string>): Promise<Map<string, string>> {
@@ -253,6 +253,10 @@ export async function fingerprints(db: Db, ids: ReadonlySet<string>): Promise<Ma
       const id = row.doc_name.startsWith('results-') ? row.doc_name.slice('results-'.length) : isDeleteSet ? row.doc_name.slice('ds:results-'.length) : null;
       add(id, `s:${isDeleteSet ? 'ds' : 'sv'}:${String(row.updated_at)}:${String(row.l)}`);
     }
+    const backups = await tx.query<{ doc_name: string; n: number; hi: number; b: number }>('SELECT doc_name, COUNT(*) AS n, COALESCE(MAX(created_at), 0) AS hi, COALESCE(SUM(LENGTH(data)), 0) AS b FROM restore_backups GROUP BY doc_name');
+    for (const row of backups) add(row.doc_name.startsWith('results-') ? row.doc_name.slice('results-'.length) : null, `r:${String(row.n)}:${String(row.hi)}:${String(row.b)}`);
+    const tags = await tx.query<{ id: string; state: string; n: number; hi: number }>("SELECT inspection_id AS id, state, COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS hi FROM item_tags WHERE state <> 'synced' GROUP BY inspection_id, state");
+    for (const row of tags) add(row.id, `t:${row.state}:${String(row.n)}:${String(row.hi)}`);
     const packages = await tx.query<{ inspection_id: string; server_confirmed: number; purging: number; quarantine_source: string | null; package_gen: number; tenant_id: string | null; user_id: string | null }>(
       'SELECT inspection_id, server_confirmed, purging, quarantine_source, package_gen, tenant_id, user_id FROM work_package',
     );
@@ -287,6 +291,11 @@ export async function fingerprintOf(db: Db, id: string): Promise<string> {
     if (doc !== undefined && Number(doc.n) > 0) parts.push(`y:${String(doc.n)}:${String(doc.hi)}:${String(doc.b)}`);
     const proofs = await tx.query<{ doc_name: string; updated_at: number; l: number | null }>('SELECT doc_name, updated_at, LENGTH(covered_state) AS l FROM ydoc_sync WHERE doc_name IN (?, ?)', [`results-${id}`, `ds:results-${id}`]);
     for (const row of proofs) parts.push(`s:${row.doc_name.startsWith('ds:') ? 'ds' : 'sv'}:${String(row.updated_at)}:${String(row.l)}`);
+    const backups = await tx.query<{ n: number; hi: number; b: number }>('SELECT COUNT(*) AS n, COALESCE(MAX(created_at), 0) AS hi, COALESCE(SUM(LENGTH(data)), 0) AS b FROM restore_backups WHERE doc_name = ?', [`results-${id}`]);
+    const backup = backups[0];
+    if (backup !== undefined && Number(backup.n) > 0) parts.push(`r:${String(backup.n)}:${String(backup.hi)}:${String(backup.b)}`);
+    const tags = await tx.query<{ state: string; n: number; hi: number }>("SELECT state, COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS hi FROM item_tags WHERE inspection_id = ? AND state <> 'synced' GROUP BY state", [id]);
+    for (const row of tags) parts.push(`t:${row.state}:${String(row.n)}:${String(row.hi)}`);
     const packages = await tx.query<{ server_confirmed: number; purging: number; quarantine_source: string | null; package_gen: number; tenant_id: string | null; user_id: string | null }>(
       'SELECT server_confirmed, purging, quarantine_source, package_gen, tenant_id, user_id FROM work_package WHERE inspection_id = ?',
       [id],

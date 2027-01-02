@@ -5,7 +5,9 @@ import { replaceInspectionResources } from './resource-cache';
 import { ALICE, BOB } from './test-support/replay-world';
 import { failingDb } from './test-support/failing-db';
 import { ALICE_KEY, NOW, createPackageWorld, jsonReply, type PackageWorld } from './test-support/package-world';
-import { readPackageStates } from './work-package';
+import type { Db } from '../platform/db';
+import { cacheBytes } from './resource-cache';
+import { readPackageStates, type RefreshSummary } from './work-package';
 
 let w: PackageWorld;
 
@@ -618,5 +620,52 @@ describe('what the person and the logs may see', () => {
     w.serve('t1');
     await w.run();
     expect((await readPackageStates(w.db, ALICE))[0]).toMatchObject({ inspectionId: 't1', lastRefreshedAt: NOW });
+  });
+});
+
+describe('one target\'s storage failure does not reject the pool', () => {
+  /** A db whose `query` throws for the statements `fail` picks, and delegates everything else. */
+  function queryFailingDb(fail: (sql: string, params: readonly unknown[] | undefined) => boolean): Db {
+    const wrap = (db: Db): Db => ({
+      execute: (sql) => db.execute(sql),
+      run: (sql, params) => db.run(sql, params),
+      query: (sql, params) => (fail(sql, params) ? Promise.reject(new Error('injected storage failure')) : db.query(sql, params)),
+      transaction: (fn) => db.transaction((tx) => fn(wrap(tx))),
+    });
+    return wrap(w.db);
+  }
+
+  it('a package-row read that throws counts that inspection failed; siblings finish and the summary is final when reported', async () => {
+    w.serve('a');
+    w.serve('b');
+    w.serve('c');
+    const reported: RefreshSummary[] = [];
+    const db = queryFailingDb((sql, params) => sql.includes('package_gen, refreshed_at') && params?.[0] === 'b');
+    const summary = await w.build({ db, onSummary: (done) => reported.push({ ...done, failedIds: [...done.failedIds] }) }).refresh({ reason: 'manual' });
+    expect(summary).toMatchObject({ halted: null, refreshed: 2, failed: 1, failedIds: ['b'] });
+    // The summary handed to onSummary already includes both siblings: nothing mutated after it was reported.
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toMatchObject({ refreshed: 2, failed: 1 });
+    expect(await w.cachedKeys('a')).toHaveLength(3);
+    expect(await w.cachedKeys('c')).toHaveLength(3);
+    expect(await lastError('b')).toBe('storage_failed');
+    // The lease was released only after the pool finished: a following run is not busy and refreshes b too.
+    expect(await w.run()).toMatchObject({ leaseBusy: false, refreshed: 3, failed: 0 });
+  });
+
+  it('a growth check that throws in replace-only mode counts that inspection failed; the sibling still replaces', async () => {
+    w.serve('a');
+    w.serve('b');
+    await w.run();
+    await w.db.run('UPDATE work_package SET pinned = 1');
+    const total = await cacheBytes(w.db, ALICE_KEY);
+    w.pkg.version = 2;
+    // packageBytes: the per-package byte sum mayGrow reads before deciding.
+    const db = queryFailingDb((sql, params) => sql.includes('SUM(LENGTH(CAST(body AS BLOB)))') && sql.includes('package_id = ?') && params?.[1] === 'a');
+    const summary = await w.build({ db, limits: { cacheCapBytes: total - 1 } }).refresh({ reason: 'manual' });
+    expect(summary).toMatchObject({ halted: null, cacheFull: true, refreshed: 1, failed: 1, failedIds: ['a'] });
+    expect(await versionOf('/api/inspections/b')).toBe(2);
+    expect(await versionOf('/api/inspections/a')).toBe(1);
+    expect(await lastError('a')).toBe('storage_failed');
   });
 });

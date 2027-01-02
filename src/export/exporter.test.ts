@@ -95,7 +95,7 @@ describe('preparing: counts, company and the reconcile that runs before building
     });
     const prep = await exporter.prepare();
     expect(seen).toEqual(['read:0 written:0']);
-    expect(prep).toEqual({ confirmed: true, included: 3, quarantined: 0, company: 'Acme Inspections', reportIdUnknown: 3, videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, ids: ['insp-a', 'insp-b', 'insp-c'] });
+    expect(prep).toEqual({ confirmed: true, included: 3, quarantined: 0, company: 'Acme Inspections', reportIdUnknown: 3, videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, tagChanges: 0, restoreBackups: 0, tagChangesWithQuarantined: 0, restoreBackupsWithQuarantined: 0, ids: ['insp-a', 'insp-b', 'insp-c'] });
   });
 
   it('carries the clips and edits that stay behind, for the default selection and with the removed ones included', async () => {

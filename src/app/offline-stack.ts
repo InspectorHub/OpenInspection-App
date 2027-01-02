@@ -13,6 +13,7 @@ import { recordRejected } from '../field/item-tags-notice';
 import { createItemTagSync } from '../field/item-tags-sync';
 import type { PrefsStore } from '../field/prefs-store';
 import { createPrefs } from '../field/resources-library';
+import { createDeferredResolveVideo, type DeferredResolveVideo } from '../field/video-adapter';
 import { createNativeUploader, type NativeUploader } from '../media/native-uploader';
 import { createDefectResolver, createWithDoc, createPendingResolver, type WithDoc } from '../media/pending-doc';
 import { MediaError } from '../media/errors';
@@ -61,13 +62,6 @@ export const LAUNCH_LEASE_WAIT_MS = 2_500;
 export const LAUNCH_LEASE_MAX_WAITS = 5;
 /** With `deferLaunchUntilPainted`: the longest the start sequence waits for the work list's first paint before it goes on anyway. */
 export const LAUNCH_PAINT_CAP_MS = 3_000;
-
-/**
- * The document step of a clip until the editor can place one (Task 9 replaces this). `missing` is what the media
- * reconciler treats as "the placeholder entry is not in the document yet": the clip's file and row are kept and the
- * entry is asked for again later with a growing wait, so nothing is deleted and nothing is lost.
- */
-export const placeholderResolveVideo: ResolveVideo = () => Promise.resolve('missing');
 
 /** What the interface can show about the offline machinery. Booleans and fixed codes only. */
 export interface StackStatus {
@@ -130,7 +124,11 @@ export interface OfflineStackDeps {
   isLocked?: () => boolean | Promise<boolean>;
   registry?: CommandRegistry;
   editor?: EditorPorts;
-  /** Defaults to `placeholderResolveVideo`. */
+  /**
+   * The document step for clips, when the caller supplies one directly (tests). Omitted: the stack builds a deferred
+   * step (`field/video-adapter.ts`) that answers `missing` — file and row kept, asked again later — until the editor
+   * binds the real one through `OfflineStack.resolveVideo`.
+   */
   resolveVideo?: ResolveVideo;
   /** Every status the connector reports, after the stack has taken what it needs from it. */
   onCollabStatus?: (inspectionId: string, status: CollabStatus) => void;
@@ -228,6 +226,13 @@ export interface OfflineStack {
   readonly userActions: BoundUserActions;
   /** The company's editor preferences as this device holds them, and the sender of a change made offline (`field/prefs-store.ts`). */
   readonly prefs: PrefsStore;
+  /**
+   * The deferred document step for clips the media reconciler was built with. The editor screen hands it to the local
+   * data source, which binds the real step (the one that can tell a finalized clip from a kept local copy); until
+   * then it answers `missing`, so no clip file or row is deleted. Optional only so test doubles need not supply it;
+   * the real stack always does.
+   */
+  readonly resolveVideo?: DeferredResolveVideo;
   /** True while the server speaks an older contract than this app needs. For the data source and the api client of the editor. */
   serverTooOld(): boolean;
   /** The answer every flow that talks to the server is given: locked, stopped, or the server too old. */
@@ -445,6 +450,8 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
     },
   });
 
+  const deferredResolveVideo = createDeferredResolveVideo();
+  if (deps.resolveVideo !== undefined) deferredResolveVideo.bind(deps.resolveVideo);
   let mediaReconciler: MediaReconciler | null = null;
   let reconcilerCore: Reconciler | null = null;
 
@@ -488,7 +495,7 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
     resolvePending: createPendingResolver({ withDoc }),
     resolveDefectPhoto: createDefectResolver({ withDoc }),
     isOtherAccount: createOtherAccountGuard(db, account),
-    resolveVideo: deps.resolveVideo ?? placeholderResolveVideo,
+    resolveVideo: deferredResolveVideo.resolveVideo,
     isLocked: syncBlocked,
     onUnlocked: subscribeUnlocked,
     network,
@@ -1038,9 +1045,11 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
       teardown.push(
         contract.subscribe(() => {
           if (stopped) return;
-          // Too old: a connection that is open ends at once. No longer too old: every flow that waited for it asks again.
-          if (contract.get()) connector.onLockChange();
-          else for (const resume of [...resumeListeners]) resume();
+          // Too old: a connection that is open ends at once. No longer too old: every flow that waited for it asks again,
+          // the connector included: a connection halted as locked stays halted until it is told to re-evaluate, so
+          // without this an open editor would stay offline until a network change, an unlock or a reopen.
+          connector.onLockChange();
+          if (!contract.get()) for (const resume of [...resumeListeners]) resume();
         }),
       );
     }
@@ -1186,6 +1195,17 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
     return stopping;
   }
 
+  // Binding the real document step (the editor opening) also wakes the reconciler: a clip that answered `missing`
+  // while unbound is in a growing backoff, and without this its cleanup would wait that out for no reason.
+  const editorResolveVideo: DeferredResolveVideo = {
+    resolveVideo: deferredResolveVideo.resolveVideo,
+    bind: (resolve) => {
+      deferredResolveVideo.bind(resolve);
+      media.recheckMissing();
+      media.trigger();
+    },
+  };
+
   return {
     db,
     account: bound,
@@ -1212,6 +1232,7 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
     connector: trackedConnector,
     userActions,
     prefs: prefsStore,
+    resolveVideo: editorResolveVideo,
     enqueue: enqueueAndTrigger,
     serverTooOld: () => deps.serverTooOld?.get() === true,
     syncBlocked,

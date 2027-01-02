@@ -135,6 +135,7 @@ export function RemoveDialog({ stack, row, discardKey, now, reload, onClose, onR
         <li>{`Queued changes: ${String(ready.counts.outbox.pending + ready.counts.outbox.failed + ready.counts.outbox.orphaned + ready.counts.outbox.other)}`}</li>
         {ready.counts.tags > 0 && <li>{`Tag changes waiting to be sent: ${String(ready.counts.tags)}`}</li>}
         {ready.counts.createdLocally && <li>Created on this device and never sent: Yes</li>}
+        {ready.counts.restoreBackups > 0 && <li>{`Set-aside copies from a restore, kept only on this device: ${String(ready.counts.restoreBackups)}`}</li>}
       </ul>
     );
 

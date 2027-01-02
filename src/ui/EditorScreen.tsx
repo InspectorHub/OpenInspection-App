@@ -220,6 +220,9 @@ function EditorSession({ services, stack, origin, inspectionId, onExit, onRestar
         }
         const source: FieldDataSource = createLocalDataSource({
           stack,
+          // Binds the stack reconciler's deferred document step for clips to the real one built here, so a
+          // finalized clip's local file and row are cleaned up instead of being kept as `missing` forever.
+          ...(stack.resolveVideo === undefined ? {} : { resolveVideo: stack.resolveVideo }),
           api,
           photoCache,
           isClosed: () => !live,

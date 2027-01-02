@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from './db';
 import { createSqlJsDb } from './db-sqljs';
@@ -432,7 +435,9 @@ describe('device_state keys', () => {
     expect(DEVICE_STATE_KEYS).toContain('tenant_id');
     expect(DEVICE_STATE_KEYS).toContain('user_id');
     expect(DEVICE_STATE_KEYS).toContain('role');
-    expect([...DEVICE_STATE_KEY_PREFIXES]).toEqual(['client_id:', 'tag_rejected:', 'inspection_prefs:']);
+    expect([...DEVICE_STATE_KEY_PREFIXES]).toContain('item_tags_pull_cursor:');
+    expect(isDeviceStateKey('item_tags_pull_cursor:tenant-1%3Aalice')).toBe(true);
+    expect(isDeviceStateKey('item_tags_pull_cursor:')).toBe(false);
     expect(new Set(DEVICE_STATE_KEYS).size).toBe(DEVICE_STATE_KEYS.length);
   });
 
@@ -442,6 +447,30 @@ describe('device_state keys', () => {
 
   it.each(['', 'client_id', 'client_id:', 'Client_id:https://a', ' client_id:https://a', 'client_idx:https://a', 'tenant', 'TENANT_ID', 'refresh_token', 'oi.auth.refresh-token:https://a'])('rejects %j', (key) => {
     expect(isDeviceStateKey(key)).toBe(false);
+  });
+
+  it('every key family and direct device_state write in production sources is declared', () => {
+    const srcDir = fileURLToPath(new URL('..', import.meta.url));
+    const files = readdirSync(srcDir, { recursive: true, encoding: 'utf-8' })
+      .map((name) => name.replaceAll('\\', '/'))
+      .filter((name) => (name.endsWith('.ts') || name.endsWith('.tsx')) && !name.includes('.test.') && !name.includes('test-support'));
+    expect(files.length).toBeGreaterThan(100);
+    // Direct INSERTs bypass writeDeviceState's assertion, so each one is named here with its reason:
+    // server-config IS writeDeviceState; lock-state writes the declared max_seen_time literal; outbox writes the
+    // declared outbox_seq counter inside its enqueue transaction; dev diagnostics writes and deletes its own probe key;
+    const directWriters = new Set(['auth/server-config.ts', 'dev/checks/db-tx.ts', 'offline/lock-state.ts', 'offline/outbox.ts']);
+    const undeclared: string[] = [];
+    for (const file of files) {
+      const source = readFileSync(join(srcDir, file), 'utf-8');
+      if (/INSERT(?: OR REPLACE)? INTO device_state/.test(source) && !directWriters.has(file)) undeclared.push(`${file}: direct device_state write`);
+      if (!source.includes('device_state') && !source.includes('writeDeviceState')) continue;
+      // Key families are written `name:` + suffix (a template or a prefix constant); every one must be declared.
+      for (const match of source.matchAll(/['"`]([a-z][a-z0-9]*_[a-z0-9_]*:)(?:['"`]|\$\{)/g)) {
+        const prefix = match[1] as string;
+        if (!(DEVICE_STATE_KEY_PREFIXES as readonly string[]).includes(prefix)) undeclared.push(`${file}: undeclared key family ${prefix}`);
+      }
+    }
+    expect(undeclared).toEqual([]);
   });
 });
 

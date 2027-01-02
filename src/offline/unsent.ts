@@ -31,11 +31,13 @@ import { ALLOWED_GLOBAL_OPS, isLocalId } from './registry';
  *  - `ydoc_not_on_server`: the device stores updates of the results document and `docIsCovered` cannot show that the
  *    server holds all of them. A document with no stored update, or one whose stored content is empty, has nothing to
  *    lose.
+ *  - `restore_backup`: a copy a version restore set aside (`restore_backups`). It is the only recovery copy of the
+ *    discarded document and the server has never seen it, so removing the inspection would destroy it silently.
  *  - `created_locally`: the inspection was created on this device and the server has not acknowledged the create.
  *  - `package_owner_mismatch`: the package row belongs to another account or to nobody, so this account cannot vouch for it.
  *
- * All reads run in ONE transaction. The `Db` runs a transaction without anything else interleaving, so the six
- * facts (queue, media, tags, document, package, unattributable rows) are one snapshot: a write that arrives during the
+ * All reads run in ONE transaction. The `Db` runs a transaction without anything else interleaving, so the seven
+ * facts (queue, media, tags, document, restore backup, package, unattributable rows) are one snapshot: a write that arrives during the
  * call is applied after it, never between two of its reads. The Yjs coverage check is inside the transaction for the
  * same reason; it loads at most 5 MiB into a scratch document and the transaction holds the connection for that time.
  */
@@ -51,6 +53,7 @@ export const UNSENT_REASONS = [
   'media_unknown_state',
   'tags_not_on_server',
   'ydoc_not_on_server',
+  'restore_backup',
   'created_locally',
   'package_owner_mismatch',
 ] as const;
@@ -64,6 +67,8 @@ export interface UnsentCounts {
   ydocRows: number;
   /** Null when there is no stored update to ask about. */
   ydocCovered: boolean | null;
+  /** Set-aside restore copies for this inspection (one slot, so 0 or 1 in practice). */
+  restoreBackups: number;
   createdLocally: boolean;
   /** Queued writes (of any inspection) that name no usable inspection. */
   unattributableOutbox: number;
@@ -85,6 +90,7 @@ function emptyCounts(): UnsentCounts {
     tags: 0,
     ydocRows: 0,
     ydocCovered: null,
+    restoreBackups: 0,
     createdLocally: false,
     unattributableOutbox: 0,
   };
@@ -143,6 +149,10 @@ async function read(tx: Db, inspectionId: string, account: Account): Promise<Uns
     counts.ydocCovered = await docIsCovered(tx, docName);
     if (!counts.ydocCovered) reasons.add('ydoc_not_on_server');
   }
+
+  const backups = await tx.query<{ n: number }>('SELECT COUNT(*) AS n FROM restore_backups WHERE doc_name = ?', [docName]);
+  counts.restoreBackups = Number(backups[0]?.n ?? 0);
+  if (counts.restoreBackups > 0) reasons.add('restore_backup');
 
   const packages = await tx.query<{ server_confirmed: number; tenant_id: string | null; user_id: string | null }>('SELECT server_confirmed, tenant_id, user_id FROM work_package WHERE inspection_id = ?', [inspectionId]);
   const row = packages[0];

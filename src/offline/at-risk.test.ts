@@ -16,7 +16,7 @@ async function edit(db: Db, id: string): Promise<Y.Doc> {
 describe('countAtRisk', () => {
   it('is zero on an empty device', async () => {
     const { db } = await createListWorld();
-    expect(await countAtRisk(db)).toEqual({ waiting: 0, orphaned: 0, createdHere: 0, unsyncedEdits: 0, total: 0 });
+    expect(await countAtRisk(db)).toEqual({ waiting: 0, orphaned: 0, createdHere: 0, unsyncedEdits: 0, restoreBackups: 0, total: 0 });
   });
 
   it('counts waiting uploads, orphaned writes, unconfirmed inspections and unsynced edits, and sums them', async () => {
@@ -29,7 +29,7 @@ describe('countAtRisk', () => {
     await seedQueued(db, { key: 'k1', seq: 1, inspectionId: 'a' });
     await seedQueued(db, { key: 'k2', seq: 2, inspectionId: 'a', state: 'orphaned' });
     await edit(db, 'a');
-    expect(await countAtRisk(db)).toEqual({ waiting: 3, orphaned: 1, createdHere: 1, unsyncedEdits: 1, total: 6 });
+    expect(await countAtRisk(db)).toEqual({ waiting: 3, orphaned: 1, createdHere: 1, unsyncedEdits: 1, restoreBackups: 0, total: 6 });
   });
 
   // Signing out or clearing the device warns from this count. A tag change the server has not been told about is not in
@@ -42,7 +42,7 @@ describe('countAtRisk', () => {
     await row('t-add', 'add');
     await row('t-remove', 'remove');
     await row('t-synced', 'synced');
-    expect(await countAtRisk(db)).toEqual({ waiting: 2, orphaned: 0, createdHere: 0, unsyncedEdits: 0, total: 2 });
+    expect(await countAtRisk(db)).toEqual({ waiting: 2, orphaned: 0, createdHere: 0, unsyncedEdits: 0, restoreBackups: 0, total: 2 });
   });
 
   it('control: an uploaded photo and a package the server confirmed are not at risk by themselves', async () => {
@@ -105,5 +105,16 @@ describe('countAtRisk: edits in the stored documents', () => {
     await edit(db, 'a');
     const failing: Db = { ...db, query: (sql, params) => (/ydoc_sync/.test(sql) ? Promise.reject(new Error('unreadable')) : db.query(sql, params)) } as Db;
     expect((await countAtRisk(failing)).unsyncedEdits).toBe(1);
+  });
+});
+
+describe('countAtRisk: set-aside restore copies', () => {
+  it('a lone restore copy is at risk even when nothing else is (control: empty device totals zero)', async () => {
+    const { db } = await createListWorld();
+    expect((await countAtRisk(db)).total).toBe(0);
+    const doc = new Y.Doc();
+    doc.getMap('results').set('k', 'v');
+    await db.run('INSERT INTO restore_backups (doc_name, data, created_at, reason) VALUES (?, ?, 1, ?)', ['results-a', Y.encodeStateAsUpdate(doc), 'restore']);
+    expect(await countAtRisk(db)).toEqual({ waiting: 0, orphaned: 0, createdHere: 0, unsyncedEdits: 0, restoreBackups: 1, total: 1 });
   });
 });

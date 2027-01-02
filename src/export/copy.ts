@@ -103,11 +103,21 @@ export function leftOutNotes(done: ExportDone): string[] {
   if (omitted.failedWrites > 0) notes.push(`${plural(omitted.failedWrites, 'change', 'changes')} the server refused stay on this device.`);
   if (omitted.reportIdUnknown > 0) notes.push(reportIdNotice(omitted.reportIdUnknown));
   if (done.changedSincePrepare > 0) notes.push(changedText(done.changedSincePrepare));
+  if (omitted.tagChanges > 0) notes.push(tagChangesNote(omitted.tagChanges));
+  if (omitted.restoreBackups > 0) notes.push(restoreBackupsNote(omitted.restoreBackups));
   if (omitted.videos > 0) notes.push(videosNote(omitted.videos));
   if (omitted.photoEdits > 0) notes.push(photoEditsNote(omitted.photoEdits));
   if (omitted.skippedWrites > 0) notes.push(`${plural(omitted.skippedWrites, 'waiting change', 'waiting changes')} could not be written to the file and ${omitted.skippedWrites === 1 ? 'was' : 'were'} left out.`);
   if (omitted.alreadyOnServer > 0) notes.push(`${plural(omitted.alreadyOnServer, 'inspection was', 'inspections were')} already fully on the server and ${omitted.alreadyOnServer === 1 ? 'was' : 'were'} left out.`);
   return notes;
+}
+
+function tagChangesNote(count: number): string {
+  return `Tag changes cannot be exported. ${plural(count, 'tag change stays', 'tag changes stay')} on this device.`;
+}
+
+function restoreBackupsNote(count: number): string {
+  return `Set-aside copies from a version restore cannot be exported. ${plural(count, 'copy stays', 'copies stay')} on this device.`;
 }
 
 function videosNote(count: number): string {
@@ -119,14 +129,18 @@ function photoEditsNote(count: number): string {
 }
 
 /**
- * The two things the package can never carry, said before the person chooses, in the same words as the result.
+ * The things the package can never carry, said before the person chooses, in the same words as the result.
  * `includeQuarantined` picks the counts for the selection as the person has it now: ticking the box takes the removed
  * inspections too, and their clips and edits stay behind as well.
  */
-export function preflightLeftOutNotes(preflight: Pick<Preflight, 'videos' | 'photoEdits' | 'videosWithQuarantined' | 'photoEditsWithQuarantined'>, includeQuarantined: boolean): string[] {
+export function preflightLeftOutNotes(preflight: Pick<Preflight, 'videos' | 'photoEdits' | 'videosWithQuarantined' | 'photoEditsWithQuarantined' | 'tagChanges' | 'restoreBackups' | 'tagChangesWithQuarantined' | 'restoreBackupsWithQuarantined'>, includeQuarantined: boolean): string[] {
   const videos = includeQuarantined ? preflight.videosWithQuarantined : preflight.videos;
   const photoEdits = includeQuarantined ? preflight.photoEditsWithQuarantined : preflight.photoEdits;
+  const tagChanges = includeQuarantined ? preflight.tagChangesWithQuarantined : preflight.tagChanges;
+  const restoreBackups = includeQuarantined ? preflight.restoreBackupsWithQuarantined : preflight.restoreBackups;
   const notes: string[] = [];
+  if (tagChanges > 0) notes.push(tagChangesNote(tagChanges));
+  if (restoreBackups > 0) notes.push(restoreBackupsNote(restoreBackups));
   if (videos > 0) notes.push(videosNote(videos));
   if (photoEdits > 0) notes.push(photoEditsNote(photoEdits));
   return notes;

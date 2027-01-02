@@ -901,6 +901,74 @@ describe('messages from the socket', () => {
     expect(copy.getMap<unknown>('m').get('late')).toBe(1);
     handle.destroy();
   });
+
+  it('backs up an edit typed during teardown even when the document was empty when the restore began', async () => {
+    const deleting = new Signals<() => void>();
+    world = await createWorld({}, (real) => ({
+      ...real,
+      run: async (sql, params) => {
+        if (sql.startsWith('DELETE FROM ydoc_updates')) {
+          await new Promise<void>((resolve) => {
+            deleting.push(resolve);
+          });
+        }
+        return real.run(sql, params);
+      },
+    }));
+    const handle = connect(world);
+    await handle.persistenceSynced;
+    await world.socketSignal.waitFor(1);
+    const socket = world.sockets[0] as FakeSocket;
+    socket.serverOpens();
+    const changesBefore = world.changes.items.length;
+
+    socket.serverSends(Uint8Array.from([MSG_RESTORE]));
+    await deleting.waitFor(1);
+    // Empty at the frame, so no first backup; this edit lands while the old document is being torn down.
+    handle.doc.getMap<unknown>('m').set('late', 1);
+    (deleting.items[0] as () => void)();
+    await world.changes.waitFor(changesBefore + 1);
+    expect(await backupRows(world.db, 'results-insp-1')).toBe(1);
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, (await readBackup(world.db, 'results-insp-1')) as Uint8Array);
+    expect(copy.getMap<unknown>('m').get('late')).toBe(1);
+    expect(world.restoreNotices).toHaveLength(1);
+    expect(handle.discarded?.()).toMatchObject({ kind: 'restore', backedUp: true });
+    handle.destroy();
+  });
+
+  it('retries the backup at teardown when the first backup write failed', async () => {
+    let backupWrites = 0;
+    world = await createWorld({}, (real) => ({
+      ...real,
+      run: async (sql, params) => {
+        if (sql.includes('restore_backups')) {
+          backupWrites += 1;
+          if (backupWrites === 1) throw new Error('injected write failure');
+        }
+        return real.run(sql, params);
+      },
+    }));
+    const handle = connect(world);
+    await handle.persistenceSynced;
+    await world.socketSignal.waitFor(1);
+    const socket = world.sockets[0] as FakeSocket;
+    socket.serverOpens();
+    handle.doc.getMap<unknown>('m').set('stale', 1);
+    await barrier(world.db);
+    const changesBefore = world.changes.items.length;
+
+    socket.serverSends(Uint8Array.from([MSG_RESTORE]));
+    await world.changes.waitFor(changesBefore + 1);
+    expect(backupWrites).toBe(2);
+    expect(await backupRows(world.db, 'results-insp-1')).toBe(1);
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, (await readBackup(world.db, 'results-insp-1')) as Uint8Array);
+    expect(copy.getMap<unknown>('m').get('stale')).toBe(1);
+    expect(world.restoreNotices).toHaveLength(1);
+    expect(world.errors).toHaveLength(1);
+    handle.destroy();
+  });
 });
 
 describe('destroy and purge', () => {
