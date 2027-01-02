@@ -10,9 +10,12 @@ class FakeProcess implements HelperProcess {
   killed = false;
   private stdout: ((chunk: Uint8Array) => void) | undefined;
   private exit: ((code: number | null, signal: string | null) => void) | undefined;
+  private error: (() => void) | undefined;
   stdin = { write: (bytes: Uint8Array) => this.writes.push(bytes), end: () => { this.ended = true; } };
   onStdout(listener: (chunk: Uint8Array) => void): void { this.stdout = listener; }
   onExit(listener: (code: number | null, signal: string | null) => void): void { this.exit = listener; }
+  onError(listener: () => void): void { this.error = listener; }
+  failSpawn(): void { this.error?.(); }
   emit(bytes: Uint8Array): void { this.stdout?.(bytes); }
   finish(code: number | null, signal: string | null = null): void { this.exit?.(code, signal); }
   kill(): void { this.killed = true; }
@@ -128,6 +131,16 @@ describe('createHeicHelperRunner', () => {
       await expect(h.runner.run({ bytes: Uint8Array.of(1), maxLongEdge: 10 })).resolves.toEqual({ ok: false, code: 'HELPER_MISSING' });
       expect(h.spawn).not.toHaveBeenCalled();
     }
+  });
+
+  it('reports a spawn failure as helper-missing, not corrupt', async () => {
+    const h = harness();
+    const pending = h.runner.run({ bytes: Uint8Array.of(0x89, 0x50, 0x4e, 0x47), maxLongEdge: 32 });
+    await started(pending);
+    h.process.failSpawn();
+    h.process.finish(-2);
+    await expect(pending).resolves.toEqual({ ok: false, code: 'HELPER_MISSING' });
+    expect(h.logs).not.toContain('helper-crash');
   });
 
   it('kills a timed out helper and lets the following request spawn again', async () => {

@@ -51,7 +51,7 @@ export async function startDesktopHarness(options: { uploadDelayMs?: number; qui
   const errors: string[] = [];
   let app = await launch(environment, errors);
   let page = await app.firstWindow();
-  await expect(page.getByRole('heading', { name: 'Choose your server' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose your server' })).toBeVisible({ timeout: 30_000 });
   await signIn(page, app, environment, engine, errors);
   await mkdir(TASK16_SCREENSHOT_ROOT, { recursive: true });
   await page.screenshot({ path: join(TASK16_SCREENSHOT_ROOT, 'work-list.png'), animations: 'disabled' });

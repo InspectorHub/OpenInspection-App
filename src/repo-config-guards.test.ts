@@ -189,6 +189,20 @@ describe('the lockfile resolves only from the npm registry', () => {
     expect([...hosts]).toEqual(['registry.npmjs.org']);
   });
 
+  it('no workflow sets SKIP_ADVISORY_AUDIT, and the deps gates run on Dependabot pull requests', () => {
+    for (const file of trackedFiles().filter((name) => name.startsWith('.github/workflows/') && name.endsWith('.yml'))) {
+      expect(read(file), file).not.toMatch(/SKIP_ADVISORY_AUDIT\s*[:=]\s*['"]?1\b/);
+    }
+    const ci = read('.github', 'workflows', 'ci.yml');
+    const deps = /^ {2}deps:\n(?: {4}.*\n|\n)+/m.exec(ci)?.[0] ?? '';
+    expect(deps).toContain('check -- lockfile-registry');
+    expect(deps).toContain('check -- advisories');
+    // No dependabot/docs-only gate on this job: a dependency bump is the
+    // change these gates exist to examine.
+    expect(deps).not.toContain('dependabot');
+    expect(deps).not.toContain('docs-only');
+  });
+
   it('the dead openapi-fetch dependency stays removed from package.json and the lockfile', () => {
     expect(read('package.json')).not.toContain('"openapi-fetch"');
     expect(read('package-lock.json')).not.toContain('node_modules/openapi-fetch');

@@ -3,7 +3,12 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.ts',
-  timeout: 30_000,
+  // A test's budget includes its beforeEach desktop harness (Electron launch,
+  // sign-in round trip, screenshot) and, for restart specs, a second launch.
+  // On a cold Windows runner that alone exceeds 30s (measured in CI and on a
+  // maintainer machine), so the budget is 90s; assertions keep their own
+  // expect timeouts below.
+  timeout: 90_000,
   expect: { timeout: 10_000 },
   workers: 1,
   fullyParallel: false,

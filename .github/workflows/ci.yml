@@ -150,6 +150,22 @@ jobs:
             echo "dependabot=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Dependency gates run on every pull request, including Dependabot and
+  # documentation-only ones: a dependency bump is exactly the change these
+  # gates exist to examine, and both are cheap (no install). The advisory
+  # gate's SKIP_ADVISORY_AUDIT escape hatch is for a human push only and
+  # must never be set in a workflow (guarded in src/repo-config-guards.test.ts).
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm run check -- lockfile-registry
+      - run: npm run check -- advisories
+
   verify:
     runs-on: ubuntu-latest
     needs: changes
