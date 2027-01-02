@@ -92,6 +92,22 @@ export function lockNonRootCount(lock) {
     return Object.keys(lock?.packages ?? {}).filter((k) => k !== '').length;
 }
 
+/**
+ * Every severity counter must be a nonnegative integer and sum to the
+ * total: a malformed tally (nonzero total, missing high/critical) must
+ * not be read as zero at the threshold.
+ */
+export function vulnerabilityTallyProblem(counts) {
+    if (!counts || typeof counts !== 'object') return 'no tally object';
+    const severities = ['info', 'low', 'moderate', 'high', 'critical'];
+    for (const key of [...severities, 'total']) {
+        if (!Number.isInteger(counts[key]) || counts[key] < 0) return `${key} is not a nonnegative integer`;
+    }
+    const sum = severities.reduce((n, s) => n + counts[s], 0);
+    if (sum !== counts.total) return `severity counters sum to ${sum}, total says ${counts.total}`;
+    return null;
+}
+
 function main() {
 const REGISTRY = argValue('--registry') ?? OFFICIAL_REGISTRY;
 const LEVEL = argValue('--level') ?? 'high';
@@ -174,8 +190,9 @@ if (countProblem) {
 }
 
 const counts = report?.metadata?.vulnerabilities;
-if (!counts || typeof counts.total !== 'number') {
-    die('the report carries no vulnerability tally, so its shape is not one this gate understands.', raw.slice(0, 800));
+const tallyProblem = vulnerabilityTallyProblem(counts);
+if (tallyProblem) {
+    die(`the report's vulnerability tally is malformed (${tallyProblem}), so it is not evidence of a clean tree.`, raw.slice(0, 800));
 }
 
 const threshold = ORDER.indexOf(LEVEL);

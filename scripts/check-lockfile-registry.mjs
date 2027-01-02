@@ -66,6 +66,13 @@ export const REGISTERED_NON_REGISTRY = [];
  * vendored tarball). Returns buckets; every bucket but `ok`/`exempt`/
  * `allowed` is a finding.
  */
+const SRI = /^sha(256|384|512)-[A-Za-z0-9+/]+={0,2}(\s+sha(256|384|512)-[A-Za-z0-9+/]+={0,2})*$/;
+export function isSriHash(value) {
+    return typeof value === 'string' && SRI.test(value.trim());
+}
+
+const GIT_SOURCE = /^(git\+|git:|github:|gitlab:|bitbucket:)/;
+
 export function classifyLockfile(lock, allowances = REGISTERED_NON_REGISTRY) {
     const packages = (lock && lock.packages) || {};
     const out = {
@@ -78,7 +85,9 @@ export function classifyLockfile(lock, allowances = REGISTERED_NON_REGISTRY) {
         const entry = { path, resolved: pkg?.resolved, integrity: pkg?.integrity };
         if (path === '' || pkg?.link === true) { out.exempt.push(entry); continue; }
         const allowance = allowances.findIndex(
-            (a) => a.path === path && a.resolved === entry.resolved);
+            (a) => a.path === path && typeof a.resolved === 'string' && a.resolved !== ''
+                && typeof a.reason === 'string' && a.reason !== ''
+                && a.resolved === entry.resolved);
         if (allowance !== -1) {
             usedAllowances.add(allowance);
             out.allowed.push({ ...entry, reason: allowances[allowance].reason });
@@ -98,7 +107,11 @@ export function classifyLockfile(lock, allowances = REGISTERED_NON_REGISTRY) {
             out.unregistered.push(entry);
             continue;
         }
-        if (url.protocol !== 'https:' || !entry.integrity) {
+        if (url.username || url.password) {
+            out.unregistered.push({ ...entry, note: 'resolved URL carries credentials' });
+            continue;
+        }
+        if (url.protocol !== 'https:' || !isSriHash(entry.integrity)) {
             out.insecure.push({ ...entry, host: url.host, protocol: url.protocol });
             continue;
         }
@@ -112,7 +125,7 @@ export function classifyLockfile(lock, allowances = REGISTERED_NON_REGISTRY) {
         if (!usedAllowances.has(i)) out.staleAllowances.push(a);
         // A registered git allowance must be commit-pinned, or it is a
         // floating branch wearing a reviewed costume.
-        if (/^git\+/.test(a.resolved ?? '') && !/#[0-9a-f]{40}$/.test(a.resolved)) {
+        if (GIT_SOURCE.test(a.resolved ?? '') && !/#[0-9a-f]{40}$/.test(a.resolved)) {
             out.unregistered.push({
                 path: a.path, resolved: a.resolved,
                 note: 'registered git allowance is not pinned to a full commit sha',

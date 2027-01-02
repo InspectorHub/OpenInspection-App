@@ -2,7 +2,7 @@
 // shapes it exists to catch, not only pass on the current tree.
 import { describe, expect, it } from 'vitest';
 import { classifyLockfile, overrideProblemsFor } from './check-lockfile-registry.mjs';
-import { auditCountProblem, registryProblem } from './check-advisories.mjs';
+import { auditCountProblem, registryProblem, vulnerabilityTallyProblem } from './check-advisories.mjs';
 
 const ok = {
   version: '1.0.0',
@@ -59,6 +59,27 @@ describe('lockfile registry gate', () => {
     expect(c.staleAllowances).toHaveLength(2);
     expect(c.unregistered).toHaveLength(1);
   });
+
+  it('flags credentialed URLs, malformed integrity, and reasonless allowances', () => {
+    const c = classifyLockfile({
+      packages: {
+        'node_modules/a': { ...ok, resolved: 'https://user:pass@registry.npmjs.org/a/-/a-1.0.0.tgz' },
+        'node_modules/b': { ...ok, integrity: 'not-a-hash' },
+        'node_modules/c': { version: '1.0.0' },
+      },
+    }, [{ path: 'node_modules/c', resolved: undefined, reason: '' }]);
+    expect(c.unregistered).toHaveLength(1);
+    expect(c.insecure).toHaveLength(1);
+    expect(c.missingProvenance).toHaveLength(1);
+    expect(c.allowed).toHaveLength(0);
+  });
+
+  it('requires commit pinning for shorthand git allowances too', () => {
+    const c = classifyLockfile({ packages: {} }, [
+      { path: 'node_modules/a', resolved: 'github:owner/repo#main', reason: 'test' },
+    ]);
+    expect(c.unregistered).toHaveLength(1);
+  });
 });
 
 describe('override registry', () => {
@@ -86,6 +107,13 @@ describe('advisory gate guards', () => {
     expect(registryProblem('https://registry.npmjs.org/%PATH%')).toMatch(/metacharacters/);
     expect(registryProblem('https://registry.npmjs.org/^x')).toMatch(/metacharacters/);
     expect(registryProblem('not a url')).toMatch(/metacharacters|must be a URL/);
+  });
+
+  it('refuses a malformed vulnerability tally', () => {
+    expect(vulnerabilityTallyProblem({ info: 0, low: 0, moderate: 0, high: 0, critical: 0, total: 0 })).toBeNull();
+    expect(vulnerabilityTallyProblem({ total: 3 })).toMatch(/not a nonnegative integer/);
+    expect(vulnerabilityTallyProblem({ info: 0, low: 0, moderate: 0, high: 1, critical: 0, total: 3 })).toMatch(/sum/);
+    expect(vulnerabilityTallyProblem(undefined)).toMatch(/no tally/);
   });
 
   it('refuses an audit report that examined zero or a different tree', () => {
