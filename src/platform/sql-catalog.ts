@@ -84,16 +84,12 @@ const NAMED_SQL = {
   'delete_13abdbdb96': 'DELETE FROM media WHERE pending_id = ? AND inspection_id = ?',
   // src/media/store.ts
   'delete_8fac01368f': 'DELETE FROM media WHERE pending_id = ? AND inspection_id = ? AND state IN (\'pending\', \'failed\')',
-  // src/dev/checks/seed-demo.ts
-  'delete_8a418562e5': 'DELETE FROM media WHERE substr(pending_id, 1, 5) = ?',
   // src/offline/clear-local-data.ts
   'delete_43b0af24b1': 'DELETE FROM outbox',
   // src/offline/outbox.ts
   'delete_44f8165fad': 'DELETE FROM outbox WHERE idempotency_key = ?',
   // src/offline/purge.ts
   'delete_30e22c12e4': 'DELETE FROM outbox WHERE inspection_id = ? AND tenant_id = ? AND user_id = ?',
-  // src/dev/checks/seed-demo.ts
-  'delete_b96f1e3cb6': 'DELETE FROM outbox WHERE substr(idempotency_key, 1, 5) = ?',
   // src/offline/clear-local-data.ts
   'delete_751f31b5e7': 'DELETE FROM photo_cache',
   // src/offline/purge-photo-cache.ts
@@ -108,8 +104,6 @@ const NAMED_SQL = {
   'delete_6076062e9b': 'DELETE FROM resource_cache WHERE account_key = ? AND package_id = ?\n        AND EXISTS (SELECT 1 FROM work_package w WHERE w.inspection_id = resource_cache.package_id AND w.server_confirmed = 1 AND w.pinned = 0\n          AND w.purging = 0 AND w.quarantine_source IS NULL AND w.tenant_id = ? AND w.user_id = ?)\n        AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.inspection_id = resource_cache.package_id)\n        AND NOT EXISTS (SELECT 1 FROM media m WHERE m.inspection_id = resource_cache.package_id)\n        AND NOT EXISTS (SELECT 1 FROM ydoc_updates y WHERE y.doc_name = \'results-\' || resource_cache.package_id)',
   // src/offline/resource-cache.ts
   'delete_9f5b09341c': 'DELETE FROM resource_cache WHERE account_key = ? AND package_id = ? AND key = ?',
-  // src/dev/checks/seed-demo.ts
-  'delete_fcc27cc315': 'DELETE FROM resource_cache WHERE substr(package_id, 1, 5) = ?',
   // src/offline/clear-local-data.ts
   'delete_f0ca7806dc': 'DELETE FROM restore_backups',
   // src/collab/restore-backup.ts
@@ -118,8 +112,6 @@ const NAMED_SQL = {
   'delete_0c59920400': 'DELETE FROM work_package',
   // src/offline/purge.ts
   'delete_b0627f4561': 'DELETE FROM work_package WHERE inspection_id = ? AND tenant_id = ? AND user_id = ? AND purging IN (1, 2)',
-  // src/dev/checks/seed-demo.ts
-  'delete_db04cc890e': 'DELETE FROM work_package WHERE substr(inspection_id, 1, 5) = ?',
   // src/offline/clear-local-data.ts
   'delete_6dc6865153': 'DELETE FROM ydoc_sync',
   // src/collab/sync-proof.ts
@@ -134,28 +126,16 @@ const NAMED_SQL = {
   'delete_2d8f74bbdc': 'DELETE FROM ydoc_updates WHERE doc_name = ? AND id <= ?',
   // src/offline/lock-state.ts
   'insert_04683d2bfd': 'INSERT INTO device_state (key, value) VALUES (\'max_seen_time\', ?)\n   ON CONFLICT(key) DO UPDATE SET value = CAST(MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER)) AS TEXT)',
-  // src/dev/checks/db-tx.ts
-  'insert_6a4577b02a': 'INSERT INTO device_state (key, value) VALUES (?, ?)\n   ON CONFLICT(key) DO UPDATE SET value = CAST(MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER)) AS TEXT)',
   // src/offline/outbox.ts
   'insert_3b95a5dd88': 'INSERT INTO device_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
   // src/field/item-tags-store.ts
   'insert_9b6a67490f': 'INSERT INTO item_tags (account_key, inspection_id, item_id, tag_id, name, color, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   // src/offline/lease.ts
   'insert_1d9cac434e': 'INSERT INTO lease (name, holder, expires_at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET holder = excluded.holder, expires_at = excluded.expires_at',
-  // src/dev/checks/seed-demo.ts
-  'insert_77140c32f6': 'INSERT INTO media (pending_id, inspection_id, kind, path, content_type, meta, state, attempts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  // src/dev/checks/seed-demo.ts
-  'insert_199b2bde4f': 'INSERT INTO media (pending_id, inspection_id, kind, path, content_type, meta, state, attempts, uploaded_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   // src/offline/outbox.ts
   'insert_8962ff5db9': 'INSERT INTO outbox (idempotency_key, seq, op, payload, state, last_error, created_at, inspection_id, registry_version, tenant_id, user_id, attempts, next_at)\n         VALUES (?, ?, ?, ?, \'pending\', NULL, ?, ?, ?, ?, ?, 0, NULL)',
-  // src/dev/checks/seed-demo.ts
-  'insert_e6810be338': 'INSERT INTO outbox (idempotency_key, seq, op, payload, state, last_error, created_at, inspection_id, tenant_id, user_id, next_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   // src/offline/resource-cache.ts
   'insert_f252df9658': 'INSERT INTO resource_cache (account_key, key, etag, body, fetched_at, package_id) VALUES (?, ?, ?, ?, ?, ?)',
-  // src/dev/checks/seed-demo.ts
-  'insert_bd6e2edf2f': 'INSERT INTO resource_cache (account_key, key, etag, body, fetched_at, package_id) VALUES (?, ?, NULL, ?, ?, ?)',
-  // src/dev/checks/seed-demo.ts
-  'insert_807fea7151': 'INSERT INTO work_package (inspection_id, refreshed_at, pinned, scheduled_at, server_confirmed, tenant_id, user_id, purging, quarantine_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   // src/offline/outbox.ts
   'insert_0471a2b96d': 'INSERT INTO work_package (inspection_id, refreshed_at, server_confirmed, tenant_id, user_id) VALUES (?, 0, 0, ?, ?)',
   // src/offline/package-targets.ts
@@ -202,8 +182,6 @@ const NAMED_SQL = {
   'select_7ad1951b17': 'SELECT\n       (SELECT COUNT(*) FROM media WHERE state IN (\'pending\', \'uploading\'))\n       + (SELECT COUNT(*) FROM outbox WHERE state = \'pending\')\n       + (SELECT COUNT(*) FROM item_tags WHERE state <> \'synced\') AS waiting,\n       (SELECT COUNT(*) FROM media WHERE state = \'failed\')\n       + (SELECT COUNT(*) FROM outbox WHERE state = \'failed\') AS needsAttention',
   // src/offline/waiting.ts
   'select_206abed87b': 'SELECT\n       (SELECT COUNT(*) FROM media WHERE state IN (\'pending\', \'uploading\', \'failed\'))\n       + (SELECT COUNT(*) FROM outbox WHERE state IN (\'pending\', \'failed\'))\n       + (SELECT COUNT(*) FROM item_tags WHERE state <> \'synced\') AS n',
-  // src/dev/checks/seed-demo.ts
-  'select_311eeae4fb': 'SELECT (SELECT COUNT(*) FROM work_package WHERE substr(inspection_id, 1, 5) = ?) + (SELECT COUNT(*) FROM outbox WHERE substr(idempotency_key, 1, 5) = ?) AS n',
   // src/media/sweep.ts
   'select_1d0e3e854b': 'SELECT 1 AS present FROM media WHERE pending_id = ?',
   // src/ui/worklist/RemoveDialog.tsx
@@ -234,7 +212,7 @@ const NAMED_SQL = {
   'select_d55af51c1c': 'SELECT DISTINCT doc_name FROM ydoc_updates',
   // src/offline/resource-cache.ts
   'select_e946145ae7': 'SELECT DISTINCT package_id FROM resource_cache WHERE account_key = ? AND package_id <> ? AND SUBSTR(key, 1, 5) = \'/api/\'',
-  // src/dev/checks/seed-demo.ts
+  // src/offline/outbox.ts
   'select_dce2182e52': 'SELECT MAX(seq) AS n FROM outbox',
   // src/offline/replay-queries.ts
   'select_71d52b97de': 'SELECT MIN(next_at) AS at FROM outbox o WHERE tenant_id = ? AND user_id = ? AND state = \'pending\' AND next_at > ? AND next_at <= ? AND seq = (SELECT MIN(i.seq) FROM outbox i WHERE i.tenant_id = o.tenant_id AND i.user_id = o.user_id AND i.inspection_id IS o.inspection_id)',
@@ -246,8 +224,6 @@ const NAMED_SQL = {
   'select_2af2dee9b8': 'SELECT SUM(LENGTH(data)) AS bytes FROM ydoc_updates WHERE doc_name = ?',
   // src/offline/sync-marker.ts
   'select_a60dd081d3': 'SELECT covered_state, updated_at FROM ydoc_sync WHERE doc_name = ?',
-  // src/dev/checks/db-blob.ts
-  'select_90083454c6': 'SELECT data FROM ydoc_updates WHERE doc_name = ? ORDER BY id',
   // src/export/collect.ts
   'select_1410a96a9a': 'SELECT doc_name FROM restore_backups',
   // src/offline/reconcile-decision.ts

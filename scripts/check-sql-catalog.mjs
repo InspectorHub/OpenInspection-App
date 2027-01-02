@@ -12,6 +12,10 @@
  *     string to a Db/adapter statement runner.
  *   - The Db boundary rejects any statement outside the catalog at runtime.
  *
+ * Source scanning uses the TypeScript Compiler API (AST + printer) rather than
+ * ad-hoc regex/lexing, so JS comments, nested template expressions and string
+ * escapes are handled by the real parser.
+ *
  * Usage:
  *   node scripts/check-sql-catalog.mjs           # verify (exit 1 on drift)
  *   node scripts/check-sql-catalog.mjs --update  # regenerate the catalog
@@ -20,6 +24,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const CATALOG = join(ROOT, 'src/platform/sql-catalog.ts');
@@ -54,7 +59,21 @@ ALLOWED_DYNAMIC_PATTERNS.push(
   // src/media/store.ts: listRowsPage
   new RegExp(`^SELECT pending_id, inspection_id, kind, path, content_type, meta, state, attempts, uploaded_key, created_at FROM media(?: WHERE ${MEDIA_WHERE}(?: AND ${MEDIA_WHERE})*)? ORDER BY created_at, pending_id LIMIT \\?$`),
 );
-const RUNNER = /\b((?:db|tx|raw|connection|conn|database)\s*\.\s*(?:execute|query|run|exec|prepare)|selectRows)(?:<[^()]*>)?\s*\(/g;
+/** Any statement runner call, so a new receiver cannot bypass the ratchet. */
+const RUNNER_METHOD = /\.(?:execute|query|run|exec|prepare|all|get|values)$/;
+/** Known non-SQL runners sharing names with statement methods. */
+const NON_SQL_RUNNER = /^(?:Promise\.all|def\.prepare)$/;
+const printer = ts.createPrinter({ removeComments: true });
+/** Argument shapes that cannot be SQL text (callbacks, option bags, arrays, primitives). */
+const NON_SQL_ARGUMENT_KINDS = new Set([
+    ts.SyntaxKind.ObjectLiteralExpression,
+    ts.SyntaxKind.ArrayLiteralExpression,
+    ts.SyntaxKind.ArrowFunction,
+    ts.SyntaxKind.FunctionExpression,
+    ts.SyntaxKind.NumericLiteral,
+    ts.SyntaxKind.TrueKeyword,
+    ts.SyntaxKind.FalseKeyword,
+]);
 
 /** CRLF checkouts must yield the same SQL strings as LF checkouts and as TS transpilation. */
 function readText(file) {
@@ -63,7 +82,9 @@ function readText(file) {
 
 function walk(dir, out = []) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.name === 'node_modules' || entry.name === 'test-support') continue;
+        // Test/dev helpers run on the open test adapter and are not shipped in
+        // production; their SQL must not widen the device allowlist.
+        if (entry.name === 'node_modules' || entry.name === 'test-support' || entry.name === 'dev') continue;
         const full = join(dir, entry.name);
         if (entry.isDirectory()) walk(full, out);
         else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\./.test(entry.name)) out.push(full);
@@ -94,85 +115,126 @@ function readLiteral(src, at) {
     return null;
 }
 
-/** Finds the start of the second argument of a call (for `selectRows(handle, sql, params)`). */
-function secondArgStart(src, from) {
-    let depth = 0;
-    for (let i = from; i < src.length; i++) {
-        const ch = src[i];
-        if (ch === '(' || ch === '[' || ch === '{') depth++;
-        else if (ch === ')' || ch === ']' || ch === '}') {
-            if (depth === 0) return null;
-            depth--;
-        } else if (ch === ',' && depth === 0) {
-            let j = i + 1;
-            while (j < src.length && /\s/.test(src[j])) j++;
-            return j;
-        }
+/** Leading SQL comments (`/* … *\/`, `-- …`) cannot hide a statement from the catalog. */
+function stripLeadingSqlComments(sql) {
+    let s = sql.trim();
+    for (;;) {
+        if (s.startsWith('/*')) {
+            const end = s.indexOf('*/', 2);
+            if (end === -1) return s;
+            s = s.slice(end + 2).trim();
+        } else if (s.startsWith('--')) {
+            const end = s.indexOf('\n');
+            if (end === -1) return '';
+            s = s.slice(end + 1).trim();
+        } else return s;
     }
-    return null;
+}
+const sqlStarts = (text) => SQL_START.test(stripLeadingSqlComments(text));
+const isSqlShape = (text) => SQL_SHAPE.test(stripLeadingSqlComments(text).trim());
+
+/** Canonical source text of an AST node, with comments removed by the TS printer. */
+function nodeText(node, sourceFile) {
+    return printer.printNode(ts.EmitHint.Expression, node, sourceFile).trim();
+}
+const hashOf = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+
+/** Static text of an interpolated template (comments before the verb included). */
+function templateLeadingText(node) {
+    return node.head.text + node.templateSpans.map((span) => ` ${span.literal.text}`).join('');
+}
+
+/** Exact signature of a dynamic site: method, interpolated expressions and full argument hash. */
+function signature(site) {
+    const expressions = site.expressions ? `:${JSON.stringify(site.expressions)}` : '';
+    return `arg:${site.method}${expressions}:${site.argumentHash ?? ''}`;
 }
 
 function scan() {
     const literals = new Map(); // sql -> { count, firstFile }
-    const dynamic = new Map(); // `${file}:${line}` -> { method, expressions }
+    const dynamic = new Map(); // `${file}:${line}` -> { method, argumentHash, expressions? }
     let examined = 0;
     const addLiteral = (sql, rel) => {
-        if (!SQL_SHAPE.test(sql.trim())) return;
+        if (!isSqlShape(sql)) return;
         examined++;
         const existing = literals.get(sql);
         if (existing) existing.count++;
         else literals.set(sql, { count: 1, firstFile: rel });
     };
     for (const file of walk(join(ROOT, 'src'))) {
-        const src = readText(file);
         const rel = relative(ROOT, file).replace(/\\/g, '/');
         if (rel === 'src/platform/sql-catalog.ts') continue; // generated mirror, not a caller
-        // Register every SQL literal in production source, including constants
-        // and helper arguments that a Db call receives indirectly. The runtime
-        // allowlist only knows NAMED_SQL, so a literal missed here would fail
-        // closed on a real device.
-        for (let i = 0; i < src.length; i++) {
-            const ch = src[i];
-            if (ch === '/' && src[i + 1] === '/') {
-                const end = src.indexOf('\n', i);
-                i = end === -1 ? src.length : end;
-            } else if (ch === '/' && src[i + 1] === '*') {
-                const end = src.indexOf('*/', i + 2);
-                i = end === -1 ? src.length : end + 1;
-            } else if (ch === "'" || ch === '"' || ch === '`') {
-                const literal = readLiteral(src, i);
-                if (literal !== null) {
-                    if (!literal.value.includes('${') && SQL_START.test(literal.value.trim())) addLiteral(literal.value, rel);
-                    i = literal.end - 1;
+        const sourceFile = ts.createSourceFile(
+            file,
+            readText(file),
+            ts.ScriptTarget.Latest,
+            true,
+            file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+        );
+        function visit(node) {
+            // Register every SQL literal in production source, including constants
+            // and helper arguments that a Db call receives indirectly. The runtime
+            // allowlist only knows NAMED_SQL, so a literal missed here would fail
+            // closed on a real device.
+            if (ts.isStringLiteralLike(node)) {
+                if (!node.text.includes('${') && isSqlShape(node.text)) addLiteral(node.text, rel);
+            }
+            if (ts.isCallExpression(node)) {
+                // Collapse whitespace around `.` only, so line-wrapped chains match
+                // while `(db as Db)` keeps the spaces its type annotation needs.
+                const method = nodeText(node.expression, sourceFile).replace(/\s*\.\s*/g, '.');
+                if ((method === 'selectRows' || RUNNER_METHOD.test(method)) && !NON_SQL_RUNNER.test(method)) {
+                    const arg = method === 'selectRows' ? node.arguments[1] : node.arguments[0];
+                    if (arg) {
+                        const key = `${rel}:${sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1}`;
+                        if (ts.isStringLiteralLike(arg)) {
+                            if (sqlStarts(arg.text)) addLiteral(arg.text, rel); // non-SQL .run() ignored
+                        } else if (ts.isTemplateExpression(arg)) {
+                            if (sqlStarts(templateLeadingText(arg))) {
+                                // Interpolated SQL template: pin both the expressions
+                                // and the full argument text (so changing static SQL
+                                // around the same `${}` is caught too).
+                                const expressions = arg.templateSpans.map((span) =>
+                                    nodeText(span.expression, sourceFile).replace(/\s+/g, ' '));
+                                const argument = nodeText(arg, sourceFile).replace(/\s+/g, ' ');
+                                dynamic.set(key, {
+                                    method,
+                                    expressions,
+                                    argument: argument.slice(0, 80),
+                                    argumentHash: hashOf(argument),
+                                });
+                            }
+                        } else {
+                            // Variable, constant, forwarded wrapper or `+` concatenation:
+                            // pin the complete expression, with comments removed by
+                            // the printer so `sql /* ) */ + user` cannot be truncated.
+                            const normalized = nodeText(arg, sourceFile).replace(/\s+/g, ' ');
+                            const lastMethod = method.split('.').pop();
+                            const dbReceiver = /\b(?:db|tx|raw|connection|conn|database|statement|stmt)\b/.test(method);
+                            const sqlArgument = sqlStarts(normalized.replace(/^['"`]/, ''))
+                                || /\b(?:sql|stmt|statement|query)\b/i.test(normalized);
+                            // Only non-SQL argument shapes, Map/Set-style getters
+                            // and non-SQL RegExp .exec() are exempt.
+                            if (NON_SQL_ARGUMENT_KINDS.has(arg.kind)) {
+                                // ignore
+                            } else if ((lastMethod === 'get' || lastMethod === 'values') && !dbReceiver) {
+                                // ignore
+                            } else if (lastMethod === 'exec' && !dbReceiver && !sqlArgument) {
+                                // ignore
+                            } else {
+                                dynamic.set(key, {
+                                    method,
+                                    argument: normalized.slice(0, 80),
+                                    argumentHash: hashOf(normalized),
+                                });
+                            }
+                        }
+                    }
                 }
             }
+            ts.forEachChild(node, visit);
         }
-        for (const match of src.matchAll(RUNNER)) {
-            const argStart = match.index + match[0].length;
-            let i = match[1] === 'selectRows' ? secondArgStart(src, argStart) : argStart;
-            if (i === null) continue;
-            while (i < src.length && /\s/.test(src[i])) i++;
-            const rest = src.slice(i);
-            const literal = readLiteral(src, i);
-            const line = src.slice(0, match.index).split('\n').length;
-            const key = `${rel}:${line}`;
-            if (literal !== null) {
-                if (literal.value.includes('${')) {
-                    // Interpolated template: record the exact expressions for
-                    // the shrinking baseline. No NEW dynamic SQL may appear.
-                    const expressions = [...literal.value.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1].trim().replace(/\s+/g, ' '));
-                    dynamic.set(key, { method: match[1], expressions });
-                    continue;
-                }
-                if (!SQL_START.test(literal.value.trim())) continue; // non-SQL .run() on another object
-                addLiteral(literal.value, rel);
-            } else if (/^[`'"a-zA-Z_$]/.test(rest)) {
-                // A variable or constant as the SQL argument: recorded in the
-                // same shrinking baseline (forwarding wrappers and named
-                // statement constants live here).
-                dynamic.set(key, { method: match[1], argument: rest.split('\n')[0].trim().slice(0, 80) });
-            }
-        }
+        visit(sourceFile);
     }
     // Migration statements and Electron main-process startup SQL reach the
     // same createDb guard, so they belong in the catalog too.
@@ -337,7 +399,7 @@ for (const [key, site] of dynamic) {
     const allowed = baseline[key];
     if (!allowed) {
         problems.push(`${key}: NEW dynamic SQL (${site.method}) — every statement must be registered in sql-catalog.ts; do not interpolate values`);
-    } else if (JSON.stringify(allowed.expressions ?? allowed.argument) !== JSON.stringify(site.expressions ?? site.argument)) {
+    } else if (signature(allowed) !== signature(site)) {
         problems.push(`${key}: dynamic SQL expressions changed — review and update the baseline explicitly`);
     }
 }

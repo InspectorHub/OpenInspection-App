@@ -1,75 +1,26 @@
 {
   "src/desktop/db-ipc.ts:27": {
-    "method": "db.execute",
-    "argument": "sql); },",
+    "method": "bridge.db.execute",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/desktop/db-ipc.ts:30": {
-    "method": "db.query",
-    "argument": "sql, toParams(params));",
+    "method": "bridge.db.query",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/desktop/db-ipc.ts:33": {
-    "method": "db.run",
-    "argument": "sql, toParams(params)); },",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/checks/db-tx.ts:45": {
-    "method": "tx.run",
-    "argument": "INSERT, [DOC, new Uint8Array([9])]);",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/checks/db-tx.ts:55": {
-    "method": "tx.run",
-    "argument": "INSERT, [DOC, new Uint8Array([8])]);",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/checks/db-tx.ts:70": {
-    "method": "tx.run",
-    "argument": "INSERT, [DOC, new Uint8Array([1])]);",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/checks/db-tx.ts:72": {
-    "method": "db.run",
-    "argument": "INSERT, [DOC, new Uint8Array([2])]).then(() => finished.push('a')),",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/checks/db-tx.ts:73": {
-    "method": "db.run",
-    "argument": "INSERT, [DOC, new Uint8Array([3])]).then(() => finished.push('b')),",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/checks/db-tx.ts:75": {
-    "method": "tx.run",
-    "argument": "INSERT, [DOC, new Uint8Array([1])]);",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/checks/db-tx.ts:84": {
-    "method": "db.run",
-    "argument": "UPSERT_MAX, [MAX_KEY, '9']);",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/checks/db-tx.ts:85": {
-    "method": "db.run",
-    "argument": "UPSERT_MAX, [MAX_KEY, '10']);",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/checks/db-tx.ts:87": {
-    "method": "db.run",
-    "argument": "UPSERT_MAX, [MAX_KEY, '9']);",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/dev/test-support.ts:74": {
-    "method": "db.query",
-    "expressions": [
-      "table",
-      "where"
-    ],
+    "method": "bridge.db.run",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/media/store.ts:540": {
     "method": "db.query",
-    "argument": "sql, [...params, limit]);",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/cached-address.ts:60": {
@@ -77,31 +28,38 @@
     "expressions": [
       "marks"
     ],
+    "argument": "`SELECT package_id, body FROM resource_cache WHERE account_key = ? AND key = '/a",
+    "argumentHash": "96897a967f6458ca",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/clear-local-data.ts:86": {
     "method": "db.query",
-    "argument": "sql);",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/clear-local-data.ts:90": {
     "method": "db.execute",
-    "argument": "sql);",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/lock-state.ts:54": {
     "method": "db.query",
-    "argument": "LOCK_ROWS_SQL);",
+    "argument": "LOCK_ROWS_SQL",
+    "argumentHash": "723c911b9755ccfb",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/lock-state.ts:73": {
     "method": "db.run",
-    "argument": "RAISE_MAX_SEEN, [String(Math.trunc(now))]);",
+    "argument": "RAISE_MAX_SEEN",
+    "argumentHash": "9f3402f749ceefaf",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/lock-state.ts:137": {
     "method": "tx.run",
-    "argument": "RAISE_MAX_SEEN, [at]);",
+    "argument": "RAISE_MAX_SEEN",
+    "argumentHash": "9f3402f749ceefaf",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/outbox.ts:230": {
@@ -110,6 +68,8 @@
       "COLUMNS",
       "clause"
     ],
+    "argument": "`SELECT ${COLUMNS} FROM outbox ${clause} ORDER BY seq`",
+    "argumentHash": "4256cf837de3eb0e",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/outbox.ts:253": {
@@ -117,6 +77,8 @@
     "expressions": [
       "clause"
     ],
+    "argument": "`SELECT state, SUM(CASE WHEN last_error = 'target_not_visible' THEN 1 ELSE 0 END",
+    "argumentHash": "8d0666b2b62fd46e",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/outbox.ts:271": {
@@ -124,11 +86,14 @@
     "expressions": [
       "clause"
     ],
+    "argument": "`SELECT inspection_id, state, COUNT(*) AS n FROM outbox ${clause} GROUP BY inspe",
+    "argumentHash": "609e64b832ddefe6",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/purge.ts:166": {
     "method": "db.query",
-    "argument": "sql, params);",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/reconcile-decision.ts:200": {
@@ -136,66 +101,116 @@
     "expressions": [
       "createOps.map(() => '?').join(', ')"
     ],
+    "argument": "`SELECT DISTINCT inspection_id FROM outbox WHERE op IN (${createOps.map(() => '?",
+    "argumentHash": "b71a1ff703bfd601",
+    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
+  },
+  "src/offline/reconciler.ts:259": {
+    "method": "deps.execute",
+    "argument": "answer",
+    "argumentHash": "0db52f4076c08251",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/replay.ts:389": {
-    "method": "db.query",
-    "argument": "WAITING_SQL, [account.tenantId, account.userId, now, farAhead]);",
+    "method": "deps.db.query",
+    "argument": "WAITING_SQL",
+    "argumentHash": "631f36210a32569e",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/offline/replay.ts:392": {
-    "method": "db.query",
-    "argument": "HEADS_SQL, [account.tenantId, account.userId, now, farAhead, HEADS_PER_PAGE]);",
+    "method": "deps.db.query",
+    "argument": "HEADS_SQL",
+    "argumentHash": "c58f38138845f4b4",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/platform/db-capacitor.ts:153": {
     "method": "conn.execute",
-    "argument": "sql, false);",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/platform/db-capacitor.ts:156": {
     "method": "conn.query",
-    "argument": "sql, encodeParams(params, platform));",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/platform/db-capacitor.ts:160": {
     "method": "conn.run",
-    "argument": "sql, encodeParams(params, platform), inTransaction ? false : undefined);",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/platform/db-sqljs.ts:14": {
     "method": "raw.exec",
-    "argument": "sql);",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/platform/db-sqljs.ts:17": {
     "method": "selectRows",
-    "argument": "sql, params) as T[]),",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/platform/db-sqljs.ts:19": {
     "method": "raw.run",
-    "argument": "sql, toSqlValues(params));",
-    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
-  },
-  "src/platform/db-sqljs.ts:55": {
-    "method": "selectRows",
-    "argument": "sql: string, params?: unknown[]): Record<string, unknown>[] {",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/platform/db-sqljs.ts:56": {
     "method": "raw.prepare",
-    "argument": "sql, toSqlValues(params));",
+    "argument": "sql",
+    "argumentHash": "4ec7c53222c8a758",
+    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
+  },
+  "src/platform/db.ts:57": {
+    "method": "ops.execute",
+    "argument": "check(sql)",
+    "argumentHash": "1b335b194e3f9a65",
+    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
+  },
+  "src/platform/db.ts:58": {
+    "method": "ops.query",
+    "argument": "check(sql)",
+    "argumentHash": "1b335b194e3f9a65",
+    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
+  },
+  "src/platform/db.ts:59": {
+    "method": "ops.run",
+    "argument": "check(sql)",
+    "argumentHash": "1b335b194e3f9a65",
+    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
+  },
+  "src/platform/db.ts:228": {
+    "method": "topLevel.execute",
+    "argument": "checkSql(sql)",
+    "argumentHash": "e9f815423895e9fc",
+    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
+  },
+  "src/platform/db.ts:229": {
+    "method": "topLevel.query",
+    "argument": "checkSql(sql)",
+    "argumentHash": "e9f815423895e9fc",
+    "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
+  },
+  "src/platform/db.ts:230": {
+    "method": "topLevel.run",
+    "argument": "checkSql(sql)",
+    "argumentHash": "e9f815423895e9fc",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/platform/schema.ts:287": {
     "method": "tx.execute",
-    "argument": "statement);",
+    "argument": "statement",
+    "argumentHash": "b111c6e1d318f203",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/platform/schema.ts:288": {
     "method": "tx.execute",
-    "argument": "userVersionStatement(migration.toVersion));",
+    "argument": "userVersionStatement(migration.toVersion)",
+    "argumentHash": "e45e7f92dce204ec",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   },
   "src/ui/worklist/model.ts:206": {
@@ -203,6 +218,8 @@
     "expressions": [
       "ops.map(() => '?').join(', ')"
     ],
+    "argument": "`SELECT DISTINCT inspection_id FROM outbox WHERE op IN (${ops.map(() => '?').joi",
+    "argumentHash": "7adeae93b1a4afe9",
     "reason": "A5 review: constant SQL fragments / bound ? placeholders only; no user text interpolated. Ratchet only shrinks."
   }
 }
