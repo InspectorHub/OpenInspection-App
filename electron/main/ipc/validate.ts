@@ -185,17 +185,34 @@ const KEY_PATTERN = /^(?!.*\.\.[\\/])[\x21-\x7e]{1,256}$/;
 const key = (value: unknown): string => (typeof value === 'string' && KEY_PATTERN.test(value) ? value : fail());
 const bool = (value: unknown): boolean => (typeof value === 'boolean' ? value : fail());
 /** The only secret keys the renderer may name: a refresh token per server origin, and the push token. */
-const RENDERER_SECRET_KEY = /^(?:oi\.push-token|oi\.auth\.refresh-token:https?:\/\/[^\s/]+(?::\d+)?)$/;
+const REFRESH_TOKEN_KEY_PREFIX = 'oi.auth.refresh-token:';
 /**
  * A key the renderer may use. An allowlist, not a denylist: the main
  * process keeps its own secrets (the database key) under names the
  * renderer can never name, and a compromised renderer cannot enumerate or
- * overwrite anything beyond its own two key families.
+ * overwrite anything beyond its own two key families. A refresh-token key
+ * names a server origin, so it follows the credential-destination policy
+ * (`isHttpsOrLoopback`): https anywhere, plain http only to loopback — or,
+ * in the trusted development mode, to a LAN server. Removal is the one
+ * exception: a key stored by an older build for a plain-http remote
+ * origin can still be deleted (sign-out, clear-local-data), so tightening
+ * the policy never orphans a token the renderer can no longer name; it
+ * just cannot be read or rewritten.
  */
-const secretKey = (value: unknown): string => {
-  const candidate = key(value);
-  return RESERVED_SECRET_KEYS.includes(candidate) || !RENDERER_SECRET_KEY.test(candidate) ? fail() : candidate;
-};
+function secretKey(allowInsecureHttp: boolean, removableOnly = false): (value: unknown) => string {
+  return (value) => {
+    const candidate = key(value);
+    if (RESERVED_SECRET_KEYS.includes(candidate)) return fail();
+    if (candidate === 'oi.push-token') return candidate;
+    if (!candidate.startsWith(REFRESH_TOKEN_KEY_PREFIX)) return fail();
+    const named = candidate.slice(REFRESH_TOKEN_KEY_PREFIX.length);
+    let origin: URL;
+    try { origin = new URL(named); } catch { return fail(); }
+    if (origin.origin !== named) return fail();
+    if (isHttpsOrLoopback(origin, allowInsecureHttp)) return candidate;
+    return removableOnly && origin.protocol === 'http:' ? candidate : fail();
+  };
+}
 
 /**
  * Credential-bearing calls go to https, or to a loopback dev server — never
@@ -232,9 +249,9 @@ export function createValidators(options: { allowInsecureHttp?: boolean } = {}) 
     deleteBackups: none,
   },
   secrets: {
-    get: one(secretKey),
-    set: (raw: unknown[]): [string, string] => typed<[string, string]>(raw, [secretKey, utf8Text(SECRET_VALUE_MAX)]),
-    remove: one(secretKey),
+    get: one(secretKey(allowInsecureHttp)),
+    set: (raw: unknown[]): [string, string] => typed<[string, string]>(raw, [secretKey(allowInsecureHttp), utf8Text(SECRET_VALUE_MAX)]),
+    remove: one(secretKey(allowInsecureHttp, true)),
   },
   kv: {
     get: one(key),

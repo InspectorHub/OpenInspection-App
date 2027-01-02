@@ -219,6 +219,30 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     ).resolves.not.toBeNull();
   });
 
+  it('clearForOrigin removes only the signed-in account rows; another account on the same server keeps its copy', async () => {
+    await signInAs('alice');
+    const cache = createHubReadCache(db);
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    await writeNow(cache, key, [ENTRY], 1000);
+    await signInAs('bob');
+    await writeNow(cache, key, [ENTRY], 2000);
+    // A row whose account name itself contains this origin's key segment:
+    // a substring match would delete it, the account-prefix filter must not.
+    const encoded = encodeURIComponent(ORIGIN).replaceAll('.', '%2E');
+    const spoofKey = `hub_cache:hub.schedule.${encoded}.tenant:bob:${scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26')}`;
+    await db.run('INSERT INTO device_state (key, value) VALUES (?, ?)', [
+      spoofKey,
+      JSON.stringify({ savedAt: 3000, value: [ENTRY] }),
+    ]);
+    await signInAs('alice');
+    await cache.clearForOrigin(ORIGIN);
+    await expect(readNow(cache, key, isScheduleEntries)).resolves.toBeNull();
+    await signInAs('bob');
+    await expect(readNow(cache, key, isScheduleEntries)).resolves.toEqual({ savedAt: 2000, value: [ENTRY] });
+    const spoof = await db.query<{ key: string }>('SELECT key FROM device_state WHERE key = ?', [spoofKey]);
+    expect(spoof).toHaveLength(1);
+  });
+
   it('a load captured before sign-out cannot recreate the cleared row when it lands', async () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);

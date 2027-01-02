@@ -141,6 +141,26 @@ describe('channel validators', () => {
       expect(validators.secrets.set(['oi.push-token', 'abc'])).toEqual(['oi.push-token', 'abc']);
       expect(validators.secrets.remove(['oi.auth.refresh-token:http://127.0.0.1:8787'])).toEqual(['oi.auth.refresh-token:http://127.0.0.1:8787']);
     });
+
+    it('refuses a plain-http remote refresh-token key, but still lets it be removed', () => {
+      const legacy = 'oi.auth.refresh-token:http://engine.example';
+      expect(() => validators.secrets.get([legacy])).toThrow(InvalidArgumentError);
+      expect(() => validators.secrets.set([legacy, 'abc'])).toThrow(InvalidArgumentError);
+      // Stored by an older build: deletable, so it is never orphaned.
+      expect(validators.secrets.remove([legacy])).toEqual([legacy]);
+      // Loopback http stays readable; a key naming more than an origin does not.
+      expect(validators.secrets.get(['oi.auth.refresh-token:http://localhost:8787'])).toEqual([
+        'oi.auth.refresh-token:http://localhost:8787',
+      ]);
+      expect(() => validators.secrets.get(['oi.auth.refresh-token:https://engine.example/path'])).toThrow(InvalidArgumentError);
+    });
+
+    it('development mode may still name a LAN plain-http server key', () => {
+      const dev = createValidators({ allowInsecureHttp: true });
+      const lan = 'oi.auth.refresh-token:http://192.168.1.20:8787';
+      expect(dev.secrets.get([lan])).toEqual([lan]);
+      expect(dev.secrets.set([lan, 'abc'])).toEqual([lan, 'abc']);
+    });
   });
 
   describe('byte transfer bounds', () => {

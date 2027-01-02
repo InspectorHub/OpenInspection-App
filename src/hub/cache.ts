@@ -14,8 +14,8 @@ import type { HubDetail, ScheduleEntry } from './api';
  * they live in the encrypted local database (`device_state` rows under the
  * `hub_cache:` prefix), keyed by account as well as origin: a second account
  * on the same device can never read the first account's copy, sign-out
- * removes the origin's rows, and clear-local-data wipes them with the rest
- * of `device_state`. The tokenised payment link is stripped before a detail
+ * removes that account's rows for the origin, and clear-local-data wipes
+ * them with the rest of `device_state`. The tokenised payment link is stripped before a detail
  * is stored, so no usable pay link ever rests on the device.
  */
 export interface CachedRead<T> {
@@ -61,12 +61,17 @@ export interface HubReadCache {
    */
   write<T>(key: string, value: T, now: number, scope: HubCacheScope | null, stillCurrent?: () => boolean): Promise<void>;
   /**
-   * Removes every saved answer for one server (sign-out) and retires every
-   * scope captured for it so far, so an in-flight load cannot write its
-   * answer back afterwards. The retirement happens when the clear starts,
-   * before the queued deletion runs. Every matching row is attempted; if
-   * any deletion fails the promise rejects with the first failure once
-   * the rest have been attempted, and the caller decides what that means.
+   * Removes the signed-in account's saved answers for one server
+   * (sign-out) and retires every scope captured for it so far, so an
+   * in-flight load cannot write its answer back afterwards. Only that
+   * account's rows go: another account that used the same server on this
+   * device keeps its copy, which only it can read. When no identity is
+   * stored the account cannot be named, so every account's rows for the
+   * server are removed rather than leaving the departing account's copy
+   * behind. The retirement happens when the clear starts, before the
+   * queued deletion runs. Every matching row is attempted; if any
+   * deletion fails the promise rejects with the first failure once the
+   * rest have been attempted, and the caller decides what that means.
    */
   clearForOrigin(origin: string): Promise<void>;
   /**
@@ -94,7 +99,7 @@ function parseCached<T>(raw: string | null, validate: (value: unknown) => value 
 }
 
 /** The detail as it may rest on the device: same answer, no tokenised pay link. */
-export function stripPayUrl(detail: HubDetail): HubDetail {
+function stripPayUrl(detail: HubDetail): HubDetail {
   if (detail.invoice === null || detail.invoice.payUrl === null) return detail;
   return { ...detail, invoice: { ...detail.invoice, payUrl: null } };
 }
@@ -208,17 +213,32 @@ export function detailCacheKey(origin: string, inspectionId: string): string {
 }
 
 /**
+ * The bare cache key inside a stored row key: `hub_cache:<account>:<key>`,
+ * where the account is `<encoded tenant>:<encoded user>` (encoding escapes
+ * every colon, so the first two colons after the prefix bound it). A bare
+ * key — the form loads pass around — is returned unchanged. Parsing the
+ * account segment off first means the origin test below is anchored at the
+ * start of the key and can never match text inside an account name.
+ */
+function bareKey(key: string): string {
+  if (!key.startsWith(PREFIX)) return key;
+  const scoped = key.match(/^hub_cache:[^:]+:[^:]+:(.*)$/);
+  return scoped?.[1] ?? key;
+}
+
+/**
  * Whether a stored key (scoped or bare, current or legacy raw-origin form)
  * belongs to exactly `origin`. Legacy schedule keys end in two dates, which
  * bounds the raw origin; a legacy detail key's remainder must be a single
  * dot-free id, so a longer origin is never mistaken for this one.
  */
 function keyBelongsToOrigin(key: string, origin: string): boolean {
+  const bare = bareKey(key);
   const encoded = `.${encodeOrigin(origin)}.`;
-  if (key.includes(`hub.schedule${encoded}`) || key.includes(`hub.detail${encoded}`)) return true;
-  const schedule = key.match(/hub\.schedule\.(.+)\.(\d{4}-\d{2}-\d{2})\.(\d{4}-\d{2}-\d{2})$/);
+  if (bare.startsWith(`hub.schedule${encoded}`) || bare.startsWith(`hub.detail${encoded}`)) return true;
+  const schedule = bare.match(/^hub\.schedule\.(.+)\.(\d{4}-\d{2}-\d{2})\.(\d{4}-\d{2}-\d{2})$/);
   if (schedule !== null) return schedule[1] === origin;
-  const detail = key.match(/hub\.detail\.(.+)\.([^.]+)$/);
+  const detail = bare.match(/^hub\.detail\.(.+)\.([^.]+)$/);
   return detail !== null && detail[1] === origin;
 }
 
@@ -269,7 +289,10 @@ export function createHubReadCache(db: Db): HubReadCache {
   const queue = new SerialQueue();
   const tracker = createGenerationTracker();
   const scopedKey = (key: string, scope: HubCacheScope): string => `${PREFIX}${scope.account}:${key}`;
-  const clearForOrigins = (origins: readonly string[]): Promise<void> => {
+  // `account` resolves to the one account whose rows go (sign-out), or
+  // null for every account (clear-local-data, or sign-out with no stored
+  // identity to name the departing account).
+  const clearRows = (origins: readonly string[], account: Promise<string | null> | null): Promise<void> => {
     // Retire captured scopes now, not when the queued deletion runs: a
     // write queued ahead of the deletion is then dropped at run time,
     // and a load that only finishes after the clear is dropped too. A
@@ -278,6 +301,7 @@ export function createHubReadCache(db: Db): HubReadCache {
     const unique = [...new Set(origins)];
     for (const origin of unique) tracker.invalidate(origin);
     return queue.run(async () => {
+      const onlyAccount = account === null ? null : await account;
       // One scan for the whole set: the remembered registrations a
       // clear enumerates are uncapped, so scanning per origin would
       // repeat this full listing for every server ever signed in to.
@@ -293,6 +317,10 @@ export function createHubReadCache(db: Db): HubReadCache {
       let failure: { error: unknown } | null = null;
       for (const { key } of rows) {
         // The scoped key is hub_cache:<account>:hub.<kind>.<encoded origin>.<rest>.
+        // Sign-out names its account, so another account's rows for the
+        // same server survive; the prefix test is exact, never a substring
+        // search that an account name could spoof.
+        if (onlyAccount !== null && !key.startsWith(`${PREFIX}${onlyAccount}:`)) continue;
         if (!unique.some((origin) => keyBelongsToOrigin(key, origin))) continue;
         try {
           await db.run('DELETE FROM device_state WHERE key = ?', [key]);
@@ -336,8 +364,17 @@ export function createHubReadCache(db: Db): HubReadCache {
         }
       });
     },
-    clearForOrigin: (origin) => clearForOrigins([origin]),
-    clearForOrigins,
+    clearForOrigin: (origin) =>
+      // Name the departing account now, while its identity is still the
+      // stored one; the scope retirement inside clearRows is immediate
+      // and does not wait for this read.
+      clearRows(
+        [origin],
+        loadIdentity(db)
+          .then((identity) => (identity === null ? null : accountKey(identity)))
+          .catch(() => null),
+      ),
+    clearForOrigins: (origins) => clearRows(origins, null),
   };
 }
 
