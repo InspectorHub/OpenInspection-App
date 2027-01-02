@@ -61,13 +61,10 @@ function toRow(raw: RawRow): TagRow {
   };
 }
 
-const COLUMNS = 'inspection_id, item_id, tag_id, name, color, state, updated_at';
-const KEY = 'account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ?';
-
 /** The tags to show: every row that is not waiting to be removed. */
 export async function readTags(db: Db, account: string, inspectionId: string): Promise<TagMap> {
   const rows = await db.query<RawRow>(
-    `SELECT ${COLUMNS} FROM item_tags WHERE account_key = ? AND inspection_id = ? AND state <> 'remove' ORDER BY item_id, updated_at, tag_id`,
+    "SELECT inspection_id, item_id, tag_id, name, color, state, updated_at FROM item_tags WHERE account_key = ? AND inspection_id = ? AND state <> 'remove' ORDER BY item_id, updated_at, tag_id",
     [account, inspectionId],
   );
   const map: TagMap = {};
@@ -82,7 +79,10 @@ export async function readTags(db: Db, account: string, inspectionId: string): P
 export async function addTag(db: Db, account: string, inspectionId: string, itemId: string, tag: TagInfo, now: number): Promise<void> {
   await db.transaction(async (tx) => {
     const key = [account, inspectionId, itemId, tag.id];
-    const found = await tx.query<RawRow>(`SELECT ${COLUMNS} FROM item_tags WHERE ${KEY}`, key);
+    const found = await tx.query<RawRow>(
+      'SELECT inspection_id, item_id, tag_id, name, color, state, updated_at FROM item_tags WHERE account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ?',
+      key,
+    );
     if (found.length === 0) {
       await tx.run('INSERT INTO item_tags (account_key, inspection_id, item_id, tag_id, name, color, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
         ...key,
@@ -94,7 +94,10 @@ export async function addTag(db: Db, account: string, inspectionId: string, item
       return;
     }
     // Only a waiting removal changes: the server still has the tag, so it is back to what the server has.
-    await tx.run(`UPDATE item_tags SET state = 'synced', updated_at = ? WHERE ${KEY} AND state = 'remove'`, [now, ...key]);
+    await tx.run(
+      "UPDATE item_tags SET state = 'synced', updated_at = ? WHERE account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ? AND state = 'remove'",
+      [now, ...key],
+    );
   });
 }
 
@@ -105,17 +108,25 @@ export async function addTag(db: Db, account: string, inspectionId: string, item
 export async function removeTag(db: Db, account: string, inspectionId: string, itemId: string, tagId: string, now: number): Promise<void> {
   await db.transaction(async (tx) => {
     const key = [account, inspectionId, itemId, tagId];
-    await tx.run(`DELETE FROM item_tags WHERE ${KEY} AND state = 'add'`, key);
-    await tx.run(`UPDATE item_tags SET state = 'remove', updated_at = ? WHERE ${KEY} AND state = 'synced'`, [now, ...key]);
+    await tx.run("DELETE FROM item_tags WHERE account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ? AND state = 'add'", key);
+    await tx.run(
+      "UPDATE item_tags SET state = 'remove', updated_at = ? WHERE account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ? AND state = 'synced'",
+      [now, ...key],
+    );
   });
 }
 
 /** The rows the server has still to hear about, oldest first. One inspection, or (omitted) every inspection of the account. */
 export async function pendingTags(db: Db, account: string, inspectionId?: string): Promise<TagRow[]> {
-  const rows = await db.query<RawRow>(
-    `SELECT ${COLUMNS} FROM item_tags WHERE account_key = ? AND state <> 'synced'${inspectionId === undefined ? '' : ' AND inspection_id = ?'} ORDER BY updated_at, inspection_id, item_id, tag_id`,
-    inspectionId === undefined ? [account] : [account, inspectionId],
-  );
+  const rows = inspectionId === undefined
+    ? await db.query<RawRow>(
+      "SELECT inspection_id, item_id, tag_id, name, color, state, updated_at FROM item_tags WHERE account_key = ? AND state <> 'synced' ORDER BY updated_at, inspection_id, item_id, tag_id",
+      [account],
+    )
+    : await db.query<RawRow>(
+      "SELECT inspection_id, item_id, tag_id, name, color, state, updated_at FROM item_tags WHERE account_key = ? AND state <> 'synced' AND inspection_id = ? ORDER BY updated_at, inspection_id, item_id, tag_id",
+      [account, inspectionId],
+    );
   return rows.map(toRow);
 }
 
@@ -125,8 +136,8 @@ export async function pendingTags(db: Db, account: string, inspectionId?: string
  */
 export async function settleSent(db: Db, account: string, row: TagRow): Promise<void> {
   const key = [account, row.inspectionId, row.itemId, row.tagId];
-  if (row.state === 'add') await db.run(`UPDATE item_tags SET state = 'synced' WHERE ${KEY} AND state = 'add'`, key);
-  else if (row.state === 'remove') await db.run(`DELETE FROM item_tags WHERE ${KEY} AND state = 'remove'`, key);
+  if (row.state === 'add') await db.run("UPDATE item_tags SET state = 'synced' WHERE account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ? AND state = 'add'", key);
+  else if (row.state === 'remove') await db.run("DELETE FROM item_tags WHERE account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ? AND state = 'remove'", key);
 }
 
 /**
@@ -136,7 +147,7 @@ export async function settleSent(db: Db, account: string, row: TagRow): Promise<
  */
 export async function dropRejected(db: Db, account: string, row: TagRow): Promise<void> {
   const key = [account, row.inspectionId, row.itemId, row.tagId];
-  await db.run(`DELETE FROM item_tags WHERE ${KEY} AND state = ?`, [...key, row.state]);
+  await db.run('DELETE FROM item_tags WHERE account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ? AND state = ?', [...key, row.state]);
 }
 
 /**
@@ -146,7 +157,10 @@ export async function dropRejected(db: Db, account: string, row: TagRow): Promis
  */
 export async function mergeFromServer(db: Db, account: string, inspectionId: string, server: TagMap, now: number): Promise<void> {
   await db.transaction(async (tx) => {
-    const local = (await tx.query<RawRow>(`SELECT ${COLUMNS} FROM item_tags WHERE account_key = ? AND inspection_id = ?`, [account, inspectionId])).map(toRow);
+    const local = (await tx.query<RawRow>(
+      'SELECT inspection_id, item_id, tag_id, name, color, state, updated_at FROM item_tags WHERE account_key = ? AND inspection_id = ?',
+      [account, inspectionId],
+    )).map(toRow);
     const have = new Map(local.map((row) => [`${row.itemId}\u0000${row.tagId}`, row]));
     const onServer = new Set<string>();
     for (const [itemId, tags] of Object.entries(server)) {
@@ -167,13 +181,16 @@ export async function mergeFromServer(db: Db, account: string, inspectionId: str
           ]);
         } else if (row.state !== 'remove') {
           // The server has it, so an 'add' is done; the server's name and colour are the current ones.
-          await tx.run(`UPDATE item_tags SET state = 'synced', name = ?, color = ? WHERE ${KEY} AND state <> 'remove'`, [tag.name, tag.color ?? null, account, inspectionId, itemId, tag.id]);
+          await tx.run(
+            "UPDATE item_tags SET state = 'synced', name = ?, color = ? WHERE account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ? AND state <> 'remove'",
+            [tag.name, tag.color ?? null, account, inspectionId, itemId, tag.id],
+          );
         }
       }
     }
     for (const row of local) {
       if (row.state === 'synced' && !onServer.has(`${row.itemId}\u0000${row.tagId}`)) {
-        await tx.run(`DELETE FROM item_tags WHERE ${KEY} AND state = 'synced'`, [account, inspectionId, row.itemId, row.tagId]);
+        await tx.run("DELETE FROM item_tags WHERE account_key = ? AND inspection_id = ? AND item_id = ? AND tag_id = ? AND state = 'synced'", [account, inspectionId, row.itemId, row.tagId]);
       }
     }
   });

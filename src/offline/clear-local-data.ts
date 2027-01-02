@@ -139,15 +139,25 @@ export async function clearLocalData(
   // Deleted rows must not linger in the freelist or the write-ahead log:
   // secure_delete zeroes freed pages as the deletes below run.
   await maintenance('PRAGMA secure_delete = ON');
-  for (const table of ['ydoc_updates', 'ydoc_sync', 'restore_backups', 'media', 'outbox', 'resource_cache', 'item_tags', 'photo_cache', 'work_package', 'lease'] as const) {
-    await db.run(`DELETE FROM ${table}`);
-  }
+  await db.run('DELETE FROM ydoc_updates');
+  await db.run('DELETE FROM ydoc_sync');
+  await db.run('DELETE FROM restore_backups');
+  await db.run('DELETE FROM media');
+  await db.run('DELETE FROM outbox');
+  await db.run('DELETE FROM resource_cache');
+  await db.run('DELETE FROM item_tags');
+  await db.run('DELETE FROM photo_cache');
+  await db.run('DELETE FROM work_package');
+  await db.run('DELETE FROM lease');
 
-  const keep = DEVICE_STATE_SURVIVORS.map(() => '?').join(', ');
-  const prefixTests = DEVICE_STATE_SURVIVOR_PREFIXES.map(() => 'AND substr(key, 1, ?) <> ?').join(' ');
-  const params: unknown[] = [...DEVICE_STATE_SURVIVORS];
-  for (const prefix of DEVICE_STATE_SURVIVOR_PREFIXES) params.push(prefix.length, prefix);
-  await db.run(`DELETE FROM device_state WHERE key NOT IN (${keep}) ${prefixTests}`, params);
+  if (DEVICE_STATE_SURVIVORS.length !== 3 || DEVICE_STATE_SURVIVOR_PREFIXES.length !== 1) {
+    throw new Error('clear-local-data: survivor constants changed; update the named DELETE statement');
+  }
+  await db.run('DELETE FROM device_state WHERE key NOT IN (?, ?, ?) AND substr(key, 1, ?) <> ?', [
+    ...DEVICE_STATE_SURVIVORS,
+    DEVICE_STATE_SURVIVOR_PREFIXES[0]?.length ?? 0,
+    DEVICE_STATE_SURVIVOR_PREFIXES[0] ?? '',
+  ]);
 
   // Rebuild the file so no deleted page survives, and truncate the log.
   await maintenance('PRAGMA wal_checkpoint(TRUNCATE)');

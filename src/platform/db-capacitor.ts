@@ -41,7 +41,7 @@ export interface SqliteConnectionLike {
   closeConnection(database: string, readonly: boolean): Promise<void>;
 }
 
-export interface OpenCapacitorDbOptions {
+export interface OpenCapacitorDbOptions extends DbOptions {
   name: string;
   /** Latest schema version; must be at least the highest `toVersion` in `upgrades`. */
   version: number;
@@ -99,7 +99,7 @@ export async function openCapacitorDb(
     await sqlite.closeConnection(name, false).catch(() => undefined);
     throw new SchemaTooNewError(storedVersion, version);
   }
-  const db = wrapConnection(conn, options.platform);
+  const db = wrapConnection(conn, options.platform, options);
   // Version 1 was edited in place while the app was unreleased: a development database still on the first draft
   // says version 1 but lacks columns. Probe the shape once, for that version only, and stop with a readable error.
   if (storedVersion === 1) {

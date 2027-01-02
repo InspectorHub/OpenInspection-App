@@ -112,6 +112,7 @@ class FakeSqlite implements SqliteConnectionLike {
 }
 
 const opts = {
+  sqlPolicy: 'open' as const,
   name: 'oi',
   platform: 'android' as const,
   version: 2,
@@ -224,7 +225,7 @@ describe('openCapacitorDb', () => {
 describe('wrapConnection', () => {
   it('passes transaction=false to run and execute inside a manual transaction, and commits', async () => {
     const conn = new FakeConn();
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     await db.transaction(async (tx) => {
       await tx.run('INSERT 1', [1]);
       await tx.execute('DDL');
@@ -234,7 +235,7 @@ describe('wrapConnection', () => {
 
   it('uses the plugin default transaction handling for run outside a manual transaction, but never for execute', async () => {
     const conn = new FakeConn();
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     await db.run('INSERT 1', [1]);
     // Maintenance statements (PRAGMA, VACUUM) must not run inside the
     // plugin's implicit transaction, where SQLite refuses them.
@@ -245,14 +246,14 @@ describe('wrapConnection', () => {
   it('rolls back explicitly and rethrows when a statement fails', async () => {
     const conn = new FakeConn();
     conn.failRunWith = new Error('constraint');
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     await expect(db.transaction((tx) => tx.run('INSERT', []))).rejects.toThrow('constraint');
     expect(conn.calls).toEqual(['begin', 'run:INSERT:[]:false', 'rollback']);
   });
 
   it('rolls back and rethrows when the callback throws', async () => {
     const conn = new FakeConn();
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     await expect(db.transaction(() => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
     expect(conn.calls).toEqual(['begin', 'rollback']);
     expect(conn.calls).not.toContain('commit');
@@ -261,7 +262,7 @@ describe('wrapConnection', () => {
   it('maps run results and decodes BLOB columns to Uint8Array', async () => {
     const conn = new FakeConn();
     conn.queryRows = [{ id: 1, data: [0, 1, 255], tags: 'x' }];
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     expect(await db.run('INSERT', [])).toEqual({ changes: 1, lastId: 7 });
     const rows = await db.query<{ data: Uint8Array }>('SELECT');
     expect(rows[0]?.data).toEqual(Uint8Array.from([0, 1, 255]));
@@ -269,7 +270,7 @@ describe('wrapConnection', () => {
 
   it('serialises a plain query behind an open transaction', async () => {
     const conn = new FakeConn();
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     const order: string[] = [];
     const t = db.transaction(async (tx) => {
       await tx.run('IN-TX', []);
@@ -305,7 +306,7 @@ describe('BLOB parameter encoding', () => {
 
   it('wrapConnection applies the platform to run parameters', async () => {
     const conn = new FakeConn();
-    await wrapConnection(conn, 'ios').run('INSERT', [Uint8Array.from([5, 6])]);
+    await wrapConnection(conn, 'ios', { sqlPolicy: 'open' }).run('INSERT', [Uint8Array.from([5, 6])]);
     expect(conn.calls).toEqual(['run:INSERT:[{"0":5,"1":6}]:undefined']);
   });
 
@@ -322,7 +323,7 @@ describe('BLOB parameter encoding', () => {
 describe('transaction safety (capacitor adapter)', () => {
   it('queues an unrelated outer call behind an open transaction and runs it after commit', async () => {
     const conn = new FakeConn();
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -343,7 +344,7 @@ describe('transaction safety (capacitor adapter)', () => {
     vi.useFakeTimers();
     try {
       const conn = new FakeConn();
-      const db = wrapConnection(conn, 'android', { deadlockTimeoutMs: 500 });
+      const db = wrapConnection(conn, 'android', { deadlockTimeoutMs: 500, sqlPolicy: 'open' });
       const txn = db.transaction(async () => {
         await db.query('INNER');
       });
@@ -362,7 +363,7 @@ describe('transaction safety (capacitor adapter)', () => {
 
   it('positive control: the tx handle works inside the same transaction', async () => {
     const conn = new FakeConn();
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     await db.transaction(async (tx) => {
       await tx.query('VIA-TX');
     });
@@ -371,7 +372,7 @@ describe('transaction safety (capacitor adapter)', () => {
 
   it('never commits when a nested transaction failed and the outer swallowed it', async () => {
     const conn = new FakeConn();
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     await expect(
       db.transaction(async (tx) => {
         await tx.run('OUTER', []);
@@ -390,7 +391,7 @@ describe('transaction safety (capacitor adapter)', () => {
   it('a failed rollback rethrows the original error and poisons the connection', async () => {
     const conn = new FakeConn();
     conn.failRollbackWith = new Error('rollback boom');
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     await expect(db.transaction(() => Promise.reject(new Error('original')))).rejects.toThrow('original');
     const before = conn.calls.length;
     await expect(db.run('NEXT', [])).rejects.toThrow(/unusable|poisoned/i);
@@ -402,7 +403,7 @@ describe('transaction safety (capacitor adapter)', () => {
     const conn = new FakeConn();
     conn.failRollbackWith = new Error('rollback boom');
     conn.failProbeWith = new Error('probe boom');
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     await expect(db.transaction(() => Promise.reject(new Error('original')))).rejects.toThrow('original');
     await expect(db.query('NEXT')).rejects.toThrow(/unusable|poisoned/i);
   });
@@ -411,7 +412,7 @@ describe('transaction safety (capacitor adapter)', () => {
     const conn = new FakeConn();
     conn.failRollbackWith = new Error('no transaction');
     conn.transactionStillOpen = false;
-    const db = wrapConnection(conn, 'android');
+    const db = wrapConnection(conn, 'android', { sqlPolicy: 'open' });
     await expect(db.transaction(() => Promise.reject(new Error('original')))).rejects.toThrow('original');
     conn.failRollbackWith = null;
     await expect(db.run('NEXT', [])).resolves.toEqual({ changes: 1, lastId: 7 });
@@ -419,7 +420,7 @@ describe('transaction safety (capacitor adapter)', () => {
 });
 
 describe('openCapacitorDb: a version 1 database from before the in-place migration edit', () => {
-  const v1 = { name: 'oi', platform: 'android' as const, version: 1, upgrades: [{ toVersion: 1, statements: ['A'] }] };
+  const v1 = { name: 'oi', platform: 'android' as const, version: 1, sqlPolicy: 'open' as const, upgrades: [{ toVersion: 1, statements: ['A'] }] };
   const full = (): Record<string, string[]> => Object.fromEntries(Object.entries(EXPECTED_COLUMNS).map(([table, names]) => [table, [...names]]));
 
   it('a v1 database that lacks a column the code reads: SchemaDriftError with the fixed message, connection closed', async () => {

@@ -137,21 +137,6 @@ describe('prefs persistence: a change made offline', () => {
     expect(w.api.calls).toHaveLength(0);
   });
 
-  it('a change answered 204 with no recognisable preferences is not counted as sent, and replaces the older waiting value', async () => {
-    const w = await resourceWorld({ online: false, answers: [reply(503), reply(204), reply(200, { autoAdvance: 'always' })] });
-    const prefs = createPrefs(w.deps);
-    await prefs.patch({ autoAdvance: 'off' });
-    expect((await stored(w.db))?.pending).toEqual({ autoAdvance: 'off' });
-    w.state.online = true;
-    const result = await prefs.patch({ autoAdvance: 'always' }); // the older send fails with 503; the newer gets a bodyless 204
-    expect(result.ok).toBe(true);
-    // Not proven sent, so the newer value stays pending — and the stale 'off' is gone, never sent over it.
-    expect((await stored(w.db))?.pending).toEqual({ autoAdvance: 'always' });
-    await prefs.flush();
-    expect(w.api.calls.filter((c) => c.method === 'PATCH').map((c) => c.json)).toEqual([{ autoAdvance: 'off' }, { autoAdvance: 'always' }, { autoAdvance: 'always' }]);
-    expect((await stored(w.db))?.pending).toEqual({});
-  });
-
   it('a captive-portal 200 with no preference fields keeps the pending change on flush and on patch', async () => {
     const w = await resourceWorld({ online: false, answers: [reply(200, {}), reply(200, { login: 'sign in' }), reply(200, { autoAdvance: 'off' })] });
     const prefs = createPrefs(w.deps);

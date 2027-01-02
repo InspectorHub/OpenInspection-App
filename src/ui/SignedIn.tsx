@@ -43,6 +43,8 @@ import { loadCapgoTabBar } from './capgo-tab-bar';
 import { localizedRoleLabel, SHELL_STRINGS, useShellStrings, type ShellStrings } from './shell-strings';
 import { IdentityBlock } from './IdentityBlock';
 import { useSignedInNavigation } from './use-signed-in-navigation';
+import { useSignedInSession } from './use-signed-in-session';
+import { useSignedInTasks } from './use-signed-in-tasks';
 
 // The editor and its libraries are a chunk of their own: the lock, sign-in and work-list screens do not load it. The chunk is part
 // of the app's assets, so opening it needs no network.
@@ -98,12 +100,9 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     drawerOpen, setDrawerOpen, selectTab, openSettings: openSettingsView,
     closeSettings: closeSettingsView, openSurface, messageContact, applyRoute,
   } = useSignedInNavigation();
-  const [unreadMessages, setUnreadMessages] = useState(0);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
   // Mobile workbench shell: the work-list snapshot feeds the overview, and the
   // drawer is a pushed surface above the tabs (the native bar hides while open).
   const [workSnapshot, setWorkSnapshot] = useState<WorkListSnapshot | null>(null);
-  const [profileEmail, setProfileEmail] = useState<string | null>(null);
   const isStaff = identity.role === 'staff';
   const hubApi = useMemo(
     () =>
@@ -115,45 +114,23 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       }),
     [services, origin],
   );
-  const refreshUnread = useMemo(
-    () => () => {
-      void hubApi.unreadMessageCount().then(setUnreadMessages, () => undefined);
-      void hubApi.unreadNotificationCount().then(setUnreadNotifications, () => undefined);
-      void hubApi.getProfile().then((p) => setProfileEmail(p.email), () => undefined);
-    },
-    [hubApi],
-  );
-  // Unread badges refresh when the session is verified and when the person
-  // moves between tabs — never on the first paint, so opening the app
-  // offline from a stored token makes no network call of its own.
-  const firstTab = useRef(true);
-  useEffect(() => {
-    if (firstTab.current) {
-      firstTab.current = false;
-      return;
-    }
-    refreshUnread();
-  }, [refreshUnread, tab, moreSurface]);
-  useEffect(() => services.onTokenVerified(refreshUnread), [services, refreshUnread]);
-  // Push: register this device with the workspace whenever the sign-in is
-  // known good (once on mount for a stored session), and again the moment
-  // the notification permission is granted (the ask and Settings call this
-  // back), so a token the system rotated — or a permission just given —
-  // reaches the server without waiting for the next sign-in. Registration
-  // never prompts; a server without push credentials answers that nothing
-  // will arrive, and that answer (or a failure) is the status Settings shows.
-  const registerPush = useCallback((): void => {
-    const platform = services.platform;
-    if (!services.push.supported || platform === 'windows') return;
-    void services.push.start((token) => hubApi.registerPushDevice(platform, token), origin);
-  }, [services, hubApi, origin]);
+  const { unreadMessages, unreadNotifications, profileEmail, refreshUnread, registerPush } = useSignedInSession({
+    services,
+    hubApi,
+    origin,
+    tab,
+    moreSurface,
+  });
+  const {
+    editing, setEditing, taskSurfaceOpen, editingNow,
+    exporting, setExporting, exportsClosed, closeExport,
+    importing, setImporting, moveMode, setMoveMode,
+  } = useSignedInTasks(editingMemory);
   // A tap that arrives while a task surface is open (the editor, an export,
   // an import) is held, not dropped and not forced over the work: it opens
   // when that surface closes. The refs mirror those surfaces for the tap
-  // handler, which is subscribed before they are declared below.
+  // handler below.
   const [pendingTap, setPendingTap] = useState<PushTap | null>(null);
-  const taskSurfaceOpen = useRef(editingMemory?.current != null);
-  const editingNow = useRef<string | null>(editingMemory?.current ?? null);
   const applyTap = useCallback((tap: PushTap): void => applyRoute(pushRouteOf(tap)), [applyRoute]);
   // A tapped notification marks its in-app twin read and opens what it
   // names, routed by entity type; one that names nothing recognisable
@@ -186,23 +163,6 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       offVerified();
     };
   }, [services, hubApi, refreshUnread, registerPush, applyTap]);
-  // Which direction the guided move flow was opened in. It is set when leaving
-  // Settings and read only by the move view.
-  const [moveMode, setMoveMode] = useState<'leave' | 'arrive'>('leave');
-  // The inspection open in the editor, or null for the work list. It starts from the caller's memory: a lock
-  // unmounts this screen, and unlocking reopens the job the inspector was in.
-  const [editing, setEditing] = useState<string | null>(() => editingMemory?.current ?? null);
-  // The caller's memory is kept in step with the editor, so a lock that unmounts this screen leaves the open job behind for the next mount.
-  const ownEditingMemory = useRef<string | null>(null);
-  const memory = editingMemory ?? ownEditingMemory;
-  useEffect(() => {
-    memory.current = editing;
-  }, [editing, memory]);
-  // What the open export covers: everything (an empty object) or the listed inspections (a quarantined row's own export).
-  const [exporting, setExporting] = useState<{ only?: readonly string[] } | null>(null);
-  const [exportsClosed, setExportsClosed] = useState(0);
-  // The import of an offline package is open (it replaces Settings, which is where it was started).
-  const [importing, setImporting] = useState(false);
   const settingsTrigger = useRef<HTMLButtonElement>(null);
   const leftSettings = useRef(false);
   // The work list is unmounted while the editor or Settings is open, so where it was scrolled to is kept here.
@@ -289,10 +249,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       services={services}
       reconcile={reconcile}
       only={exporting.only}
-      onClose={() => {
-        setExporting(null);
-        setExportsClosed((n) => n + 1);
-      }}
+      onClose={closeExport}
     />
   );
   const prompt = (

@@ -6,6 +6,7 @@
 //   npm run check -- electron-package  packaged Windows output (fuses, helper, installers)
 //   npm run check -- lockfile-registry lockfile provenance (official registry + integrity)
 //   npm run check -- advisories        dependency advisories at or above high
+//   npm run check -- sql-catalog       every SQL statement named and registered (A5)
 //
 // Arguments after the target are forwarded to the check script, for example
 // `npm run check -- electron-package C:\temp\oi-1.0.0` checks another output directory.
@@ -21,6 +22,7 @@ export const CHECK_TARGETS = {
   'electron-package': 'scripts/check-electron-package.mjs',
   'lockfile-registry': 'scripts/check-lockfile-registry.mjs',
   advisories: 'scripts/check-advisories.mjs',
+  'sql-catalog': 'scripts/check-sql-catalog.mjs',
 };
 
 /** The argv to run for a target, or null for an unknown target.

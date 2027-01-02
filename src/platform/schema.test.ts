@@ -453,7 +453,11 @@ describe('device_state keys', () => {
     const srcDir = fileURLToPath(new URL('..', import.meta.url));
     const files = readdirSync(srcDir, { recursive: true, encoding: 'utf-8' })
       .map((name) => name.replaceAll('\\', '/'))
-      .filter((name) => (name.endsWith('.ts') || name.endsWith('.tsx')) && !name.includes('.test.') && !name.includes('test-support'));
+      .filter((name) => (name.endsWith('.ts') || name.endsWith('.tsx')) && !name.includes('.test.') && !name.includes('test-support'))
+      // sql-catalog.ts is a generated mirror of registered statements, not a
+      // writer: its copies of the device_state SQL must not be mistaken for a
+      // fifth direct writer (the real writers are declared below).
+      .filter((name) => name !== 'platform/sql-catalog.ts');
     expect(files.length).toBeGreaterThan(100);
     // Direct INSERTs bypass writeDeviceState's assertion, so each one is named here with its reason:
     // server-config IS writeDeviceState; lock-state writes the declared max_seen_time literal; outbox writes the

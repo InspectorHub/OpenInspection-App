@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Db } from './db';
+import { readCachedAddresses } from '../offline/cached-address';
+import { loadLockState, touchMaxSeen } from '../offline/lock-state';
+import { listOutbox, markOrphaned, outboxCounts, outboxCountsByInspection, unorphan } from '../offline/outbox';
+import { HEADS_SQL, WAITING_SQL } from '../offline/replay-queries';
+import { addTag, pendingTags, readTags } from '../field/item-tags-store';
+import { createDb, type Db, type TransactionalConnection } from './db';
 import { createSqlJsDb } from './db-sqljs';
+import { isKnownSql } from './sql-catalog';
+import { migrate } from './schema';
 
 let db: Db;
 
@@ -335,6 +342,63 @@ describe('Db (sql.js test double)', () => {
       return tx.query('SELECT name FROM items');
     });
     expect(out).toEqual([{ name: 'in' }]);
+  });
+
+  it('refuses SQL outside the named catalog by default, including inside a transaction', async () => {
+    const executed: string[] = [];
+    const statements = {
+      execute: async (sql: string) => { executed.push(sql); },
+      query: async <T>(sql: string) => { executed.push(sql); return [] as T[]; },
+      run: async (sql: string) => { executed.push(sql); return { changes: 0 }; },
+    };
+    const connection: TransactionalConnection = {
+      statements: () => statements,
+      begin: async () => undefined,
+      commit: async () => undefined,
+      rollback: async () => undefined,
+    };
+    const guarded = createDb(connection);
+    const unregistered = 'SELECT * FROM items WHERE name = \' Injection\'';
+    await expect(guarded.query(unregistered)).rejects.toThrow(/Unregistered SQL/i);
+    await expect(guarded.run(unregistered)).rejects.toThrow(/Unregistered SQL/i);
+    await expect(guarded.execute(unregistered)).rejects.toThrow(/Unregistered SQL/i);
+    await expect(guarded.transaction(async (tx) => tx.query(unregistered))).rejects.toThrow(/Unregistered SQL/i);
+    expect(executed).toEqual([]);
+    // A registered statement passes the same guard.
+    await guarded.query('SELECT last_insert_rowid() AS id');
+    expect(executed).toEqual(['SELECT last_insert_rowid() AS id']);
+  });
+
+  it('accepts registered production statements and reviewed bound-placeholder shapes under the named policy', async () => {
+    const inner = await createSqlJsDb();
+    const named: Db = createDb({
+      statements: () => ({ execute: inner.execute, query: inner.query, run: inner.run }),
+      begin: () => inner.execute('BEGIN'),
+      commit: () => inner.execute('COMMIT'),
+      rollback: () => inner.execute('ROLLBACK'),
+    });
+    const account = { tenantId: 't', userId: 'u' };
+    await migrate(named, 0);
+    await addTag(named, 't:u', 'i1', 'item1', { id: 'tag1', name: 'Tag' }, 1);
+    expect(Object.keys(await readTags(named, 't:u', 'i1'))).toEqual(['item1']);
+    expect((await pendingTags(named, 't:u', 'i1')).length).toBe(1);
+    expect((await pendingTags(named, 't:u')).length).toBe(1);
+    expect(await listOutbox(named, { account, states: ['pending', 'failed'] })).toEqual([]);
+    expect(await outboxCounts(named, { account, inspectionId: 'i1' })).toEqual({ pending: 0, failed: 0, orphaned: 0, needsCheck: 0 });
+    expect(await outboxCountsByInspection(named, { account })).toEqual({});
+    await markOrphaned(named, 'i1', account);
+    await unorphan(named, 'i1');
+    expect(await readCachedAddresses(named, 't:u', ['i1', 'i2'])).toEqual(new Map());
+    await touchMaxSeen(named, 1234);
+    expect((await loadLockState(named)).maxSeenTime).toBe(1234);
+    expect(await named.query(WAITING_SQL, ['t', 'u', 0, 9999])).toEqual([{ at: null }]);
+    expect(await named.query(HEADS_SQL, ['t', 'u', 0, 9999, 10])).toEqual([]);
+    await named.execute('PRAGMA secure_delete = ON');
+    await named.execute('VACUUM');
+    // The reviewed dynamic patterns accept only bound ? placeholders, never extra predicates.
+    expect(isKnownSql("SELECT pending_id, inspection_id, kind, path, content_type, meta, state, attempts, uploaded_key, created_at FROM media WHERE inspection_id = ? AND state IN (?, ?) ORDER BY created_at, pending_id LIMIT ?")).toBe(true);
+    expect(isKnownSql("SELECT COUNT(*) AS n FROM outbox WHERE inspection_id = ? AND op IN (?, ?)")).toBe(true);
+    expect(isKnownSql("SELECT pending_id, inspection_id, kind, path, content_type, meta, state, attempts, uploaded_key, created_at FROM media WHERE inspection_id = ? OR 1 = 1 ORDER BY created_at, pending_id LIMIT ?")).toBe(false);
   });
 
   it('commits nothing when a nested transaction failed and the outer swallowed it', async () => {

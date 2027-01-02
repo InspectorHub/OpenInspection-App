@@ -11,7 +11,7 @@ import { createAfterWrite } from '../field/after-write';
 import { createApiClient } from '../field/api-client';
 import { EditorLoadError, NO_REPORT_LOCK, loadReportLock, type ReportLock } from '../field/editor-data';
 import { editorRegistry, type EditorRegistry } from '../field/editor-registry';
-import { createLocalDataSource } from '../field/local-data-source';
+import { createLocalDataSource, type LocalStack } from '../field/local-data-source';
 import { MESSAGES } from '../field/messages';
 import { openNetworkFlag } from '../field/network-flag';
 import { reopenReport, type ReopenOutcome } from '../field/reopen-report';
@@ -37,10 +37,19 @@ export type EditorServices = Pick<AppServices, 'http' | 'tokens' | 'files' | 'cl
   kv?: AppServices['kv'];
 };
 
+/**
+ * The exact slice of the live offline stack the editor screen and its data
+ * source read. `OfflineStack` satisfies it; the screen no longer demands the
+ * whole stack (outbox, sync, collab, purge, ...) just to forward a few ports.
+ */
+export type EditorStack = Omit<LocalStack, 'uploader' | 'mediaReconciler' | 'serverTooOld'> & Pick<OfflineStack,
+  'uploader' | 'mediaReconciler' | 'serverTooOld' | 'status' | 'locked' | 'replayer' | 'userActions'
+  | 'onEditorEvent' | 'resolveVideo' | 'restoreNotices' | 'restoreBackup' | 'discardRestoreBackup'>;
+
 export interface EditorScreenProps {
   services: EditorServices;
-  /** The live offline stack of the signed-in session. */
-  stack: OfflineStack;
+  /** The slice of the live offline stack the signed-in session's editor uses. */
+  stack: EditorStack;
   /** The stored, canonical server origin. */
   origin: string;
   inspectionId: string;

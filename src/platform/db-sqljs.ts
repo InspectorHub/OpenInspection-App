@@ -23,6 +23,9 @@ export async function createSqlJsDb(options?: DbOptions): Promise<Db> {
     },
   };
 
+  // Test adapter: tests drive arbitrary setup SQL (DELETE / CREATE fixture
+  // tables) through this handle, so it opts into the explicit open policy.
+  // Production adapters (desktop IPC, Capacitor) keep the default named policy.
   return createDb({
     statements: () => ops,
     begin: () => {
@@ -37,7 +40,7 @@ export async function createSqlJsDb(options?: DbOptions): Promise<Db> {
       raw.run('ROLLBACK');
       return Promise.resolve();
     },
-  }, options);
+  }, { ...options, sqlPolicy: 'open' });
 }
 
 function toSqlValues(params: unknown[] | undefined): SqlValue[] {

@@ -1,4 +1,4 @@
-import { createDb, type Db } from '../platform/db';
+import { createDb, type Db, type DbOptions } from '../platform/db';
 import { CURRENT_SCHEMA_VERSION, SchemaDriftError, SchemaTooNewError } from '../platform/schema';
 import type { DesktopBridge, DbParam, DbRow, OpenReason } from '../../electron/shared/ipc-contract.ts';
 
@@ -7,11 +7,11 @@ export class DesktopOpenError extends Error {
   constructor(reason: OpenReason) { super('The desktop database could not be opened'); this.name = 'DesktopOpenError'; this.reason = reason; }
 }
 
-export function createDesktopDb(bridge: Pick<DesktopBridge, 'db'>): Db {
-  return createAdapter(bridge, null);
+export function createDesktopDb(bridge: Pick<DesktopBridge, 'db'>, options?: DbOptions): Db {
+  return createAdapter(bridge, null, options);
 }
 
-function createAdapter(bridge: Pick<DesktopBridge, 'db'>, initialOpen: Promise<void> | null): Db {
+function createAdapter(bridge: Pick<DesktopBridge, 'db'>, initialOpen: Promise<void> | null, options?: DbOptions): Db {
   let opened = initialOpen;
   const ensureOpen = (): Promise<void> => {
     opened ??= bridge.db.open().then((result) => {
@@ -36,7 +36,7 @@ function createAdapter(bridge: Pick<DesktopBridge, 'db'>, initialOpen: Promise<v
     commit: async () => { await bridge.db.commit(); },
     rollback: async () => { await bridge.db.rollback(); },
     hasOpenTransaction: () => bridge.db.inTransaction(),
-  });
+  }, options);
 }
 
 export function openDesktopDbViaBridge(bridge: Pick<DesktopBridge, 'db'>): Promise<Db> {

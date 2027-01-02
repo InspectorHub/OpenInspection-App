@@ -167,6 +167,7 @@ jobs:
           node-version-file: .nvmrc
       - run: npm run check -- lockfile-registry
       - run: npm run check -- advisories
+      - run: npm run check -- sql-catalog
 
   verify:
     runs-on: ubuntu-latest
