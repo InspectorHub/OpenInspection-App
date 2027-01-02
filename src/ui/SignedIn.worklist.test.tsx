@@ -31,6 +31,8 @@ describe('SignedIn with the work list', () => {
     expect(screen.getByTestId('identity-role')).toHaveTextContent('Inspector');
     expect(container.querySelector('main')?.className).toContain('max-w-md');
     expect(container.querySelector('main')?.className).toContain('md:max-w-2xl');
+    expect(container.querySelector('main')?.className).toContain('lg:max-w-5xl');
+    expect(container.querySelector('main')?.className).toContain('xl:max-w-6xl');
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
@@ -47,6 +49,7 @@ describe('SignedIn with the work list', () => {
     expect(screen.queryByText(/could not be loaded/i)).toBeNull();
     expect(screen.queryByRole('button', { name: "Download today's work" })).toBeNull();
     expect(container.querySelector('main')?.className).not.toContain('md:max-w-2xl');
+    expect(container.querySelector('main')?.className).not.toContain('xl:max-w-6xl');
   });
 
   it('when the stack failed to build it says the work could not be loaded, and that the data is still on the device', async () => {

@@ -169,7 +169,10 @@ describe('CalendarScreen reassign', () => {
 describe('TabBar', () => {
   it('offers the four worded tabs and marks the current one', async () => {
     const onSelect = vi.fn();
-    render(<TabBar current="calendar" onSelect={onSelect} />);
+    const { container } = render(<TabBar current="calendar" onSelect={onSelect} />);
+    // The tab row follows the wide Screen tiers so its edges align with the content card.
+    expect(container.querySelector('nav > div')?.className).toContain('lg:max-w-5xl');
+    expect(container.querySelector('nav > div')?.className).toContain('xl:max-w-6xl');
     for (const label of ['Work', 'Calendar', 'Messages', 'More']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
