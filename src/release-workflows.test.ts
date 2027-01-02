@@ -373,6 +373,10 @@ describe('release-ios: preflight, archive and IPA checks', () => {
     expect(preflightBeforeImport(job(removed, 'testflight'))).toEqual(['no preflight step']);
     const missingName = mutate(ios.wf, (c) => void delete step(job(c, 'testflight'), IOS_PREFLIGHT_STEP).env?.APPLE_TEAM_ID);
     expect(preflightBeforeImport(job(missingName, 'testflight'))).toContain('the preflight does not receive APPLE_TEAM_ID');
+    const wrongSecret = mutate(ios.wf, (c) => void (step(job(c, 'testflight'), IOS_PREFLIGHT_STEP).env!.APPLE_TEAM_ID = '${{ vars.OTHER_TEAM }}'));
+    expect(preflightBeforeImport(job(wrongSecret, 'testflight'))).toContain('the preflight does not receive APPLE_TEAM_ID');
+    const wrongSource = mutate(ios.wf, (c) => void (step(job(c, 'testflight'), IOS_PREFLIGHT_STEP).env!.APPLE_TEAM_ID = '${{ secrets.APPLE_TEAM_ID }}'));
+    expect(preflightBeforeImport(job(wrongSource, 'testflight'))).toContain('the preflight does not receive APPLE_TEAM_ID');
   });
 
   it('hands the six names to the preflight through env only, and the preflight script names all six', () => {
@@ -508,6 +512,8 @@ describe('the checkers reject what they exist to reject', () => {
       });
       expect(secretUse(unknown, ANDROID_SECRETS)).toContain('sign: unknown secret OTHER');
       expect(secretUse(mutate(android.wf, (c) => void (job(c, 'sign').if = "secrets.X != ''")), ANDROID_SECRETS)).toContain('sign: job if');
+      const inOutputs = mutate(android.wf, (c) => void (job(c, 'sign').outputs = { leaked: '${{ secrets.ANDROID_KEY_PASSWORD }}' }));
+      expect(secretUse(inOutputs, ANDROID_SECRETS)).toContain('sign: a secrets reference outside a step env or with');
     });
 
     it('rejects a secret in the verify job, a signing secret in the unsigned build job, or a job with no environment (control: the real ones are clean)', () => {
@@ -790,6 +796,11 @@ describe('the signing jobs run exactly the steps that are listed', () => {
         });
         expect(signingJob(job(changed, id))).toContain(`job key ${key}`);
       }
+    });
+
+    it('rejects an unreviewed condition that could skip a signing step', () => {
+      const changed = mutate(android.wf, (c) => void (step(job(c, 'sign'), 'Checksums').if = "github.ref_type == 'branch'"));
+      expect(signingJob(job(changed, 'sign'))).toContain("Checksums: unreviewed step condition github.ref_type == 'branch'");
     });
 
     it('rejects continue-on-error on a step of a signing job', () => {

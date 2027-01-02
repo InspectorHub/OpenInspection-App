@@ -243,6 +243,27 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     expect(spoof).toHaveLength(1);
   });
 
+  it('a failed identity read rejects the clear instead of widening it to every account', async () => {
+    await signInAs('alice');
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    const seed = createHubReadCache(db);
+    await writeNow(seed, key, [ENTRY], 1000);
+    await signInAs('bob');
+    await writeNow(seed, key, [ENTRY], 2000);
+    const failingDb: Db = {
+      ...db,
+      query: async <T,>(sql: string, params?: unknown[]): Promise<T[]> => {
+        if (sql.includes("'user_id'")) throw new Error('identity unreadable');
+        return db.query<T>(sql, params);
+      },
+    };
+    await expect(createHubReadCache(failingDb).clearForOrigin(ORIGIN)).rejects.toThrow('identity unreadable');
+    // Neither account's row was deleted by the failed clear.
+    await expect(readNow(seed, key, isScheduleEntries)).resolves.toEqual({ savedAt: 2000, value: [ENTRY] });
+    await signInAs('alice');
+    await expect(readNow(seed, key, isScheduleEntries)).resolves.toEqual({ savedAt: 1000, value: [ENTRY] });
+  });
+
   it('a load captured before sign-out cannot recreate the cleared row when it lands', async () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);

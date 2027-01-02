@@ -148,6 +148,11 @@ export function secretUse(wf: Workflow, allowed: string[]): string[] {
     const words = JSON.stringify(j).match(/\bsecrets\b/g)?.length ?? 0;
     const refs = secretsIn(j);
     if (words !== refs.length) out.push(`${id}: a secrets reference that is not secrets.NAME`);
+    // Every reference must sit in a step's env or with: a valid-looking
+    // expression anywhere else (outputs, concurrency, uses, ...) is a
+    // location this guard never reviewed.
+    const permitted = j.steps.flatMap((s) => [...secretsIn(s.env), ...secretsIn(s.with)]);
+    if (permitted.length !== refs.length) out.push(`${id}: a secrets reference outside a step env or with`);
     for (const ref of refs) if (!allowed.includes(ref)) out.push(`${id}: unknown secret ${ref}`);
     for (const s of j.steps) {
       for (const field of ['run', 'if', 'name', 'shell'] as const) {
@@ -401,6 +406,12 @@ export function signingJob(j: Job): string[] {
   for (const s of j.steps) {
     const who = s.name ?? s.uses ?? '';
     if ('continue-on-error' in s) out.push(`${who}: continue-on-error`);
+    // A step condition can silently skip verification or checksums. The
+    // only reviewed conditions are the keystore cleanup's always() and
+    // the Windows helper-signing mode switch.
+    if (s.if !== undefined && !['always()', "env.OI_WINDOWS_SIGNING == 'azure'"].includes(s.if)) {
+      out.push(`${who}: unreviewed step condition ${s.if}`);
+    }
     const lines = (s.run ?? '').split('\n').map((l) => l.trim());
     for (const line of lines) {
       if (TOOLS.test(line) && !(s.name === 'Decode the signing keystore' && /^printf .* \| base64 -d > /.test(line))) out.push(`${who}: tool in ${line}`);
@@ -441,7 +452,13 @@ export function preflightBeforeImport(j: Job): string[] {
   if (imported >= 0 && at >= imported) out.push('the preflight does not run before the certificate import');
   const s = j.steps[at];
   if (s?.run?.trim() !== 'node scripts/ios-release-preflight.mjs') out.push('the preflight does not run the script');
-  for (const name of IOS_PREFLIGHT_NAMES) if (!/^\$\{\{ (secrets|vars)\.[A-Z0-9_]+ \}\}$/.test(s?.env?.[name] ?? '')) out.push(`the preflight does not receive ${name}`);
+  // Each name maps to its own secret or variable, exactly: validating
+  // one value while the workflow later uses another is the failure this
+  // step exists to prevent.
+  for (const name of IOS_PREFLIGHT_NAMES) {
+    const source = IOS_SECRET_ENV_NAMES.includes(name) ? 'secrets' : 'vars';
+    if (s?.env?.[name] !== `\${{ ${source}.${name} }}`) out.push(`the preflight does not receive ${name}`);
+  }
   return out;
 }
 

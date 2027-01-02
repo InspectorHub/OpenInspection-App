@@ -173,6 +173,9 @@ describe('TabBar', () => {
     // The tab row follows the wide Screen tiers so its edges align with the content card.
     expect(container.querySelector('nav > div')?.className).toContain('lg:max-w-5xl');
     expect(container.querySelector('nav > div')?.className).toContain('xl:max-w-6xl');
+    // The same 1rem side padding as the Screen frame, so the edges align
+    // even just above a breakpoint where the card is padding-bound.
+    expect(container.querySelector('nav')?.className).toContain('md:px-4');
     for (const label of ['Work', 'Calendar', 'Messages', 'More']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }

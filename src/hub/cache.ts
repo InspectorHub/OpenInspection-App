@@ -368,11 +368,12 @@ export function createHubReadCache(db: Db): HubReadCache {
       // Name the departing account now, while its identity is still the
       // stored one; the scope retirement inside clearRows is immediate
       // and does not wait for this read.
+      // A failed identity read rejects the clear instead of widening it
+      // to every account: only a successful "nobody signed in" (null)
+      // takes the delete-everything fallback.
       clearRows(
         [origin],
-        loadIdentity(db)
-          .then((identity) => (identity === null ? null : accountKey(identity)))
-          .catch(() => null),
+        loadIdentity(db).then((identity) => (identity === null ? null : accountKey(identity))),
       ),
     clearForOrigins: (origins) => clearRows(origins, null),
   };
