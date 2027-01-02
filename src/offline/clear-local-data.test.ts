@@ -151,15 +151,50 @@ describe('clearLocalData incomplete parts', () => {
 
   it('maintenance that both paths refuse is incomplete, never silently claimed permanent', async () => {
     await seed();
+    const queried: string[] = [];
+    const executed: string[] = [];
     const refusing: Db = {
       ...db,
-      query: (sql: string, params?: unknown[]) =>
-        /VACUUM|PRAGMA/.test(sql) ? Promise.reject(new Error('in transaction')) : db.query(sql, params),
-      execute: (sql: string) =>
-        /VACUUM|PRAGMA/.test(sql) ? Promise.reject(new Error('in transaction')) : db.execute(sql),
+      query: (sql: string, params?: unknown[]) => {
+        if (/VACUUM|PRAGMA/.test(sql)) queried.push(sql);
+        return /VACUUM|PRAGMA/.test(sql) ? Promise.reject(new Error('in transaction')) : db.query(sql, params);
+      },
+      execute: (sql: string) => {
+        if (/VACUUM|PRAGMA/.test(sql)) executed.push(sql);
+        return /VACUUM|PRAGMA/.test(sql) ? Promise.reject(new Error('in transaction')) : db.execute(sql);
+      },
     };
     const failure = await clearLocalData(refusing, createMemoryFiles(), NOW).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ClearIncompleteError);
     expect((failure as ClearIncompleteError).incomplete).toEqual(['database-maintenance']);
+    // Every maintenance statement was tried on the query path first and then
+    // on the execute path: without the fallback attempt this test would pass
+    // on a clear that never tried to make the deletion permanent at all.
+    const maintenance = ['PRAGMA secure_delete = ON', 'PRAGMA wal_checkpoint(TRUNCATE)', 'VACUUM', 'PRAGMA wal_checkpoint(TRUNCATE)'];
+    expect(queried).toEqual(maintenance);
+    expect(executed).toEqual(maintenance);
+  });
+
+  it('maintenance the query path refuses but the execute path accepts completes the clear', async () => {
+    await seed();
+    const queried: string[] = [];
+    const executed: string[] = [];
+    const fallback: Db = {
+      ...db,
+      query: (sql: string, params?: unknown[]) => {
+        if (/VACUUM|PRAGMA/.test(sql)) queried.push(sql);
+        return /VACUUM|PRAGMA/.test(sql) ? Promise.reject(new Error('in transaction')) : db.query(sql, params);
+      },
+      execute: (sql: string) => {
+        if (/VACUUM|PRAGMA/.test(sql)) executed.push(sql);
+        return db.execute(sql);
+      },
+    };
+    const result = await clearLocalData(fallback, createMemoryFiles(), NOW);
+    expect(result.incomplete).toEqual([]);
+    const maintenance = ['PRAGMA secure_delete = ON', 'PRAGMA wal_checkpoint(TRUNCATE)', 'VACUUM', 'PRAGMA wal_checkpoint(TRUNCATE)'];
+    expect(queried).toEqual(maintenance);
+    expect(executed).toEqual(maintenance);
+    expect(await stateKeys()).toContain('server_url');
   });
 });

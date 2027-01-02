@@ -69,7 +69,21 @@ interface State {
 
 type Verdict = 'sent' | 'refused' | 'later';
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/**
+ * Structural equality for preference values, independent of object key
+ * order: the server may answer `{ unit, count }` where the codec builds
+ * `{ count, unit }`, and that is the same value, not an invalid one.
+ * Array order still matters.
+ */
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => same(item, b[index]));
+  }
+  if (!isRec(a) || !isRec(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => key in b && same(a[key], b[key]));
+}
 
 export function createPrefsStore(deps: PrefsStoreDeps, codec: PrefsCodec): PrefsStore {
   const key = `inspection_prefs:${accountKey(deps.account)}`;

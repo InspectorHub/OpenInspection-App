@@ -307,6 +307,43 @@ describe('prefs persistence: sending the pending change', () => {
   });
 });
 
+describe('prefs persistence: structured values compare by content, not key order', () => {
+  it('a GET answering reportLinkTtl with reversed keys is adopted and stored', async () => {
+    const w = await resourceWorld({ answers: [reply(200, { reportLinkTtl: { unit: 'months', count: 3 } })] });
+    expect((await createPrefs(w.deps).load()).reportLinkTtl).toEqual({ count: 3, unit: 'months' });
+    expect((await stored(w.db))?.prefs?.reportLinkTtl).toEqual({ count: 3, unit: 'months' });
+    w.state.online = false;
+    expect((await restart(w).load()).reportLinkTtl).toEqual({ count: 3, unit: 'months' });
+  });
+
+  it('a PATCH answered with reversed keys proves the change landed and clears pending', async () => {
+    const w = await resourceWorld({ online: false, answers: [reply(200, { reportLinkTtl: { unit: 'months', count: 3 } })] });
+    const prefs = createPrefs(w.deps);
+    await prefs.patch({ reportLinkTtl: { count: 3, unit: 'months' } });
+    expect((await stored(w.db))?.pending).toEqual({ reportLinkTtl: { count: 3, unit: 'months' } });
+    w.state.online = true;
+    await prefs.flush();
+    expect((await stored(w.db))?.pending).toEqual({});
+    expect((await stored(w.db))?.prefs?.reportLinkTtl).toEqual({ count: 3, unit: 'months' });
+  });
+
+  it('a direct online PATCH answered with reversed keys is sent, not kept pending', async () => {
+    const w = await resourceWorld({ answers: [reply(200, { reportLinkTtl: { unit: 'years', count: 2 } })] });
+    const result = await createPrefs(w.deps).patch({ reportLinkTtl: { count: 2, unit: 'years' } });
+    expect(result).toEqual({ ok: true, data: { ...DEFAULT_INSPECTION_PREFS, reportLinkTtl: { count: 2, unit: 'years' } } });
+    expect((await stored(w.db))?.pending).toEqual({});
+  });
+
+  it('a different structured value still does not prove the change landed (control)', async () => {
+    const w = await resourceWorld({ online: false, answers: [reply(200, { reportLinkTtl: { unit: 'months', count: 4 } })] });
+    const prefs = createPrefs(w.deps);
+    await prefs.patch({ reportLinkTtl: { count: 3, unit: 'months' } });
+    w.state.online = true;
+    await prefs.flush();
+    expect((await stored(w.db))?.pending).toEqual({ reportLinkTtl: { count: 3, unit: 'months' } });
+  });
+});
+
 describe('prefs persistence: clear local data', () => {
   it('removes the stored copy and the pending change (control: they were there)', async () => {
     const w = await resourceWorld({ online: false });

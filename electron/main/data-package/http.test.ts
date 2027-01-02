@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   classifyRetry,
   createDataPackageHttp,
@@ -111,6 +111,45 @@ describe('data-package http: request wrapper', () => {
     });
     const http2 = createDataPackageHttp({ request: aborts, redact: (s) => s });
     await expect(http2.request({ url: URL_OK, method: 'GET', timeoutMs: 10 })).rejects.toMatchObject({ code: 'timeout' });
+  });
+
+  it('cancelling interrupts a long Retry-After sleep instead of waiting it out', async () => {
+    const controller = new AbortController();
+    const r = request(() => response({
+      status: 429,
+      headers: { get: (name: string) => (name.toLowerCase() === 'retry-after' ? '3600' : null) },
+    }));
+    const sleeps: number[] = [];
+    const http = createDataPackageHttp({
+      request: r.fn, timers: noTimers, redact: (s) => s, signal: controller.signal,
+      // A sleep that never ends on its own: only cancellation can settle it.
+      sleep: (ms) => { sleeps.push(ms); return new Promise<void>(() => {}); },
+    });
+    const pending = http.request({ url: URL_OK, method: 'GET' });
+    await vi.waitFor(() => expect(sleeps).toEqual([3_600_000]));
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
+    expect(r.calls).toBe(1);
+  });
+
+  it('cancelling aborts the in-flight request and reports cancelled, not network', async () => {
+    const controller = new AbortController();
+    const hanging: RequestLike = ({ signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    });
+    const http = createDataPackageHttp({ request: hanging, timers: noTimers, redact: (s) => s, signal: controller.signal });
+    const pending = http.request({ url: URL_OK, method: 'GET' });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
+  });
+
+  it('an already-cancelled job makes no request at all', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const r = request(() => response());
+    const http = createDataPackageHttp({ request: r.fn, timers: noTimers, redact: (s) => s, signal: controller.signal });
+    await expect(http.request({ url: URL_OK, method: 'GET' })).rejects.toMatchObject({ code: 'cancelled' });
+    expect(r.calls).toBe(0);
   });
 
   it('re-logs through the injected redactor so header secrets never reach the log', async () => {

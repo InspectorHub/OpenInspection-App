@@ -73,6 +73,8 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
   const [revertBusy, setRevertBusy] = useState(false);
   const [revertError, setRevertError] = useState<string | null>(null);
   const alive = useRef(true);
+  /** A revert is in flight, so an error event belongs in its dialog, not the panel. */
+  const reverting = useRef(false);
 
   useEffect(() => {
     alive.current = true;
@@ -82,8 +84,20 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
         if (!alive.current) return;
         if (event.kind === 'progress') setProgress(event.progress);
         else if (event.kind === 'done') { setResult(event.result); setPhase('done'); }
-        else if (event.kind === 'error') { setError(importErrorText(event.code, strings)); setPhase('error'); }
-        else if (event.kind === 'reverted') {
+        else if (event.kind === 'error') {
+          // The specific sentence (e.g. wrong password) is shown where the
+          // action was started; the IPC rejection that follows must not
+          // overwrite it with the generic one (see the catches below).
+          if (reverting.current) {
+            reverting.current = false;
+            setRevertBusy(false);
+            setRevertError(importErrorText(event.code, strings));
+          } else {
+            setError(importErrorText(event.code, strings));
+            setPhase('error');
+          }
+        } else if (event.kind === 'reverted') {
+          reverting.current = false;
           setRevertBusy(false); setRevertOpen(false); setResult(null);
           setFilePath(null); setPassword(''); setProgress(null); setPhase('idle');
         }
@@ -109,6 +123,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
     if (!bearer) { setError(importErrorText('not-signed-in', strings)); setPhase('error'); return; }
     setPhase('running');
     setProgress(null);
+    setError('');
     try {
       await getDesktopBridge().dataPackage.startImport({
         serverUrl: props.origin, bearer, stepUpPassword: password,
@@ -117,7 +132,9 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       // Keep the password in memory (the input is already unmounted by the
       // phase change) so a subsequent revert can mint its own step-up token.
     } catch {
-      setError(importErrorText('import-failed', strings));
+      // Main emits the specific error event before rethrowing; only fall
+      // back to the generic sentence when no specific one was shown.
+      setError((current) => (current !== '' ? current : importErrorText('import-failed', strings)));
       setPhase('error');
     }
   };
@@ -127,6 +144,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
     if (!bearer) { setRevertError(importErrorText('not-signed-in', strings)); return; }
     setRevertBusy(true);
     setRevertError(null);
+    reverting.current = true;
     try {
       await getDesktopBridge().dataPackage.revertImport({
         serverUrl: props.origin, bearer, stepUpPassword: password,
@@ -136,7 +154,10 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       // The 'reverted' event closes the dialog and resets the panel.
     } catch {
       setRevertBusy(false);
-      setRevertError(importErrorText('revert-failed', strings));
+      // As in submit: keep the specific error event's sentence if one came.
+      // `reverting` stays set until the dialog closes, so a specific error
+      // event arriving after this rejection still lands in the dialog.
+      setRevertError((current) => current ?? importErrorText('revert-failed', strings));
     }
   };
 
@@ -201,7 +222,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
           )}
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => setPhase('idle')}>Done</Button>
-            <Button variant="danger" onClick={() => { setRevertError(null); setRevertOpen(true); }}>Undo import</Button>
+            <Button variant="danger" onClick={() => { reverting.current = false; setRevertError(null); setRevertOpen(true); }}>Undo import</Button>
           </div>
         </div>
       )}
@@ -223,7 +244,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
           error={revertError}
           details={<p className="text-sm text-ih-fg-2">{countsOf(result)}</p>}
           onConfirm={() => void confirmRevert()}
-          onCancel={() => { if (!revertBusy) setRevertOpen(false); }}
+          onCancel={() => { if (!revertBusy) { reverting.current = false; setRevertOpen(false); } }}
         />
       )}
     </section>

@@ -107,6 +107,38 @@ describe('ImportDataPackageSection', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent(/step-up-failed/);
   });
 
+  it('a wrong password keeps its specific message when the import call then rejects', async () => {
+    const h = withBridge();
+    // Main emits the specific error event, then rethrows over IPC.
+    h.startImport.mockImplementation(async () => {
+      h.emit({ kind: 'error', code: 'step-up-failed' });
+      throw new Error('step-up-failed');
+    });
+    render(<ImportDataPackageSection {...props} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose package file' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start import' }));
+    await userEvent.setup().type(screen.getByLabelText(/Re-enter your password/i), 'wrong-pw');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/password was not accepted/i);
+    expect(alert).not.toHaveTextContent(/import could not be completed/i);
+  });
+
+  it('a wrong password on revert keeps its specific message in the dialog', async () => {
+    const h = withBridge();
+    await reachDone(h);
+    h.revertImport.mockImplementation(async () => {
+      h.emit({ kind: 'error', code: 'step-up-failed' });
+      throw new Error('step-up-failed');
+    });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Undo import' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete imported data' }));
+    expect(await screen.findByText(/password was not accepted/i)).toBeInTheDocument();
+    expect(screen.queryByText(/import could not be undone/i)).not.toBeInTheDocument();
+    // The dialog stays open for another try; the panel is not in its error phase.
+    expect(screen.getByText(REVERT_TITLE)).toBeInTheDocument();
+  });
+
   it('shows rejected rows in the result', async () => {
     const h = withBridge();
     await reachDone(h);

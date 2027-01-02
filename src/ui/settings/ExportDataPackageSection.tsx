@@ -46,7 +46,9 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
   // so subsequent progress updates do not wipe the preview from the screen.
   const [estimate, setEstimate] = useState<DataPackageProgressView['estimate']>(undefined);
   const [result, setResult] = useState<DataPackageResultView | null>(null);
-  const [error, setError] = useState('');
+  // The code, not the sentence: the sentence is derived from the current
+  // shell strings at render, so switching language rewords a shown error.
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const alive = useRef(true);
 
@@ -61,13 +63,13 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
           if (event.progress.estimate) setEstimate(event.progress.estimate);
         }
         else if (event.kind === 'done') { setResult(event.result); setAcknowledged(false); setPhase('done'); }
-        else { setError(exportErrorText(event.code, strings)); setPhase('error'); }
+        else { setErrorCode(event.code); setPhase('error'); }
       });
     } catch {
       // Not inside the desktop client (e.g. a Capacitor build); section is inert.
     }
     return () => { alive.current = false; unsubscribe?.(); };
-  }, [strings]);
+  }, []);
 
   const submit = async (): Promise<void> => {
     const secret = password;
@@ -77,13 +79,13 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
     try {
       const bearer = await props.getBearer();
       if (!bearer || secret.length === 0) {
-        if (alive.current) { setError(strings.packageExportSignInRequired); setPhase('error'); }
+        if (alive.current) { setErrorCode('not-signed-in'); setPhase('error'); }
         return;
       }
       setProgress(null);
       setEstimate(undefined);
       setResult(null);
-      setError('');
+      setErrorCode(null);
       setPhase('running');
       await getDesktopBridge().dataPackage.startExport({
         serverUrl: props.origin, bearer, stepUpPassword: secret,
@@ -204,7 +206,7 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
 
       {phase === 'error' && (
         <div role="alert" className="flex flex-col gap-2">
-          <p className="text-sm text-ih-bad-fg">{error || strings.packageExportFailed}</p>
+          <p className="text-sm text-ih-bad-fg">{errorCode === null ? strings.packageExportFailed : exportErrorText(errorCode, strings)}</p>
           <Button onClick={() => setPhase('prompting')}>Try again</Button>
         </div>
       )}

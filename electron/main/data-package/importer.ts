@@ -31,6 +31,13 @@ export interface ImportRunnerDeps {
   /** Mint a FRESH step-up token for the given action. Engine step-up tokens are
    *  single-use and action-bound, so every privileged call needs its own. */
   readonly stepUp: (action: 'data-export-start' | 'data-import-apply' | 'data-import-revert') => Promise<string>;
+  /** The job's abort signal; checked at every loop boundary so a cancelled job settles promptly. */
+  readonly signal?: AbortSignal;
+}
+
+/** Cancellation is a plain `cancelled` error, the code the UI already maps. */
+function throwIfCancelled(deps: ImportRunnerDeps): void {
+  if (deps.signal?.aborted) throw new Error('cancelled');
 }
 
 export interface StartImportOptions {
@@ -146,6 +153,7 @@ function tableOf(path: string): string {
 
 /** Run the whole import. The caller owns power-save and UI lifecycle. */
 export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions): Promise<ImportResult> {
+  throwIfCancelled(deps);
   // 1. Pre-read media volumes into a cache so the synchronous verifier and the
   //    media uploader both see the same bytes.
   const rootZip = await deps.readPackage();
@@ -159,15 +167,18 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
     try {
       const manifest = JSON.parse(new TextDecoder().decode(manifestPeek)) as { volumes?: { name: string }[] };
       for (const v of manifest.volumes ?? []) {
+        throwIfCancelled(deps);
         if (typeof v.name !== 'string') continue;
         const bytes = await deps.readVolume(v.name);
         if (bytes) volumeCache.set(v.name, bytes);
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === 'cancelled') throw error;
       // verifyPackage produces the precise error next.
     }
   }
 
+  throwIfCancelled(deps);
   const verification: VerifyResult = verifyPackage(rootZip, (name) => volumeCache.get(name));
   if (!verification.ok) throw new Error(`package-invalid:${verification.problem}`);
   const preview = verification.preview;
@@ -219,8 +230,10 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   let doneTables = 0;
   for (const tier of tiers) {
     for (const table of tier.tables) {
+      throwIfCancelled(deps);
       const rows = rowsByTable.get(table) ?? [];
       for (let i = 0; i < rows.length; i += batchRows) {
+        throwIfCancelled(deps);
         const data = dataOf(await deps.http.request({
           url: deps.endpoints.importBatches(jobId), method: 'POST', headers: headers(deps, jobToken, await deps.stepUp('data-import-apply')),
           body: JSON.stringify({ table, rows: rows.slice(i, i + batchRows) }),
@@ -234,10 +247,13 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
         }
       }
       doneTables++;
-      opts.onProgress?.({
+      // Awaited, not discarded: the progress callback is where pause parks
+      // and cancellation throws, so dropping its rejection would run the
+      // import on past both.
+      await opts.onProgress?.({
         stage: 'apply', table, rows: (applied[table] ?? 0) + (skipped[table] ?? 0), media: 0, bytes: 0,
         totalTables, doneTables,
-      }).catch(() => {});
+      });
     }
   }
 
@@ -247,6 +263,7 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   let mediaUploaded = 0;
   if (mediaIndexBytes) {
     for (const media of parseMediaIndex(mediaIndexBytes)) {
+      throwIfCancelled(deps);
       const volumeBytes = volumeCache.get(media.volume);
       if (!volumeBytes) throw new Error(`media-volume:${media.volume}`);
       const bytes = readPackageEntry(volumeBytes, media.entry, media.bytes);
@@ -266,6 +283,7 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
 
   // 5. Upload the evidence archive (events + keys) from the root volume.
   let archiveOk = false;
+  throwIfCancelled(deps);
   const esignEvents = readRootEntry(rootZip, 'esign/events.ndjson');
   const esignKeys = readRootEntry(rootZip, 'esign/keys.ndjson');
   if (esignEvents && esignKeys) {
@@ -281,6 +299,7 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   // 6. Attest completion (client-declared counts; no package content). The E2E
   //    revert harness skips this so the job stays live and revert can drive it.
   if (!opts.skipComplete) {
+    throwIfCancelled(deps);
     await deps.http.request({
       url: deps.endpoints.complete(jobId), method: 'POST', headers: headers(deps, jobToken),
       body: JSON.stringify({ counts: preview.counts, bytes: 0, sha256: preview.manifest.packageId, excluded: preview.excluded }),
@@ -309,8 +328,12 @@ export async function runRevert(
   let processed = 0;
   let step = 0;
   while (!done) {
+    // Checked before minting each single-use token: a cancelled revert
+    // stops instead of deleting another step's rows.
+    throwIfCancelled(deps);
     step++;
     const token = await stepUpToken();
+    throwIfCancelled(deps);
     const data = dataOf(await deps.http.request({
       url: deps.endpoints.revertStep(jobId), method: 'POST',
       headers: headers(deps, jobToken, token), body: JSON.stringify({}),

@@ -21,7 +21,7 @@ const MAX_RETRY_AFTER_MS = 3_600_000;
 const DEFAULT_MAX_BYTES = 4 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-export type DataPackageHttpCode = 'invalid_url' | 'network' | 'timeout' | 'redirect' | 'origin' | 'too_large' | 'auth' | 'server';
+export type DataPackageHttpCode = 'invalid_url' | 'network' | 'timeout' | 'redirect' | 'origin' | 'too_large' | 'auth' | 'server' | 'cancelled';
 
 export class DataPackageHttpError extends Error {
   readonly code: DataPackageHttpCode;
@@ -108,6 +108,12 @@ export interface DataPackageHttpDeps {
   timers?: HttpTimers;
   random?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * The job's abort signal. Aborting it cancels the in-flight request and
+   * interrupts a retry sleep (Retry-After may ask for up to an hour), so a
+   * cancelled job settles at once instead of after the sleep.
+   */
+  signal?: AbortSignal;
 }
 
 export interface OutgoingRequest {
@@ -146,6 +152,31 @@ export function createDataPackageHttp(deps: DataPackageHttpDeps): { request(req:
   const random = deps.random ?? Math.random;
   const sleep = deps.sleep ?? realSleep;
   const timers = deps.timers ?? realTimers;
+  const jobSignal = deps.signal;
+
+  const throwIfCancelled = (): void => {
+    if (jobSignal?.aborted) throw new DataPackageHttpError('cancelled');
+  };
+
+  /** The retry sleep, cut short the moment the job is cancelled. */
+  async function sleepUnlessCancelled(ms: number): Promise<void> {
+    throwIfCancelled();
+    if (!jobSignal) {
+      await sleep(ms);
+      return;
+    }
+    let onAbort!: () => void;
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      onAbort = () => reject(new DataPackageHttpError('cancelled'));
+      jobSignal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      await Promise.race([sleep(ms), cancelled]);
+    } finally {
+      jobSignal.removeEventListener('abort', onAbort);
+    }
+    throwIfCancelled();
+  }
 
   return {
     async request(req) {
@@ -161,8 +192,14 @@ export function createDataPackageHttp(deps: DataPackageHttpDeps): { request(req:
       const timeoutMs = req.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
       for (let attempt = 1; ; attempt++) {
+        throwIfCancelled();
         const controller = new AbortController();
         const timer = timers.setTimeout(() => controller.abort(), timeoutMs);
+        // The job's cancellation aborts the in-flight request too, not only
+        // the boundaries between attempts.
+        const onJobAbort = (): void => controller.abort();
+        if (jobSignal?.aborted) controller.abort();
+        else jobSignal?.addEventListener('abort', onJobAbort, { once: true });
         let raw: RawResponse;
         try {
           raw = await deps.request({
@@ -171,13 +208,19 @@ export function createDataPackageHttp(deps: DataPackageHttpDeps): { request(req:
             timeoutMs, maxBytes, signal: controller.signal,
           });
         } catch (error) {
-          // Preserve an explicit transport verdict (e.g. too_large); a timed-out
-          // request maps to timeout, any other transport failure to network.
+          // A cancelled job reports cancelled whatever the transport said;
+          // otherwise preserve an explicit transport verdict (e.g. too_large),
+          // a timed-out request maps to timeout, the rest to network.
+          throwIfCancelled();
           if (error instanceof DataPackageHttpError) throw error;
           throw new DataPackageHttpError(controller.signal.aborted ? 'timeout' : 'network');
         } finally {
           timers.clearTimeout(timer);
+          jobSignal?.removeEventListener('abort', onJobAbort);
         }
+        // A transport that ignored the abort and answered anyway does not
+        // revive a cancelled job.
+        throwIfCancelled();
 
         if (raw.status >= 300 && raw.status < 400) throw new DataPackageHttpError('redirect');
         let actualOrigin: string;
@@ -189,7 +232,7 @@ export function createDataPackageHttp(deps: DataPackageHttpDeps): { request(req:
         const retryAfterMs = parseRetryAfter(raw.headers.get('retry-after'));
         const decision = classifyRetry(raw.status, retryAfterMs, { attempt, maxAttempts: MAX_ATTEMPTS, random });
         if (decision.kind === 'retry') {
-          await sleep(decision.delayMs);
+          await sleepUnlessCancelled(decision.delayMs);
           continue;
         }
         if (decision.reason === 'relogin') throw new DataPackageHttpError('auth');

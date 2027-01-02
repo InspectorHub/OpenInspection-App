@@ -70,7 +70,7 @@ describe('ConfirmDialog haptics', () => {
 });
 
 describe('a dialog whose action never settles', () => {
-  it('holds the person for the watchdog time, then lets Cancel and the back key work again while the action carries on', () => {
+  it('holds the person for the watchdog time, then lets Cancel and the back key work again while the action carries on', async () => {
     const timers = createManualTimers();
     const onCancel = vi.fn();
     const exit = vi.fn();
@@ -81,6 +81,9 @@ describe('a dialog whose action never settles', () => {
     // not stranded, but its click is dropped (checked via onCancel below).
     expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true');
+    // Clicking Cancel while holding is dropped, not queued for later.
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).not.toHaveBeenCalled();
     act(() => pressBack(createBackRegistry(), { exitApp: exit, escapeTarget: window }));
     expect(exit).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();

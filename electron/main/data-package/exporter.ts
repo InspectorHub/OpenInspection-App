@@ -28,6 +28,13 @@ export interface ExportRunnerDeps {
   readonly log: (line: string) => void;
   /** Binary-safe GET for media objects (no UTF-8 decode, bounded bytes). */
   readonly binaryGet: (req: { url: string; headers: Record<string, string>; maxBytes: number }) => Promise<BinaryResponse>;
+  /** The job's abort signal; checked at stage boundaries so a cancelled job settles promptly. */
+  readonly signal?: AbortSignal;
+}
+
+/** Cancellation is a plain `cancelled` error, the code the UI already maps. */
+function throwIfCancelled(deps: ExportRunnerDeps): void {
+  if (deps.signal?.aborted) throw new Error('cancelled');
 }
 
 export interface StartExportOptions {
@@ -111,6 +118,7 @@ async function startOrResume(deps: ExportRunnerDeps, opts: StartExportOptions, e
 
 /** Run the whole export. The caller owns power-save and UI lifecycle. */
 export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions): Promise<ExportResult> {
+  throwIfCancelled(deps);
   const existing = await deps.state.load();
   const { jobId, snapshotAt, schemaFingerprint, serverVersion } = await startOrResume(deps, opts, existing);
   // The package id is minted when the (first complete) manifest is assembled,
@@ -165,6 +173,7 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
   const { readTable } = await import('./rows');
   const completedFiles: { table: string; files: readonly import('./types').WrittenFile[] }[] = [];
   for (const table of tables) {
+    throwIfCancelled(deps);
     const done = checkpoint.tables[table.table];
     if (done && done.cursor === null && done.shards.length > 0) {
       const files: import('./types').WrittenFile[] = [];
@@ -232,9 +241,12 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
     objectUrl: (key) => deps.endpoints.mediaObject(jobId, key),
     headers: () => authHeaders(deps),
     log: deps.log,
+    signal: deps.signal,
   };
+  throwIfCancelled(deps);
   const descriptors = await listAllMedia(mediaDeps);
   const mediaResult = await downloadMedia(mediaDeps, descriptors, opts.onProgress);
+  throwIfCancelled(deps);
   checkpoint = { ...checkpoint, counts: { ...checkpoint.counts, media: mediaResult.rows.length }, stage: 'finish' };
   await deps.state.save(checkpoint);
 
@@ -273,6 +285,9 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
   ];
   await deps.files.mkdir(packageDir, { recursive: true });
   for (const f of diskFiles) {
+    // No new plaintext package file is written once cancellation lands;
+    // the clear waiting on this job then wipes what is already there.
+    throwIfCancelled(deps);
     const final = join(packageDir, f.path);
     await deps.files.mkdir(dirname(final), { recursive: true });
     const part = `${final}.${process.pid}.part`;
@@ -287,6 +302,7 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
   }
 
   // Attest completion.
+  throwIfCancelled(deps);
   const manifestSha = await (await import('@inspectorhub/data-package')).sha256Hex(
     assembled.rootFiles.find((f) => f.path === 'manifest.json')!.bytes,
   );

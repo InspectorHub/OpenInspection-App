@@ -117,6 +117,18 @@ describe('ExportDataPackageSection', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(SHELL_STRINGS.es.packageExportFailed);
   });
 
+  it('switching language after an error rewords the error already on screen', async () => {
+    const kv = createMemoryKeyValue();
+    const h = withBridge();
+    render(<ExportDataPackageSection {...props} />);
+    await new Promise((r) => setTimeout(r, 0));
+    act(() => { h.emit({ kind: 'error', code: 'step-up-failed' }); });
+    expect(screen.getByRole('alert')).toHaveTextContent(SHELL_STRINGS.en.packagePasswordNotAccepted);
+    act(() => { chooseLanguage(kv, 'es'); });
+    expect(screen.getByRole('alert')).toHaveTextContent(SHELL_STRINGS.es.packagePasswordNotAccepted);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(SHELL_STRINGS.en.packagePasswordNotAccepted);
+  });
+
   it('Enter in the password field submits the form', async () => {
     const h = withBridge();
     render(<ExportDataPackageSection {...props} />);

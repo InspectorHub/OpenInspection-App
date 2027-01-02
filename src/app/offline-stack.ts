@@ -325,10 +325,14 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
    * Set right after `media.start()`, which launch holds back until the contract look and the sweeps are done.
    * Before it no wake may reach the media reconciler either: its `trigger` does not check whether it has
    * started, so an early wake (an editor opening, a photo stored, a backup restored) would start pending
-   * uploads before the server is known to be new enough and before the temp sweep has run. Nothing is lost by
-   * holding a wake back: `media.start()` itself runs the reconciler, with every resolver bound by then.
+   * uploads before the server is known to be new enough and before the temp sweep has run. A held-back
+   * missing-recheck is not lost either: it is remembered in `pendingMissingRecheck` and performed as soon
+   * as media starts, because a run that already happened before startup (a manual retry) may have put a
+   * clip in the missing backoff that the first startup run would otherwise respect.
    */
   let mediaStarted = false;
+  /** A resolver bound before media startup asked for the missing backoff to be forgotten; do it at startup. */
+  let pendingMissingRecheck = false;
   let painted = false;
   let markPainted: () => void = () => undefined;
   const listPainted = new Promise<void>((resolve) => {
@@ -1007,6 +1011,10 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
       if (stopped) return;
       media.start();
       mediaStarted = true;
+      if (pendingMissingRecheck) {
+        pendingMissingRecheck = false;
+        media.recheckMissing();
+      }
     });
     await lookedAt;
     if (stopped) return;
@@ -1204,13 +1212,16 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
 
   // Binding the real document step (the editor opening) also wakes the reconciler: a clip that answered `missing`
   // while unbound is in a growing backoff, and without this its cleanup would wait that out for no reason. The
-  // resolver always binds; the wake waits for media startup (see `mediaStarted`), whose own first run then uses
-  // the bound resolver.
+  // resolver always binds; before media startup the wake itself waits (see `mediaStarted`), but the recheck is
+  // remembered and performed at startup, so a backoff a pre-start run already recorded is not left stale.
   const editorResolveVideo: DeferredResolveVideo = {
     resolveVideo: deferredResolveVideo.resolveVideo,
     bind: (resolve) => {
       deferredResolveVideo.bind(resolve);
-      if (!mediaStarted) return;
+      if (!mediaStarted) {
+        pendingMissingRecheck = true;
+        return;
+      }
       media.recheckMissing();
       media.trigger();
     },

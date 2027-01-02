@@ -19,6 +19,8 @@ export interface ImportHostDeps {
   readonly redact: (text: string) => string;
   readonly now: () => number;
   readonly sleep: (ms: number) => Promise<void>;
+  /** The job's abort signal from the job gate. */
+  readonly signal?: AbortSignal;
   /** Injected for tests; production uses createNodeDataPackageTransport. */
   readonly transport?: (req: {
     url: string; method: string; headers: Record<string, string>;
@@ -73,7 +75,7 @@ function runnerDeps(deps: ImportHostDeps, http: DataPackageHttp, req: StartImpor
   const origin = originOf(req.serverUrl);
   return {
     http, endpoints: dataPackageEndpoints(origin), bearer: req.bearer,
-    state: deps.state, now: deps.now, sleep: deps.sleep, log: deps.log,
+    state: deps.state, now: deps.now, sleep: deps.sleep, log: deps.log, signal: deps.signal,
     readPackage: () => readWholeFile(req.packagePath, 4 * 1024 * 1024 * 1024),
     // Separate media volume files are resolved relative to the package file.
     readVolume: async (name) => {
@@ -91,7 +93,7 @@ function runnerDeps(deps: ImportHostDeps, http: DataPackageHttp, req: StartImpor
 /** Import a package from a renderer request. */
 export async function startImportFromRenderer(deps: ImportHostDeps, req: StartImportRequest): Promise<ImportResult> {
   const transport = deps.transport ?? createNodeDataPackageTransport();
-  const http = createDataPackageHttp({ request: (r) => transport(r), log: deps.log, redact: deps.redact });
+  const http = createDataPackageHttp({ request: (r) => transport(r), log: deps.log, redact: deps.redact, signal: deps.signal });
   const release = deps.power?.acquire();
   try {
     return await runImport(runnerDeps(deps, http, req), {
@@ -106,7 +108,7 @@ export async function startImportFromRenderer(deps: ImportHostDeps, req: StartIm
 export async function revertImportFromRenderer(deps: ImportHostDeps, req: StartImportRequest): Promise<void> {
   const origin = originOf(req.serverUrl);
   const transport = deps.transport ?? createNodeDataPackageTransport();
-  const http = createDataPackageHttp({ request: (r) => transport(r), log: deps.log, redact: deps.redact });
+  const http = createDataPackageHttp({ request: (r) => transport(r), log: deps.log, redact: deps.redact, signal: deps.signal });
   const runner = runnerDeps(deps, http, req);
   // Keep the job live (no complete/state-clear) so revert has an active lease.
   const imported = await runImport(runner, {

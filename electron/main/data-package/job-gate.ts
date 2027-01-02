@@ -6,38 +6,52 @@
  * jobs, requests cancellation, and waits for every active job to settle
  * before the wipe runs. Jobs also run one at a time: they share the
  * staging directory and the cancellation flags.
+ *
+ * Each job gets its own abort signal. Cancellation (a clear, or the user
+ * cancelling) aborts it, and the job's HTTP client, retry sleeps and loops
+ * observe the signal, so a job parked in a long Retry-After sleep or a
+ * media/revert loop still settles promptly instead of holding the clear
+ * (and the wipe) hostage.
  */
 export interface DataPackageJobGate {
-  /** Runs one job; rejects while a clear is in progress or another job is active. */
-  run<T>(job: () => Promise<T>): Promise<T>;
+  /** Runs one job with its abort signal; rejects while a clear is in progress or another job is active. */
+  run<T>(job: (signal: AbortSignal) => Promise<T>): Promise<T>;
+  /** Aborts the active job, if any (the user pressed cancel). */
+  cancelActive(): void;
   /** Cancels and awaits active jobs, then wipes, holding new jobs out until done. */
   clear(cancel: () => void, wipe: () => Promise<void>): Promise<void>;
 }
 
 export function createDataPackageJobGate(): DataPackageJobGate {
-  let active: Promise<unknown> | null = null;
+  let active: { promise: Promise<unknown>; controller: AbortController } | null = null;
   let clearing = false;
   return {
-    async run<T>(job: () => Promise<T>): Promise<T> {
+    async run<T>(job: (signal: AbortSignal) => Promise<T>): Promise<T> {
       if (clearing) throw new Error('data-package-clearing');
       if (active !== null) throw new Error('data-package-busy');
-      const running = job();
-      active = running;
+      const controller = new AbortController();
+      const running = job(controller.signal);
+      const entry = { promise: running, controller };
+      active = entry;
       try {
         return await running;
       } finally {
-        if (active === running) active = null;
+        if (active === entry) active = null;
       }
+    },
+    cancelActive(): void {
+      active?.controller.abort();
     },
     async clear(cancel: () => void, wipe: () => Promise<void>): Promise<void> {
       if (clearing) throw new Error('data-package-clearing');
       clearing = true;
       try {
         cancel();
-        // Cancellation is only observed at progress boundaries, so the job
+        active?.controller.abort();
+        // Cancellation is observed at request/loop boundaries, so the job
         // may still write after it is requested: wait for it to settle,
         // whatever its outcome, before deleting anything.
-        await active?.catch(() => undefined);
+        await active?.promise.catch(() => undefined);
         await wipe();
       } finally {
         clearing = false;

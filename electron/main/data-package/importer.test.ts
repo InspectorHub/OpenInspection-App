@@ -146,6 +146,38 @@ describe('runImport', () => {
     });
 });
 
+describe('runImport cancellation', () => {
+    it('a progress callback rejection stops the import instead of being discarded', async () => {
+        const log: string[] = [];
+        await expect(runImport(await deps({}, log), {
+            deviceLabel: 'desk-1', clientKind: 'windows',
+            onProgress: async () => { throw new Error('cancelled'); },
+        })).rejects.toThrow('cancelled');
+        expect(log.some((l) => l.includes('/complete'))).toBe(false);
+    });
+
+    it('aborting the job signal during apply stops before completion', async () => {
+        const log: string[] = [];
+        const controller = new AbortController();
+        const d = await deps({ signal: controller.signal }, log);
+        await expect(runImport(d, {
+            deviceLabel: 'desk-1', clientKind: 'windows',
+            onProgress: async () => { controller.abort(); },
+        })).rejects.toThrow('cancelled');
+        expect(log.some((l) => l.includes('/complete'))).toBe(false);
+    });
+
+    it('an already-aborted signal makes no request', async () => {
+        const log: string[] = [];
+        const controller = new AbortController();
+        controller.abort();
+        await expect(runImport(await deps({ signal: controller.signal }, log), {
+            deviceLabel: 'desk-1', clientKind: 'windows',
+        })).rejects.toThrow('cancelled');
+        expect(log).toHaveLength(0);
+    });
+});
+
 describe('runRevert', () => {
     it('loops until done, minting a fresh step-up token each step', async () => {
         const log: string[] = [];
@@ -156,5 +188,27 @@ describe('runRevert', () => {
         expect(result.step).toBe(2);
         expect(issued).toBe(2);
         expect(log.filter((l) => l.includes('/revert/step'))).toHaveLength(2);
+    });
+
+    it('aborting the job signal stops the loop before the next step', async () => {
+        const log: string[] = [];
+        const controller = new AbortController();
+        const d = await deps({ signal: controller.signal }, log);
+        const inner = d.http;
+        const wrapped: ImportRunnerDeps = {
+            ...d,
+            http: {
+                async request(req) {
+                    const res = await inner.request(req);
+                    controller.abort(); // cancellation lands after the first step
+                    return res;
+                },
+            },
+        };
+        let issued = 0;
+        await expect(runRevert(wrapped, 'job-1', 'tok-1', async () => `step-${++issued}`))
+            .rejects.toThrow('cancelled');
+        expect(log.filter((l) => l.includes('/revert/step'))).toHaveLength(1);
+        expect(issued).toBe(1); // no token minted for a step that never runs
     });
 });

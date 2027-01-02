@@ -19,6 +19,8 @@ export interface ExportHostDeps {
   readonly log: (line: string) => void;
   readonly onProgress: ProgressFn;
   readonly redact: (text: string) => string;
+  /** The job's abort signal from the job gate. */
+  readonly signal?: AbortSignal;
   /** Injected for tests; production uses createNodeDataPackageTransport. */
   readonly transport?: (req: {
     url: string; method: string; headers: Record<string, string>;
@@ -65,7 +67,7 @@ export async function startExportFromRenderer(deps: ExportHostDeps, req: StartEx
   const transport = deps.transport ?? createNodeDataPackageTransport();
   const http = createDataPackageHttp({
     request: (r) => transport(r),
-    log: deps.log, redact: deps.redact,
+    log: deps.log, redact: deps.redact, signal: deps.signal,
   });
   const endpoints: DataPackageEndpoints = dataPackageEndpoints(origin);
   const credentials = { bearer: req.bearer, jobToken: '' };
@@ -73,11 +75,12 @@ export async function startExportFromRenderer(deps: ExportHostDeps, req: StartEx
 
   const runner: ExportRunnerDeps = {
     http, endpoints, credentials, state: deps.state, files: deps.files,
-    baseDir: deps.baseDir, now: deps.now, sleep: deps.sleep, log: deps.log,
+    baseDir: deps.baseDir, now: deps.now, sleep: deps.sleep, log: deps.log, signal: deps.signal,
     binaryGet: async (r) => {
+      if (deps.signal?.aborted) throw new Error('cancelled');
       const raw = await transport({
         url: r.url, method: 'GET', headers: r.headers,
-        timeoutMs: 60_000, maxBytes: r.maxBytes, signal: new AbortController().signal,
+        timeoutMs: 60_000, maxBytes: r.maxBytes, signal: deps.signal ?? new AbortController().signal,
       });
       if (raw.body.byteLength > r.maxBytes) throw new Error('object-too-large');
       return { status: raw.status, bytes: new Uint8Array(raw.body) };
@@ -97,10 +100,23 @@ export async function startExportFromRenderer(deps: ExportHostDeps, req: StartEx
       const checkpoint = await deps.state.load();
       const jobId = checkpoint?.jobId;
       if (jobId && credentials.jobToken) {
-        await http.request({
-          url: endpoints.abort(jobId), method: 'POST',
-          headers: { Authorization: `Bearer ${req.bearer}`, 'X-Data-Job': credentials.jobToken },
-        });
+        // Not the job's http client: its signal may already be aborted, and
+        // this lease release is exactly what a cancellation still needs.
+        // Bounded instead, so a throttled answer cannot park the job (and a
+        // clear waiting on it) in a long Retry-After sleep.
+        const bound = new AbortController();
+        const timer = setTimeout(() => bound.abort(), 15_000);
+        try {
+          await createDataPackageHttp({
+            request: (r) => transport(r), log: deps.log, redact: deps.redact, signal: bound.signal,
+          }).request({
+            url: endpoints.abort(jobId), method: 'POST',
+            headers: { Authorization: `Bearer ${req.bearer}`, 'X-Data-Job': credentials.jobToken },
+            timeoutMs: 10_000,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
       }
       // The aborted/failed job must not be resumed on the next start: the
       // server has freed its lease and may refuse a resume. Clear the local

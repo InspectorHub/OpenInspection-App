@@ -24,6 +24,29 @@ describe('createDataPackageJobGate', () => {
     await expect(gate.run(async () => 'after')).resolves.toBe('after');
   });
 
+  it('clear aborts the active job signal, and the wipe waits for it to settle', async () => {
+    const gate = createDataPackageJobGate();
+    const order: string[] = [];
+    const running = gate.run((signal) => new Promise<void>((_resolve, reject) => {
+      signal.addEventListener('abort', () => { order.push('aborted'); reject(new Error('cancelled')); }, { once: true });
+    }));
+    const clearing = gate.clear(() => order.push('cancel'), async () => { order.push('wipe'); });
+    await expect(running).rejects.toThrow('cancelled');
+    await clearing;
+    expect(order).toEqual(['cancel', 'aborted', 'wipe']);
+  });
+
+  it('cancelActive aborts only the active job; the next job gets a fresh signal', async () => {
+    const gate = createDataPackageJobGate();
+    const running = gate.run((signal) => new Promise<void>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+    }));
+    gate.cancelActive();
+    await expect(running).rejects.toThrow('cancelled');
+    await expect(gate.run(async (signal) => signal.aborted)).resolves.toBe(false);
+    gate.cancelActive(); // no active job: a no-op, not an error
+  });
+
   it('a failed job does not block the wipe, and jobs do not overlap', async () => {
     const gate = createDataPackageJobGate();
     const job = deferred();

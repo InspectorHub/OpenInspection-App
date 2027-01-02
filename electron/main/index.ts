@@ -352,10 +352,13 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
     registerHandler(registerDeps, 'data-package:cancel-export', validators.dataPackage.cancelExport, async () => {
       dpCancelRequested = true;
       dpPaused = false;
+      // Abort the job itself, not only its next progress boundary: a job
+      // parked in a retry sleep or a media/revert loop settles at once.
+      dpGate.cancelActive();
     });
     registerHandler(registerDeps, 'data-package:pause-export', validators.dataPackage.pauseExport, async () => { dpPaused = true; });
     registerHandler(registerDeps, 'data-package:resume-export', validators.dataPackage.resumeExport, async () => { dpPaused = false; });
-    registerHandler(registerDeps, 'data-package:start-export', validators.dataPackage.startExport, async (request) => dpGate.run(async () => {
+    registerHandler(registerDeps, 'data-package:start-export', validators.dataPackage.startExport, async (request) => dpGate.run(async (signal) => {
       dpCancelRequested = false;
       dpPaused = false;
       const emit = (event: unknown): void => {
@@ -371,7 +374,7 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
           sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
           // The app logger accepts only closed LogEvents, not free-form HTTP
           // lines; the runner's log hook is intentionally a no-op here.
-          log: () => {}, redact,
+          log: () => {}, redact, signal,
           onProgress: async (progress) => {
             // A pause parks the runner at the next stage boundary without
             // dropping the lease or losing the checkpoint.
@@ -404,16 +407,16 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
       if (dpCancelRequested) throw new Error('cancelled');
       emitImport({ kind: 'progress', progress: { ...progress, paused: false } });
     };
-    const importHostBase = () => ({
-      state: dpState, onProgress: importProgress, now: Date.now,
+    const importHostBase = (signal: AbortSignal) => ({
+      state: dpState, onProgress: importProgress, now: Date.now, signal,
       sleep: (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); }),
       log: () => {}, redact: dpRedact,
       power: dpPower ? { acquire: () => ({ release: () => dpPower!.release() }) } : undefined,
     });
-    registerHandler(registerDeps, 'data-package:start-import', validators.dataPackage.startImport, async (request) => dpGate.run(async () => {
+    registerHandler(registerDeps, 'data-package:start-import', validators.dataPackage.startImport, async (request) => dpGate.run(async (signal) => {
       dpCancelRequested = false; dpPaused = false;
       try {
-        const result = await startImportFromRenderer(importHostBase(), request);
+        const result = await startImportFromRenderer(importHostBase(signal), request);
         // jobToken and package bytes never cross IPC; strip to the safe view.
         emitImport({ kind: 'done', result: {
           jobId: result.jobId, packageId: result.packageId, applied: result.applied,
@@ -425,10 +428,10 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
         throw error;
       }
     }));
-    registerHandler(registerDeps, 'data-package:revert-import', validators.dataPackage.revertImport, async (request) => dpGate.run(async () => {
+    registerHandler(registerDeps, 'data-package:revert-import', validators.dataPackage.revertImport, async (request) => dpGate.run(async (signal) => {
       dpCancelRequested = false; dpPaused = false;
       try {
-        await revertImportFromRenderer(importHostBase(), request);
+        await revertImportFromRenderer(importHostBase(signal), request);
         emitImport({ kind: 'reverted', done: true, processed: 0 });
       } catch (error) {
         emitImport({ kind: 'error', code: dataPackageErrorCode(error, dpCancelRequested, 'revert-failed') });

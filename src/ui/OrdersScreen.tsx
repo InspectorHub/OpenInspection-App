@@ -5,6 +5,7 @@ import { isScheduleEntries, readCache, scheduleCacheKey, writeCache, type HubRea
 import { addDays, civilDay, ScheduleEntries } from './CalendarScreen';
 import { Body, Button, Heading, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings } from './shell-strings';
+import { useStaleGuard } from './use-stale-guard';
 
 export type OrdersApi = Pick<HubApi, 'listSchedule'>;
 
@@ -30,19 +31,27 @@ export function OrdersScreen({ api, cache, origin, onOpenDetail, onCreate, now =
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [reloads, setReloads] = useState(0);
+  const { begin: beginLoad } = useStaleGuard();
 
   const from = civilDay(new Date(now()));
   const to = addDays(from, 13);
 
   const load = useCallback(async () => {
+    const current = beginLoad();
     setFailed(false);
     try {
       const fresh = await api.listSchedule(from, to);
+      // A late answer for a superseded load (or after unmount, e.g. an
+      // account switch) must neither paint nor be cached: the cache
+      // resolves the account at write time, so writing now could store
+      // this account's orders under the next account.
+      if (!current()) return;
       setEntries(fresh);
       setSavedAt(null);
       await writeCache(cache, scheduleCacheKey(origin, from, to), fresh, now());
     } catch {
       const cached = await readCache(cache, scheduleCacheKey(origin, from, to), isScheduleEntries);
+      if (!current()) return;
       if (cached !== null) {
         setEntries(cached.value);
         setSavedAt(cached.savedAt);
@@ -51,7 +60,7 @@ export function OrdersScreen({ api, cache, origin, onOpenDetail, onCreate, now =
         setFailed(true);
       }
     }
-  }, [api, cache, origin, from, to, now]);
+  }, [api, cache, origin, from, to, now, beginLoad]);
 
   useEffect(() => {
     void load();
