@@ -4,6 +4,7 @@
  * progress events to the renderer. Secrets are passed in from the renderer
  * over IPC for this one action and held only in memory for the run.
  */
+import { join } from 'node:path';
 import { createDataPackageHttp, createNodeDataPackageTransport, type DataPackageHttp, type RawResponse, type OutgoingBody } from './http';
 import { dataPackageEndpoints, type DataPackageEndpoints } from './config';
 import { runExport, type ExportRunnerDeps, type ExportResult, type StartExportOptions } from './exporter';
@@ -98,30 +99,54 @@ export async function startExportFromRenderer(deps: ExportHostDeps, req: StartEx
     // job id lives in the checkpoint (which runExport clears only on success).
     try {
       const checkpoint = await deps.state.load();
-      const jobId = checkpoint?.jobId;
-      if (jobId && credentials.jobToken) {
-        // Not the job's http client: its signal may already be aborted, and
-        // this lease release is exactly what a cancellation still needs.
-        // Bounded instead, so a throttled answer cannot park the job (and a
-        // clear waiting on it) in a long Retry-After sleep.
-        const bound = new AbortController();
-        const timer = setTimeout(() => bound.abort(), 15_000);
-        try {
-          await createDataPackageHttp({
-            request: (r) => transport(r), log: deps.log, redact: deps.redact, signal: bound.signal,
-          }).request({
-            url: endpoints.abort(jobId), method: 'POST',
-            headers: { Authorization: `Bearer ${req.bearer}`, 'X-Data-Job': credentials.jobToken },
-            timeoutMs: 10_000,
-          });
-        } finally {
-          clearTimeout(timer);
+      const jobId = checkpoint?.kind === 'export' ? checkpoint.jobId : undefined;
+      if ((checkpoint && checkpoint.kind !== 'export') || (jobId && !credentials.jobToken)) {
+        // Either the checkpoint still names another kind of job (this
+        // export never got far enough to replace it, so it is not ours to
+        // clear), or cancellation landed while the resume/create request
+        // was still in flight, so no job token was ever received and the
+        // lease cannot be released from here. Preserve the checkpoint
+        // (and the staging shards a resume needs) instead of deleting the
+        // only record of a job that may still hold its lease: the next
+        // start resumes it, minting a token, and can then finish or abort
+        // it properly.
+      } else {
+        if (jobId && credentials.jobToken) {
+          // Not the job's http client: its signal may already be aborted, and
+          // this lease release is exactly what a cancellation still needs.
+          // Bounded instead, so a throttled answer cannot park the job (and a
+          // clear waiting on it) in a long Retry-After sleep.
+          const bound = new AbortController();
+          const timer = setTimeout(() => bound.abort(), 15_000);
+          try {
+            await createDataPackageHttp({
+              request: (r) => transport(r), log: deps.log, redact: deps.redact, signal: bound.signal,
+            }).request({
+              url: endpoints.abort(jobId), method: 'POST',
+              headers: { Authorization: `Bearer ${req.bearer}`, 'X-Data-Job': credentials.jobToken },
+              timeoutMs: 10_000,
+            });
+          } catch { /* best effort: the engine also expires leases on TTL */ }
+          finally {
+            clearTimeout(timer);
+          }
         }
+        // The job is aborted (or never started), so its staging directory
+        // can never be resumed: remove the plaintext shards/package files
+        // now, before this job settles, instead of leaving them for a
+        // later clear-local-data. A locked entry must not keep the
+        // checkpoint pointing at an aborted job, so removal failure is
+        // swallowed and the checkpoint is still cleared below.
+        if (jobId) {
+          try {
+            await deps.files.rm?.(join(deps.baseDir, jobId), { recursive: true, force: true });
+          } catch { /* clear-local-data wipes whatever remains */ }
+        }
+        // The aborted/failed job must not be resumed on the next start: the
+        // server has freed its lease and may refuse a resume. Clear the local
+        // checkpoint so the next run creates a fresh job.
+        await deps.state.clear();
       }
-      // The aborted/failed job must not be resumed on the next start: the
-      // server has freed its lease and may refuse a resume. Clear the local
-      // checkpoint so the next run creates a fresh job.
-      await deps.state.clear();
     } catch { /* best effort: the engine also expires leases on TTL */ }
     throw error;
   }

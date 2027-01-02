@@ -1,21 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { join } from 'node:path';
 import { startExportFromRenderer, type ExportHostDeps, type StartExportRequest } from './host';
 import type { RawResponse } from './http';
-import type { DataPackageStateHost } from './state';
+import type { DataPackageStateHost, JobCheckpoint } from './state';
 import type { ExportFs } from './types';
 
 const ORIGIN = 'https://engine.test';
 
-function memState(): DataPackageStateHost {
-  return { async load() { return null; }, async save() {}, async clear() {} };
+function memState(initial: JobCheckpoint | null = null): DataPackageStateHost & { cleared: boolean; current: JobCheckpoint | null } {
+  return {
+    cleared: false, current: initial,
+    async load() { return this.current; },
+    async save(c) { this.current = c; },
+    async clear() { this.cleared = true; this.current = null; },
+  };
 }
-function memFs(): ExportFs {
+function memFs(): ExportFs & { removed: string[] } {
   const files = new Map<string, Uint8Array>();
   return {
+    removed: [],
     async mkdir() {},
     async writeFile(p, d) { files.set(p, Uint8Array.from(d)); },
     async readFile(p) { const v = files.get(p); if (!v) throw new Error('missing'); return v; },
     async rename(o, n) { const v = files.get(o); if (!v) throw new Error('missing'); files.delete(o); files.set(n, v); },
+    async rm(p) { this.removed.push(p); },
   };
 }
 const raw = (status: number, json: unknown, url: string): RawResponse => ({
@@ -24,9 +32,10 @@ const raw = (status: number, json: unknown, url: string): RawResponse => ({
   body: new TextEncoder().encode(JSON.stringify(json)).buffer as ArrayBuffer,
 });
 
-function fakeTransport(): NonNullable<ExportHostDeps['transport']> {
+function fakeTransport(log: string[] = []): NonNullable<ExportHostDeps['transport']> {
   return async (req) => {
     const u = new URL(req.url);
+    log.push(`${req.method} ${u.pathname}`);
     if (u.pathname === '/api/auth/step-up') return raw(200, { success: true, data: { token: 'step-token', action: 'data-export-start', expiresAt: 'x' } }, req.url);
     if (u.pathname.endsWith('/jobs') && req.method === 'POST') return raw(200, { success: true, data: { jobId: 'job-1', jobToken: 'jt', snapshotAt: 1700000000000, schemaFingerprint: 'a'.repeat(64), serverVersion: '2.6.0' } }, req.url);
     if (u.pathname.endsWith('/tables')) return raw(200, { success: true, data: [{ table: 'inspections', columns: ['id'], keyset: ['id'], maxPageRows: 2, maxPageBytes: 4096 }] }, req.url);
@@ -79,6 +88,59 @@ describe('startExportFromRenderer', () => {
       return fakeTransport()(r);
     } });
     await expect(startExportFromRenderer(d, req)).rejects.toThrow('step-up-token');
+  });
+
+  it('cancelling mid-export aborts the job, removes its staging directory and clears the checkpoint', async () => {
+    const log: string[] = [];
+    const state = memState();
+    const files = memFs();
+    const controller = new AbortController();
+    const d = deps({
+      state, files, signal: controller.signal, transport: fakeTransport(log),
+      onProgress: async (p) => { if (p.table) controller.abort(); },
+    });
+    await expect(startExportFromRenderer(d, req)).rejects.toThrow('cancelled');
+    expect(log.some((l) => l.endsWith('/abort'))).toBe(true);
+    // Plaintext staging does not outlive the cancelled job.
+    expect(files.removed).toEqual([join('/out', 'job-1')]);
+    expect(state.cleared).toBe(true);
+  });
+
+  it('cancelling while resume is in flight preserves the checkpoint instead of stranding the lease', async () => {
+    const existing: JobCheckpoint = {
+      jobId: 'job-old', kind: 'export', deviceLabel: 'D', snapshotAt: 1700000000000,
+      stage: 'rows', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+      meta: { schemaFingerprint: 'a'.repeat(64), serverVersion: '2.6.0' }, updatedAt: 1700000000000,
+    };
+    const log: string[] = [];
+    const state = memState(existing);
+    const files = memFs();
+    const controller = new AbortController();
+    const inner = fakeTransport(log);
+    const d = deps({
+      state, files, signal: controller.signal,
+      transport: async (r) => {
+        if (new URL(r.url).pathname.endsWith('/resume')) {
+          log.push('POST resume-in-flight');
+          // Settles only when the job signal aborts the request.
+          return new Promise<RawResponse>((_resolve, reject) => {
+            r.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+          });
+        }
+        return inner(r);
+      },
+    });
+    const pending = startExportFromRenderer(d, req);
+    await vi.waitFor(() => expect(log).toContain('POST resume-in-flight'));
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
+    // No token was received, so no abort could be sent — and the only
+    // record of the possibly-leased job (plus its staging) survives for
+    // the next start to resume.
+    expect(log.some((l) => l.endsWith('/abort'))).toBe(false);
+    expect(state.cleared).toBe(false);
+    expect(state.current).toEqual(existing);
+    expect(files.removed).toEqual([]);
   });
 
   it('never writes the password or bearer into log lines', async () => {

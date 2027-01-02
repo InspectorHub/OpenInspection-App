@@ -206,6 +206,28 @@ describe('runExport progress callback semantics (pause/cancel contract)', () => 
     expect(completeCalled).toBe(false);
   });
 
+  it('cancelling while the finish checkpoint saves stops before assembly and package files', async () => {
+    const controller = new AbortController();
+    const base = deps();
+    const state = base.state as ReturnType<typeof memState>;
+    const d = deps({
+      signal: controller.signal,
+      state: {
+        ...state,
+        async save(c) {
+          await state.save(c);
+          if (c.stage === 'finish') controller.abort();
+        },
+      },
+    });
+    await expect(runExport(d, opts)).rejects.toThrow('cancelled');
+    // Assembly/ZIP output never reached disk and completion was not attested.
+    const written = [...(d.files as ReturnType<typeof memFs>).files.keys()];
+    expect(written.some((p) => p.endsWith('package.zip'))).toBe(false);
+    expect(written.some((p) => p.endsWith('manifest.json'))).toBe(false);
+    expect(state.cleared).toBe(false);
+  });
+
   it('blocks at the progress boundary while paused, then resumes', async () => {
     let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => { release = resolve; });

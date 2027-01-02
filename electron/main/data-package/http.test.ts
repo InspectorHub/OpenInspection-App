@@ -132,6 +132,31 @@ describe('data-package http: request wrapper', () => {
     expect(r.calls).toBe(1);
   });
 
+  it('cancelling a Retry-After sleep clears its timer instead of leaving it live', async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const r = request(() => response({
+        status: 429,
+        headers: { get: (name: string) => (name.toLowerCase() === 'retry-after' ? '3600' : null) },
+      }));
+      // No injected sleep: the production abortable sleep runs on real
+      // (here faked) timers; noTimers keeps the request timer out of the count.
+      const http = createDataPackageHttp({
+        request: r.fn, timers: noTimers, redact: (s) => s, signal: controller.signal,
+      });
+      const pending = http.request({ url: URL_OK, method: 'GET' });
+      for (let i = 0; i < 50 && vi.getTimerCount() === 0; i++) await Promise.resolve();
+      expect(vi.getTimerCount()).toBe(1); // the hour-long retry sleep
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
+      expect(vi.getTimerCount()).toBe(0); // cleared, not left to delay shutdown
+      expect(r.calls).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('cancelling aborts the in-flight request and reports cancelled, not network', async () => {
     const controller = new AbortController();
     const hanging: RequestLike = ({ signal }) => new Promise((_resolve, reject) => {

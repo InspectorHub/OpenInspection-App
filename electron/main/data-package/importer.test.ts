@@ -39,11 +39,11 @@ async function makePackage(): Promise<Uint8Array> {
     });
 }
 
-function memState(initial: JobCheckpoint | null = null): DataPackageStateHost & { saves: number; cleared: boolean } {
+function memState(initial: JobCheckpoint | null = null): DataPackageStateHost & { saved: JobCheckpoint[]; cleared: boolean } {
     return {
-        saves: 0, cleared: false,
+        saved: [], cleared: false,
         async load() { return initial; },
-        async save() { this.saves++; },
+        async save(checkpoint) { this.saved.push(checkpoint); },
         async clear() { this.cleared = true; },
     };
 }
@@ -165,6 +165,28 @@ describe('runImport cancellation', () => {
             onProgress: async () => { controller.abort(); },
         })).rejects.toThrow('cancelled');
         expect(log.some((l) => l.includes('/complete'))).toBe(false);
+    });
+
+    it('cancelling after batches applied leaves a checkpoint so the partial import stays recoverable', async () => {
+        const log: string[] = [];
+        const state = memState();
+        const controller = new AbortController();
+        const d = await deps({ signal: controller.signal, state }, log);
+        await expect(runImport(d, {
+            deviceLabel: 'desk-1', clientKind: 'windows',
+            // Rows are already applied when this progress event fires.
+            onProgress: async () => { controller.abort(); },
+        })).rejects.toThrow('cancelled');
+        expect(log.some((l) => l.includes('/import/batches'))).toBe(true);
+        // The job identity was persisted before the batches and is not
+        // cleared on cancellation, so a later run can resume or revert it
+        // instead of stranding the applied rows.
+        expect(state.saved).toHaveLength(1);
+        expect(state.saved[0]).toMatchObject({ jobId: 'job-1', kind: 'import', stage: 'apply' });
+        expect(state.cleared).toBe(false);
+        // No automatic revert: deleting applied rows stays an explicit,
+        // warned owner action.
+        expect(log.some((l) => l.includes('/revert/step'))).toBe(false);
     });
 
     it('an already-aborted signal makes no request', async () => {

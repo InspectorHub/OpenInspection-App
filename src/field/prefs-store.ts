@@ -76,7 +76,11 @@ type Verdict = 'sent' | 'refused' | 'later';
  * Array order still matters.
  */
 function same(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
+  // ===, not Object.is: -0 and 0 are the same preference value (JSON
+  // already normalises -0 to 0 on the wire, so a server answer of 0 must
+  // prove a sent -0 landed). NaN never reaches here; the codec refuses
+  // non-finite numbers.
+  if (a === b) return true;
   if (Array.isArray(a) || Array.isArray(b)) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => same(item, b[index]));
   }

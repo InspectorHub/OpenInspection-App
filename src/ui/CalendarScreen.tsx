@@ -235,14 +235,19 @@ export function CalendarScreen({ api, cache, origin, onOpenDetail, network, now 
   const load = useCallback(async () => {
     const current = beginLoad();
     setFailed(false);
+    // Capture the account scope before the request (see OrdersScreen): the
+    // finishing write files under this account even if it switches
+    // mid-load, and is dropped if a newer load superseded this one.
+    const scope = await cache.scope();
+    if (!current()) return;
     try {
       const fresh = await api.listSchedule(from, to);
       if (!current()) return;
       setEntries(fresh);
       setSavedAt(null);
-      await writeCache(cache, scheduleCacheKey(origin, from, to), fresh, now());
+      await writeCache(cache, scheduleCacheKey(origin, from, to), fresh, now(), scope, current);
     } catch {
-      const cached = await readCache(cache, scheduleCacheKey(origin, from, to), isScheduleEntries);
+      const cached = await readCache(cache, scheduleCacheKey(origin, from, to), isScheduleEntries, scope);
       if (!current()) return;
       if (cached !== null) {
         setEntries(cached.value);

@@ -247,6 +247,9 @@ describe('InspectionDetail stale loads', () => {
       />
     );
     const { rerender } = render(view('insp-1'));
+    // The load captures its cache scope before asking the server; wait
+    // until the first request is actually in flight, then switch.
+    await waitFor(() => expect(api.getDetail).toHaveBeenCalledWith('insp-1'));
     rerender(view('insp-2'));
     expect(await screen.findByText('9 Pine St')).toBeInTheDocument();
     if (resolveFirst === undefined) throw new Error('the first detail load never started');

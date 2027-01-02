@@ -1,6 +1,6 @@
 import { loadIdentity, writeDeviceState } from '../auth/server-config';
 import { accountKey } from '../offline/outbox';
-import type { Db } from '../platform/db';
+import { SerialQueue, type Db } from '../platform/db';
 import type { KeyValue } from '../platform/kv';
 import type { HubDetail, ScheduleEntry } from './api';
 
@@ -23,9 +23,28 @@ export interface CachedRead<T> {
   value: T;
 }
 
+/**
+ * The account a load belongs to, resolved when the load starts. A load
+ * captures its scope before asking the server and passes it back for the
+ * read or write that finishes the load, so an account switch in between
+ * can never file one account's answer under the next account: the scope,
+ * not whoever is signed in when the answer lands, decides the row.
+ */
+export interface HubCacheScope {
+  readonly account: string;
+}
+
 export interface HubReadCache {
-  read<T>(key: string, validate: (value: unknown) => value is T): Promise<CachedRead<T> | null>;
-  write<T>(key: string, value: T, now: number): Promise<void>;
+  /** The signed-in account's scope, or null when nobody is signed in. Never rejects. */
+  scope(): Promise<HubCacheScope | null>;
+  read<T>(key: string, validate: (value: unknown) => value is T, scope: HubCacheScope | null): Promise<CachedRead<T> | null>;
+  /**
+   * Saves an answer under `scope`. Writes run one at a time in call order,
+   * and `stillCurrent` is asked again when the write actually runs: a load
+   * superseded (or unmounted) while its write waited is dropped instead of
+   * landing after, and over, the newer load's copy.
+   */
+  write<T>(key: string, value: T, now: number, scope: HubCacheScope | null, stillCurrent?: () => boolean): Promise<void>;
   /** Removes every saved answer for one server (sign-out). Best-effort. */
   clearForOrigin(origin: string): Promise<void>;
 }
@@ -128,12 +147,20 @@ export async function readCache<T>(
   cache: HubReadCache,
   key: string,
   validate: (value: unknown) => value is T,
+  scope: HubCacheScope | null,
 ): Promise<CachedRead<T> | null> {
-  return cache.read(key, validate);
+  return cache.read(key, validate, scope);
 }
 
-export async function writeCache<T>(cache: HubReadCache, key: string, value: T, now: number): Promise<void> {
-  await cache.write(key, value, now);
+export async function writeCache<T>(
+  cache: HubReadCache,
+  key: string,
+  value: T,
+  now: number,
+  scope: HubCacheScope | null,
+  stillCurrent?: () => boolean,
+): Promise<void> {
+  await cache.write(key, value, now, scope, stillCurrent);
 }
 
 /**
@@ -167,69 +194,84 @@ function keyBelongsToOrigin(key: string, origin: string): boolean {
 }
 
 /**
- * The production cache, in the encrypted database. The account is read from
- * the stored identity on every operation, so a copy is only ever visible to
- * the account that saved it; with nobody signed in nothing is read or kept.
+ * The production cache, in the encrypted database. `scope()` reads the
+ * account from the stored identity once, when a load starts; the load's
+ * read and write then use that scope, so a copy is only ever visible to
+ * the account that saved it even if the account changes mid-load. With
+ * nobody signed in the scope is null and nothing is read or kept. Writes
+ * and sign-out clears share one queue, in call order, so a write queued
+ * before a clear cannot recreate a row the clear just removed.
  */
 export function createHubReadCache(db: Db): HubReadCache {
-  async function scopedKey(key: string): Promise<string | null> {
-    const identity = await loadIdentity(db).catch(() => null);
-    if (identity === null) return null;
-    return `${PREFIX}${accountKey(identity)}:${key}`;
-  }
+  const queue = new SerialQueue();
+  const scopedKey = (key: string, scope: HubCacheScope): string => `${PREFIX}${scope.account}:${key}`;
   return {
-    async read(key, validate) {
+    async scope() {
+      const identity = await loadIdentity(db).catch(() => null);
+      return identity === null ? null : { account: accountKey(identity) };
+    },
+    async read(key, validate, scope) {
       try {
-        const scoped = await scopedKey(key);
-        if (scoped === null) return null;
-        const rows = await db.query<{ value: string }>('SELECT value FROM device_state WHERE key = ?', [scoped]);
+        if (scope === null) return null;
+        const rows = await db.query<{ value: string }>('SELECT value FROM device_state WHERE key = ?', [scopedKey(key, scope)]);
         return parseCached(rows[0]?.value ?? null, validate);
       } catch {
         return null;
       }
     },
-    async write(key, value, now) {
-      try {
-        const scoped = await scopedKey(key);
-        if (scoped === null) return;
-        const stored = isHubDetail(value) ? stripPayUrl(value) : value;
-        await writeDeviceState(db, scoped, JSON.stringify({ savedAt: now, value: stored }));
-      } catch {
-        // A cache that cannot be written only means the next offline open has
-        // nothing saved to show; the live answer already reached the screen.
-      }
-    },
-    async clearForOrigin(origin) {
-      try {
-        const rows = await db.query<{ key: string }>(
-          'SELECT key FROM device_state WHERE substr(key, 1, ?) = ?',
-          [PREFIX.length, PREFIX],
-        );
-        for (const { key } of rows) {
-          // The scoped key is hub_cache:<account>:hub.<kind>.<encoded origin>.<rest>.
-          if (keyBelongsToOrigin(key, origin)) await db.run('DELETE FROM device_state WHERE key = ?', [key]);
+    write(key, value, now, scope, stillCurrent) {
+      return queue.run(async () => {
+        try {
+          if (scope === null || (stillCurrent !== undefined && !stillCurrent())) return;
+          const stored = isHubDetail(value) ? stripPayUrl(value) : value;
+          await writeDeviceState(db, scopedKey(key, scope), JSON.stringify({ savedAt: now, value: stored }));
+        } catch {
+          // A cache that cannot be written only means the next offline open has
+          // nothing saved to show; the live answer already reached the screen.
         }
-      } catch {
-        // Best-effort: the rows stay account-keyed and unreadable to anyone else.
-      }
+      });
+    },
+    clearForOrigin(origin) {
+      return queue.run(async () => {
+        try {
+          const rows = await db.query<{ key: string }>(
+            'SELECT key FROM device_state WHERE substr(key, 1, ?) = ?',
+            [PREFIX.length, PREFIX],
+          );
+          for (const { key } of rows) {
+            // The scoped key is hub_cache:<account>:hub.<kind>.<encoded origin>.<rest>.
+            if (keyBelongsToOrigin(key, origin)) await db.run('DELETE FROM device_state WHERE key = ?', [key]);
+          }
+        } catch {
+          // Best-effort: the rows stay account-keyed and unreadable to anyone else.
+        }
+      });
     },
   };
 }
 
-/** An in-memory cache for tests. */
+/**
+ * An in-memory cache for tests. One fake account, keys kept bare so tests
+ * can name them; the write queue and the still-current check behave as in
+ * production.
+ */
 export function createMemoryHubReadCache(): HubReadCache & { entries(): Record<string, string> } {
   const map = new Map<string, string>();
+  const queue = new SerialQueue();
   return {
-    read: (key, validate) => Promise.resolve(parseCached(map.get(key) ?? null, validate)),
-    write: (key, value, now) => {
-      const stored = isHubDetail(value) ? stripPayUrl(value) : value;
-      map.set(key, JSON.stringify({ savedAt: now, value: stored }));
-      return Promise.resolve();
-    },
-    clearForOrigin: (origin) => {
-      for (const key of [...map.keys()]) if (keyBelongsToOrigin(key, origin)) map.delete(key);
-      return Promise.resolve();
-    },
+    scope: () => Promise.resolve({ account: 'memory' }),
+    read: (key, validate, scope) =>
+      Promise.resolve(scope === null ? null : parseCached(map.get(key) ?? null, validate)),
+    write: (key, value, now, scope, stillCurrent) =>
+      queue.run(async () => {
+        if (scope === null || (stillCurrent !== undefined && !stillCurrent())) return;
+        const stored = isHubDetail(value) ? stripPayUrl(value) : value;
+        map.set(key, JSON.stringify({ savedAt: now, value: stored }));
+      }),
+    clearForOrigin: (origin) =>
+      queue.run(async () => {
+        for (const key of [...map.keys()]) if (keyBelongsToOrigin(key, origin)) map.delete(key);
+      }),
     entries: () => Object.fromEntries(map),
   };
 }

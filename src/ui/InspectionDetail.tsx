@@ -164,14 +164,19 @@ export function InspectionDetail({ api, cache, origin, inspectionId, role, onBac
   const load = useCallback(async () => {
     const current = beginLoad();
     setFailed(false);
+    // Capture the account scope before the request (see OrdersScreen): the
+    // finishing write files under this account even if it switches
+    // mid-load, and is dropped if a newer load superseded this one.
+    const scope = await cache.scope();
+    if (!current()) return;
     try {
       const fresh = await api.getDetail(inspectionId);
       if (!current()) return;
       setDetail(fresh);
       setSavedAt(null);
-      await writeCache(cache, detailCacheKey(origin, inspectionId), fresh, now());
+      await writeCache(cache, detailCacheKey(origin, inspectionId), fresh, now(), scope, current);
     } catch {
-      const cached = await readCache(cache, detailCacheKey(origin, inspectionId), isHubDetail);
+      const cached = await readCache(cache, detailCacheKey(origin, inspectionId), isHubDetail, scope);
       if (!current()) return;
       if (cached !== null) {
         setDetail(cached.value);

@@ -107,7 +107,8 @@ export interface DataPackageHttpDeps {
   /** Injectable so tests can disable the abort timer; production uses real timers. */
   timers?: HttpTimers;
   random?: () => number;
-  sleep?: (ms: number) => Promise<void>;
+  /** Retry sleep; receives the job signal so it can clear its timer on abort. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /**
    * The job's abort signal. Aborting it cancels the in-flight request and
    * interrupts a retry sleep (Retry-After may ask for up to an hour), so a
@@ -141,7 +142,29 @@ const realTimers: HttpTimers = {
   clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * The production retry sleep. Aborting clears the timer instead of leaving
+ * it live for the rest of a (possibly hour-long) Retry-After: a pending
+ * timer would otherwise hold the process open and delay shutdown long
+ * after the cancelled job itself settled.
+ */
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) { reject(new DataPackageHttpError('cancelled')); return; }
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new DataPackageHttpError('cancelled'));
+    };
+    // Real timers, not the injected HttpTimers: those exist so tests can
+    // disable the per-request abort timer, and a stubbed timer must not
+    // also freeze the retry sleep.
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 /**
  * A single request with bounded retries. Each attempt re-checks origin and
@@ -150,8 +173,8 @@ const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTim
 export function createDataPackageHttp(deps: DataPackageHttpDeps): { request(req: OutgoingRequest): Promise<DataPackageResponse> } {
   const redact = deps.redact ?? ((s: string) => s);
   const random = deps.random ?? Math.random;
-  const sleep = deps.sleep ?? realSleep;
   const timers = deps.timers ?? realTimers;
+  const sleep = deps.sleep ?? abortableSleep;
   const jobSignal = deps.signal;
 
   const throwIfCancelled = (): void => {
@@ -171,7 +194,10 @@ export function createDataPackageHttp(deps: DataPackageHttpDeps): { request(req:
       jobSignal.addEventListener('abort', onAbort, { once: true });
     });
     try {
-      await Promise.race([sleep(ms), cancelled]);
+      // The signal also reaches the sleep itself, so the production sleep
+      // clears its timer on abort rather than merely losing the race and
+      // leaving a live timer behind.
+      await Promise.race([sleep(ms, jobSignal), cancelled]);
     } finally {
       jobSignal.removeEventListener('abort', onAbort);
     }

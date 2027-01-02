@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduleEntry } from '../hub/api';
 import { createMemoryHubReadCache, scheduleCacheKey } from '../hub/cache';
@@ -42,6 +42,7 @@ describe('OrdersScreen', () => {
     const late = deferred<ScheduleEntry[]>();
     const api: OrdersApi = { listSchedule: vi.fn(() => late.promise) };
     const view = render(<OrdersScreen {...props(api, cache)} />);
+    await waitFor(() => expect(api.listSchedule).toHaveBeenCalledTimes(1));
     view.unmount();
     await act(async () => { late.resolve([entry('a', '1 Main St')]); });
     expect(cache.entries()).toEqual({});
@@ -53,6 +54,9 @@ describe('OrdersScreen', () => {
     const firstApi: OrdersApi = { listSchedule: vi.fn(() => first.promise) };
     const secondApi: OrdersApi = { listSchedule: vi.fn(() => Promise.resolve([entry('b', '2 Oak Ave')])) };
     const view = render(<OrdersScreen {...props(firstApi, cache)} />);
+    // Wait until the first request is in flight (the load captures its
+    // cache scope first), then supersede it.
+    await waitFor(() => expect(firstApi.listSchedule).toHaveBeenCalledTimes(1));
     view.rerender(<OrdersScreen {...props(secondApi, cache)} />);
     expect(await screen.findByRole('button', { name: 'Details: 2 Oak Ave' })).toBeInTheDocument();
     await act(async () => { first.resolve([entry('a', '1 Main St')]); });

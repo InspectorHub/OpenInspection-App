@@ -59,6 +59,12 @@ const DETAIL: HubDetail = {
   reports: [],
 };
 
+/** Scope resolved at call time, as a load that starts and finishes under one account sees it. */
+const writeNow = async (cache: ReturnType<typeof createHubReadCache>, key: string, value: unknown, now: number): Promise<void> =>
+  writeCache(cache, key, value, now, await cache.scope());
+const readNow = async <T>(cache: ReturnType<typeof createHubReadCache>, key: string, validate: (value: unknown) => value is T) =>
+  readCache(cache, key, validate, await cache.scope());
+
 let db: Db;
 
 async function signInAs(userId: string, tenantId = 'tenant-1'): Promise<void> {
@@ -77,29 +83,89 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);
     const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
-    await writeCache(cache, key, [ENTRY], 1000);
-    await expect(readCache(cache, key, isScheduleEntries)).resolves.toEqual({ savedAt: 1000, value: [ENTRY] });
+    await writeNow(cache, key, [ENTRY], 1000);
+    await expect(readNow(cache, key, isScheduleEntries)).resolves.toEqual({ savedAt: 1000, value: [ENTRY] });
   });
 
   it('a second account on the same device cannot read the first account copy', async () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);
     const key = detailCacheKey(ORIGIN, 'insp-1');
-    await writeCache(cache, key, DETAIL, 1000);
+    await writeNow(cache, key, DETAIL, 1000);
     await signInAs('bob');
-    await expect(readCache(cache, key, isHubDetail)).resolves.toBeNull();
+    await expect(readNow(cache, key, isHubDetail)).resolves.toBeNull();
     await signInAs('alice', 'tenant-2');
-    await expect(readCache(cache, key, isHubDetail)).resolves.toBeNull();
+    await expect(readNow(cache, key, isHubDetail)).resolves.toBeNull();
+  });
+
+  it('a write finishing after an account switch files under the scope captured at load start', async () => {
+    await signInAs('alice');
+    const cache = createHubReadCache(db);
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    const aliceScope = await cache.scope();
+    // The account switches while alice's load is still in flight; her
+    // answer then lands and is cached.
+    await signInAs('bob');
+    await writeCache(cache, key, [ENTRY], 1000, aliceScope);
+    // Bob cannot read it (control: alice still can, under her own scope).
+    await expect(readNow(cache, key, isScheduleEntries)).resolves.toBeNull();
+    await expect(readCache(cache, key, isScheduleEntries, aliceScope)).resolves.toEqual({ savedAt: 1000, value: [ENTRY] });
+  });
+
+  it('a write whose load was superseded while it waited is dropped, not landed', async () => {
+    await signInAs('alice');
+    const cache = createHubReadCache(db);
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    const scope = await cache.scope();
+    let current = true;
+    const write = writeCache(cache, key, [ENTRY], 1000, scope, () => current);
+    // A newer load (or unmount) supersedes this one before the queued
+    // write runs; the guard is asked again at run time.
+    current = false;
+    await write;
+    await expect(readCache(cache, key, isScheduleEntries, scope)).resolves.toBeNull();
+    // Control: the same write with the load still current lands.
+    await writeCache(cache, key, [ENTRY], 1000, scope, () => true);
+    await expect(readCache(cache, key, isScheduleEntries, scope)).resolves.not.toBeNull();
+  });
+
+  it('writes land in call order, so a slow older write cannot overwrite a newer copy', async () => {
+    await signInAs('alice');
+    // Hold the first cache insert open; without the write queue the newer
+    // write would finish first and the older one would land over it.
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let held = false;
+    const slowDb: Db = {
+      ...db,
+      run: async (sql, params) => {
+        if (!held && typeof params?.[0] === 'string' && params[0].startsWith('hub_cache:')) {
+          held = true;
+          await gate;
+        }
+        return db.run(sql, params);
+      },
+    };
+    const cache = createHubReadCache(slowDb);
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    const scope = await cache.scope();
+    const older = writeCache(cache, key, [{ ...ENTRY, address: '1 Main St' }], 1000, scope);
+    const newer = writeCache(cache, key, [{ ...ENTRY, address: '2 Oak Ave' }], 2000, scope);
+    releaseFirst();
+    await Promise.all([older, newer]);
+    const read = await readCache(cache, key, isScheduleEntries, scope);
+    expect(read?.savedAt).toBe(2000);
+    expect(read?.value[0]?.address).toBe('2 Oak Ave');
   });
 
   it('never stores the tokenised pay link', async () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);
-    await writeCache(cache, detailCacheKey(ORIGIN, 'insp-1'), DETAIL, 1000);
+    await writeNow(cache, detailCacheKey(ORIGIN, 'insp-1'), DETAIL, 1000);
     const rows = await db.query<{ key: string; value: string }>('SELECT key, value FROM device_state');
     const dump = JSON.stringify(rows);
     expect(dump).not.toContain('tokenised-secret');
-    const read = await readCache(cache, detailCacheKey(ORIGIN, 'insp-1'), isHubDetail);
+    const read = await readNow(cache, detailCacheKey(ORIGIN, 'insp-1'), isHubDetail);
     expect(read?.value.invoice?.payUrl).toBeNull();
     expect(read?.value.clientEmail).toBe('jane@example.test');
   });
@@ -107,8 +173,8 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
   it('answers null when nobody is signed in, and keeps nothing', async () => {
     const cache = createHubReadCache(db);
     const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
-    await writeCache(cache, key, [ENTRY], 1000);
-    await expect(readCache(cache, key, isScheduleEntries)).resolves.toBeNull();
+    await writeNow(cache, key, [ENTRY], 1000);
+    await expect(readNow(cache, key, isScheduleEntries)).resolves.toBeNull();
     expect(await db.query("SELECT key FROM device_state WHERE substr(key, 1, 10) = 'hub_cache:'")).toEqual([]);
   });
 
@@ -120,45 +186,45 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
       'not json',
     ]);
     await expect(
-      readCache(cache, scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26'), isScheduleEntries),
+      readNow(cache, scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26'), isScheduleEntries),
     ).resolves.toBeNull();
-    await expect(readCache(cache, 'missing', isScheduleEntries)).resolves.toBeNull();
+    await expect(readNow(cache, 'missing', isScheduleEntries)).resolves.toBeNull();
     // A value of the wrong shape is refused, never cast into the screen.
-    await writeCache(cache, scheduleCacheKey(ORIGIN, '2026-12-27', '2027-01-02'), [{ id: 42 }], 1000);
+    await writeNow(cache, scheduleCacheKey(ORIGIN, '2026-12-27', '2027-01-02'), [{ id: 42 }], 1000);
     await expect(
-      readCache(cache, scheduleCacheKey(ORIGIN, '2026-12-27', '2027-01-02'), isScheduleEntries),
+      readNow(cache, scheduleCacheKey(ORIGIN, '2026-12-27', '2027-01-02'), isScheduleEntries),
     ).resolves.toBeNull();
   });
 
   it('clearForOrigin removes only that server answers (sign-out)', async () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);
-    await writeCache(cache, scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26'), [ENTRY], 1000);
-    await writeCache(cache, scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
+    await writeNow(cache, scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26'), [ENTRY], 1000);
+    await writeNow(cache, scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
     await cache.clearForOrigin(ORIGIN);
     await expect(
-      readCache(cache, scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26'), isScheduleEntries),
+      readNow(cache, scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26'), isScheduleEntries),
     ).resolves.toBeNull();
     await expect(
-      readCache(cache, scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26'), isScheduleEntries),
+      readNow(cache, scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26'), isScheduleEntries),
     ).resolves.not.toBeNull();
   });
 
   it('clearForOrigin does not delete a longer origin that shares a prefix', async () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);
-    await writeCache(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
-    await writeCache(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
-    await writeCache(cache, detailCacheKey('https://a.co.uk', 'insp-1'), DETAIL, 1000);
+    await writeNow(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
+    await writeNow(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
+    await writeNow(cache, detailCacheKey('https://a.co.uk', 'insp-1'), DETAIL, 1000);
     // A legacy raw-origin row for the longer origin must survive too.
     await db.run('INSERT INTO device_state (key, value) VALUES (?, ?)', [
       'hub_cache:tenant-1:alice:hub.schedule.https://a.co.uk.2026-12-20.2026-12-26',
       JSON.stringify({ savedAt: 1000, value: [ENTRY] }),
     ]);
     await cache.clearForOrigin('https://a.co');
-    await expect(readCache(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), isScheduleEntries)).resolves.toBeNull();
-    await expect(readCache(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), isScheduleEntries)).resolves.not.toBeNull();
-    await expect(readCache(cache, detailCacheKey('https://a.co.uk', 'insp-1'), isHubDetail)).resolves.not.toBeNull();
+    await expect(readNow(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), isScheduleEntries)).resolves.toBeNull();
+    await expect(readNow(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), isScheduleEntries)).resolves.not.toBeNull();
+    await expect(readNow(cache, detailCacheKey('https://a.co.uk', 'insp-1'), isHubDetail)).resolves.not.toBeNull();
     const legacy = await db.query("SELECT key FROM device_state WHERE key LIKE '%hub.schedule.https://a.co.uk%'");
     expect(legacy).toHaveLength(1);
   });
@@ -195,7 +261,7 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
 
   it('the memory cache strips the pay link too', async () => {
     const cache = createMemoryHubReadCache();
-    await writeCache(cache, detailCacheKey(ORIGIN, 'insp-1'), DETAIL, 1000);
+    await writeNow(cache, detailCacheKey(ORIGIN, 'insp-1'), DETAIL, 1000);
     expect(JSON.stringify(cache.entries())).not.toContain('tokenised-secret');
   });
 });

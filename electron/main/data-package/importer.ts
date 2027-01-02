@@ -185,6 +185,18 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
 
   const existing = await deps.state.load();
   const { jobId, jobToken } = await createOrResumeJob(deps, opts, existing, preview.manifest.packageId);
+  // Persist the job identity before any row is applied. Cancellation (or a
+  // crash) after batches land must leave the partial import recoverable:
+  // the checkpoint lets a later run resume this job (already-applied rows
+  // are skipped by the engine) or revert it, instead of stranding applied
+  // rows behind a job id and token that existed only in memory. It is
+  // cleared only on completion, never on cancellation — reverting is an
+  // explicit, warned owner action, not a side effect of cancelling.
+  await deps.state.save({
+    jobId, kind: 'import', deviceLabel: opts.deviceLabel, snapshotAt: deps.now(),
+    stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+    meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: deps.now(),
+  });
 
   // 2. Preflight (read-only; no step-up).
   const preRes = await deps.http.request({

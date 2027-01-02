@@ -139,6 +139,45 @@ describe('ImportDataPackageSection', () => {
     expect(screen.getByText(REVERT_TITLE)).toBeInTheDocument();
   });
 
+  it('a delayed error from a failed revert is not consumed by the retry', async () => {
+    const h = withBridge();
+    await reachDone(h);
+    // First revert: the IPC call rejects before its specific error event
+    // is delivered, so the dialog shows the generic sentence.
+    h.revertImport.mockRejectedValueOnce(new Error('step-up-failed'));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Undo import' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete imported data' }));
+    expect(await screen.findByText(/import could not be undone/i)).toBeInTheDocument();
+    // Retry: this attempt stays in flight.
+    let finishRetry!: () => void;
+    h.revertImport.mockImplementationOnce(() => new Promise<void>((resolve) => { finishRetry = resolve; }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete imported data' }));
+    await waitFor(() => expect(h.revertImport).toHaveBeenCalledTimes(2));
+    // The first attempt's delayed specific error now arrives. It belongs
+    // to the earlier operation: the retry stays busy and shows no error.
+    act(() => { h.emit({ kind: 'error', code: 'step-up-failed' }); });
+    expect(screen.queryByText(/password was not accepted/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/import could not be undone/i)).not.toBeInTheDocument();
+    expect(screen.getByText(REVERT_TITLE)).toBeInTheDocument();
+    // The retry's own terminal event still lands normally.
+    act(() => { h.emit({ kind: 'reverted', done: true, processed: 0 }); finishRetry(); });
+    await waitFor(() => expect(screen.queryByText(REVERT_TITLE)).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Choose package file' })).toBeInTheDocument();
+  });
+
+  it('a late specific revert error replaces the generic sentence when no retry started', async () => {
+    const h = withBridge();
+    await reachDone(h);
+    h.revertImport.mockRejectedValueOnce(new Error('step-up-failed'));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Undo import' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete imported data' }));
+    expect(await screen.findByText(/import could not be undone/i)).toBeInTheDocument();
+    act(() => { h.emit({ kind: 'error', code: 'step-up-failed' }); });
+    expect(await screen.findByText(/password was not accepted/i)).toBeInTheDocument();
+    expect(screen.queryByText(/import could not be undone/i)).not.toBeInTheDocument();
+    expect(screen.getByText(REVERT_TITLE)).toBeInTheDocument();
+  });
+
   it('shows rejected rows in the result', async () => {
     const h = withBridge();
     await reachDone(h);

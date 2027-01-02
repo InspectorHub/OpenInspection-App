@@ -39,18 +39,21 @@ export function OrdersScreen({ api, cache, origin, onOpenDetail, onCreate, now =
   const load = useCallback(async () => {
     const current = beginLoad();
     setFailed(false);
+    // The account this load belongs to, captured before the request: the
+    // cache write at the end files under this scope even if the account
+    // switches while the answer (or the write itself) is in flight, and
+    // the write re-asks `current` when it runs, so a superseded load's
+    // copy never lands over a newer one.
+    const scope = await cache.scope();
+    if (!current()) return;
     try {
       const fresh = await api.listSchedule(from, to);
-      // A late answer for a superseded load (or after unmount, e.g. an
-      // account switch) must neither paint nor be cached: the cache
-      // resolves the account at write time, so writing now could store
-      // this account's orders under the next account.
       if (!current()) return;
       setEntries(fresh);
       setSavedAt(null);
-      await writeCache(cache, scheduleCacheKey(origin, from, to), fresh, now());
+      await writeCache(cache, scheduleCacheKey(origin, from, to), fresh, now(), scope, current);
     } catch {
-      const cached = await readCache(cache, scheduleCacheKey(origin, from, to), isScheduleEntries);
+      const cached = await readCache(cache, scheduleCacheKey(origin, from, to), isScheduleEntries, scope);
       if (!current()) return;
       if (cached !== null) {
         setEntries(cached.value);

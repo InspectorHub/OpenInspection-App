@@ -334,6 +334,16 @@ describe('prefs persistence: structured values compare by content, not key order
     expect((await stored(w.db))?.pending).toEqual({});
   });
 
+  it('a sent -0 is proven by the server answering 0, as JSON normalises it', async () => {
+    const w = await resourceWorld({ answers: [reply(200, { autoAdvanceDelayMs: 0 })] });
+    const result = await createPrefs(w.deps).patch({ autoAdvanceDelayMs: -0 });
+    expect(result.ok).toBe(true);
+    // The answer's 0 is the same value as the sent -0, so the change counts
+    // as sent instead of staying pending and resending forever.
+    expect((await stored(w.db))?.pending).toEqual({});
+    expect((await stored(w.db))?.prefs?.autoAdvanceDelayMs).toBe(0);
+  });
+
   it('a different structured value still does not prove the change landed (control)', async () => {
     const w = await resourceWorld({ online: false, answers: [reply(200, { reportLinkTtl: { unit: 'months', count: 4 } })] });
     const prefs = createPrefs(w.deps);

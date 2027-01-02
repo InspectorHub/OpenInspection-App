@@ -134,6 +134,11 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
     stage: 'rows', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
     meta: { schemaFingerprint, serverVersion }, updatedAt: deps.now(),
   };
+  // Track a freshly created job's identity on disk at once, before any
+  // table is read: failure cleanup pairs the checkpoint's job id with the
+  // in-memory job token to release the lease, and a checkpoint still
+  // naming a previous job would send that abort to the wrong job.
+  if (!resumed) await deps.state.save(checkpoint);
   // On resume, engine metadata comes from the persisted checkpoint (the resume
   // endpoint does not return it), keeping the manifest consistent across restarts.
   const meta = resumed ? checkpoint.meta : { schemaFingerprint, serverVersion };
@@ -191,6 +196,9 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
     // Publish this table's shards to disk and record them for a future resume.
     const paths: string[] = [];
     for (const f of result.files) {
+      // No new plaintext shard is written once cancellation lands; the
+      // failure cleanup removes the staging directory either way.
+      throwIfCancelled(deps);
       const path = f.path;
       const target = join(packageDir, path);
       // Shard paths contain subdirectories (data/...); create the parent before
@@ -249,6 +257,10 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
   throwIfCancelled(deps);
   checkpoint = { ...checkpoint, counts: { ...checkpoint.counts, media: mediaResult.rows.length }, stage: 'finish' };
   await deps.state.save(checkpoint);
+  // Recheck after the save: a cancellation that landed while it was in
+  // flight must not enter assembly/ZIP building, which has no request
+  // boundary of its own to observe the signal.
+  throwIfCancelled(deps);
 
   // Assemble + self-check.
   const combinedExcluded: ExcludedItem[] = [...mediaResult.excluded];

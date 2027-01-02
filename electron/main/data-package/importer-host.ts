@@ -59,13 +59,31 @@ async function stepUp(http: DataPackageHttp, origin: string, bearer: string, act
   return token;
 }
 
-async function readWholeFile(path: string, maxBytes: number): Promise<Uint8Array> {
+const READ_CHUNK_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Read a whole package/volume file in bounded chunks, checking the job's
+ * abort signal between chunks. A single readFile of a multi-gigabyte
+ * package would ignore cancellation (and hold a clear-local-data waiting
+ * on this job) for the entire read; chunking bounds that delay to one
+ * chunk. Exported for tests.
+ */
+export async function readWholeFile(path: string, maxBytes: number, signal?: AbortSignal): Promise<Uint8Array> {
+  if (signal?.aborted) throw new Error('cancelled');
   const handle = await open(path, 'r');
   try {
     const { size } = await handle.stat();
     if (size > maxBytes) throw new Error('package-too-large');
-    const buffer = await handle.readFile(); // Buffer (fs.promises FileHandle)
-    return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    const buffer = Buffer.alloc(size);
+    let offset = 0;
+    while (offset < size) {
+      if (signal?.aborted) throw new Error('cancelled');
+      const { bytesRead } = await handle.read(buffer, offset, Math.min(READ_CHUNK_BYTES, size - offset), offset);
+      if (bytesRead === 0) break; // file shrank under us; the verifier rejects the short read
+      offset += bytesRead;
+    }
+    if (signal?.aborted) throw new Error('cancelled');
+    return new Uint8Array(buffer.buffer, buffer.byteOffset, offset);
   } finally {
     await handle.close();
   }
@@ -76,12 +94,17 @@ function runnerDeps(deps: ImportHostDeps, http: DataPackageHttp, req: StartImpor
   return {
     http, endpoints: dataPackageEndpoints(origin), bearer: req.bearer,
     state: deps.state, now: deps.now, sleep: deps.sleep, log: deps.log, signal: deps.signal,
-    readPackage: () => readWholeFile(req.packagePath, 4 * 1024 * 1024 * 1024),
+    readPackage: () => readWholeFile(req.packagePath, 4 * 1024 * 1024 * 1024, deps.signal),
     // Separate media volume files are resolved relative to the package file.
     readVolume: async (name) => {
       const dir = dirname(req.packagePath);
-      try { return await readWholeFile(join(dir, name), 4 * 1024 * 1024 * 1024); }
-      catch { return undefined; }
+      try { return await readWholeFile(join(dir, name), 4 * 1024 * 1024 * 1024, deps.signal); }
+      catch (error) {
+        // A missing volume is reported precisely by the verifier; a
+        // cancellation is not a missing volume and must surface as one.
+        if (error instanceof Error && error.message === 'cancelled') throw error;
+        return undefined;
+      }
     },
     // Fresh token per action/call: engine step-up tokens are single-use and
     // action-bound, so create-job (data-export-start) and each privileged write

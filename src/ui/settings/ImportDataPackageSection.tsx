@@ -73,8 +73,43 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
   const [revertBusy, setRevertBusy] = useState(false);
   const [revertError, setRevertError] = useState<string | null>(null);
   const alive = useRef(true);
-  /** A revert is in flight, so an error event belongs in its dialog, not the panel. */
-  const reverting = useRef(false);
+  /**
+   * Which operation a terminal event belongs to. Events carry no operation
+   * identity, and main emits the specific error event before the IPC call
+   * rejects — but the two travel on different channels, so the rejection
+   * can be handled first and the event arrive late, even after a retry has
+   * started. Each operation therefore gets an id: the one in flight is
+   * `activeOp`, and an operation whose call rejected before its error
+   * event was seen leaves its kind in `staleErrors`. Events arrive in
+   * emission order, so the next error event after a stale entry is that
+   * earlier operation's: it is drained (shown only if nothing newer is
+   * running) instead of being consumed by the retry.
+   */
+  const opSeq = useRef(0);
+  const activeOp = useRef<{ id: number; kind: 'import' | 'revert' } | null>(null);
+  const staleErrors = useRef<Array<'import' | 'revert'>>([]);
+  /** Starts an operation and answers whether it is still the active one. */
+  const beginOp = (kind: 'import' | 'revert'): (() => boolean) => {
+    opSeq.current += 1;
+    const id = opSeq.current;
+    activeOp.current = { id, kind };
+    return () => activeOp.current?.id === id;
+  };
+  /**
+   * The operation's call rejected. If its error event was already consumed
+   * there is nothing to record; otherwise the event may still arrive, so
+   * queue it as stale for the handler above to drain.
+   */
+  const rejectOp = (isActive: () => boolean, kind: 'import' | 'revert'): void => {
+    if (!isActive()) return;
+    activeOp.current = null;
+    staleErrors.current.push(kind);
+  };
+  /** A success event proves any queued stale error of its kind never left main (it would have arrived first). */
+  const dropStale = (kind: 'import' | 'revert'): void => {
+    const index = staleErrors.current.indexOf(kind);
+    if (index !== -1) staleErrors.current.splice(index, 1);
+  };
 
   useEffect(() => {
     alive.current = true;
@@ -83,21 +118,35 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       unsubscribe = getDesktopBridge().dataPackage.onImportEvent((event: DataPackageImportEvent) => {
         if (!alive.current) return;
         if (event.kind === 'progress') setProgress(event.progress);
-        else if (event.kind === 'done') { setResult(event.result); setPhase('done'); }
-        else if (event.kind === 'error') {
+        else if (event.kind === 'done') {
+          if (activeOp.current?.kind === 'import') activeOp.current = null;
+          dropStale('import');
+          setResult(event.result); setPhase('done');
+        } else if (event.kind === 'error') {
           // The specific sentence (e.g. wrong password) is shown where the
           // action was started; the IPC rejection that follows must not
           // overwrite it with the generic one (see the catches below).
-          if (reverting.current) {
-            reverting.current = false;
+          const staleKind = staleErrors.current.shift();
+          if (staleKind !== undefined) {
+            // An earlier operation's late error. While a retry runs it is
+            // simply drained; with nothing running it still replaces the
+            // generic sentence its rejection left behind.
+            if (activeOp.current === null) {
+              if (staleKind === 'revert') setRevertError(importErrorText(event.code, strings));
+              else { setError(importErrorText(event.code, strings)); setPhase('error'); }
+            }
+          } else if (activeOp.current?.kind === 'revert') {
+            activeOp.current = null;
             setRevertBusy(false);
             setRevertError(importErrorText(event.code, strings));
           } else {
+            if (activeOp.current?.kind === 'import') activeOp.current = null;
             setError(importErrorText(event.code, strings));
             setPhase('error');
           }
         } else if (event.kind === 'reverted') {
-          reverting.current = false;
+          if (activeOp.current?.kind === 'revert') activeOp.current = null;
+          dropStale('revert');
           setRevertBusy(false); setRevertOpen(false); setResult(null);
           setFilePath(null); setPassword(''); setProgress(null); setPhase('idle');
         }
@@ -119,8 +168,12 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
 
   const submit = async (): Promise<void> => {
     if (!filePath) { setError(importErrorText('no-file', strings)); setPhase('error'); return; }
+    const isActive = beginOp('import');
     const bearer = await props.getBearer();
-    if (!bearer) { setError(importErrorText('not-signed-in', strings)); setPhase('error'); return; }
+    if (!bearer) {
+      if (isActive()) activeOp.current = null;
+      setError(importErrorText('not-signed-in', strings)); setPhase('error'); return;
+    }
     setPhase('running');
     setProgress(null);
     setError('');
@@ -132,19 +185,29 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       // Keep the password in memory (the input is already unmounted by the
       // phase change) so a subsequent revert can mint its own step-up token.
     } catch {
+      rejectOp(isActive, 'import');
       // Main emits the specific error event before rethrowing; only fall
-      // back to the generic sentence when no specific one was shown.
+      // back to the generic sentence when no specific one was shown. If
+      // the event is still in flight it replaces the generic sentence
+      // when it lands (see the stale-error drain above).
       setError((current) => (current !== '' ? current : importErrorText('import-failed', strings)));
       setPhase('error');
     }
   };
 
   const confirmRevert = async (): Promise<void> => {
-    const bearer = await props.getBearer();
-    if (!bearer) { setRevertError(importErrorText('not-signed-in', strings)); return; }
+    // Registered (and busy) before the bearer read, so a second confirm
+    // cannot start a competing operation while the first is starting.
+    const isActive = beginOp('revert');
     setRevertBusy(true);
     setRevertError(null);
-    reverting.current = true;
+    const bearer = await props.getBearer();
+    if (!bearer) {
+      if (isActive()) activeOp.current = null;
+      setRevertBusy(false);
+      setRevertError(importErrorText('not-signed-in', strings));
+      return;
+    }
     try {
       await getDesktopBridge().dataPackage.revertImport({
         serverUrl: props.origin, bearer, stepUpPassword: password,
@@ -153,10 +216,11 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       });
       // The 'reverted' event closes the dialog and resets the panel.
     } catch {
+      rejectOp(isActive, 'revert');
       setRevertBusy(false);
-      // As in submit: keep the specific error event's sentence if one came.
-      // `reverting` stays set until the dialog closes, so a specific error
-      // event arriving after this rejection still lands in the dialog.
+      // As in submit: keep the specific error event's sentence if one came;
+      // if it is still in flight it lands in the dialog when it arrives,
+      // unless a retry has started, in which case it is drained as stale.
       setRevertError((current) => current ?? importErrorText('revert-failed', strings));
     }
   };
@@ -222,7 +286,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
           )}
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => setPhase('idle')}>Done</Button>
-            <Button variant="danger" onClick={() => { reverting.current = false; setRevertError(null); setRevertOpen(true); }}>Undo import</Button>
+            <Button variant="danger" onClick={() => { setRevertError(null); setRevertOpen(true); }}>Undo import</Button>
           </div>
         </div>
       )}
@@ -244,7 +308,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
           error={revertError}
           details={<p className="text-sm text-ih-fg-2">{countsOf(result)}</p>}
           onConfirm={() => void confirmRevert()}
-          onCancel={() => { if (!revertBusy) { reverting.current = false; setRevertOpen(false); } }}
+          onCancel={() => { if (!revertBusy) setRevertOpen(false); }}
         />
       )}
     </section>
