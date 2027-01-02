@@ -1,10 +1,10 @@
 import { useId } from 'react';
 import { Button } from '../kit';
 
-export const IMPORT_NEEDS_SESSION = 'Sign in to import a package.';
-export const IMPORT_NEEDS_NETWORK = 'Connect to the internet to import a package.';
-export const IMPORT_SERVER_TOO_OLD = 'This server is older than the app expects, so importing is unavailable until it is updated.';
-export const IMPORT_NEEDS_UPDATE = 'Update the app to import a package.';
+const IMPORT_NEEDS_SESSION = 'Sign in to import a package.';
+const IMPORT_NEEDS_NETWORK = 'Connect to the internet to import a package.';
+const IMPORT_SERVER_TOO_OLD = 'This server is older than the app expects, so importing is unavailable until it is updated.';
+const IMPORT_NEEDS_UPDATE = 'Update the app to import a package.';
 
 export interface ImportAvailability {
   /** An offline stack runs for this session (the account the package must belong to). */
@@ -16,7 +16,7 @@ export interface ImportAvailability {
 }
 
 /** Why importing is not possible right now, in the order a person can fix them, or null when it is. */
-export function importUnavailableReason({ hasSession, online, canSync, canEdit }: ImportAvailability): string | null {
+function importUnavailableReason({ hasSession, online, canSync, canEdit }: ImportAvailability): string | null {
   if (!hasSession) return IMPORT_NEEDS_SESSION;
   if (online === false) return IMPORT_NEEDS_NETWORK;
   if (!canSync) return IMPORT_SERVER_TOO_OLD;

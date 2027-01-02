@@ -10,6 +10,7 @@ import type { MediaStore } from '../media/store';
 import type { IsBlocked } from '../offline/blocked';
 import type { Files } from '../platform/files';
 import type { PhotoDiagnostic } from '../app/diagnostics';
+import { classifyMediaFailure, isStoreTrouble, refusedFileResult } from './media-failure';
 import { MESSAGES } from './messages';
 import { createDerivativeUploads } from './uploader-derivatives';
 import { createEntryOps } from './uploader-entries';
@@ -129,15 +130,12 @@ function uploadFailureMessage(code: UploadFailureCode): string {
  * left waiting to be saved: it must not also report a failed save. (The editor checks the same two things before it
  * sends a file, so this is the answer for a file that got past that check and was still refused here.)
  */
-const refusedFile = (code: 'TOO_LARGE' | 'UNSUPPORTED_TYPE'): Result => ({ ok: false, error: code, permanent: true });
-
 function storeFailure(error: unknown): Result {
-  if (!isMediaError(error)) return fail(MESSAGES.photoNotPrepared);
-  switch (error.code) {
-    case 'TOO_LARGE':
-    case 'UNSUPPORTED_TYPE':
-      return refusedFile(error.code);
-    case 'BLOCKED':
+  const failure = classifyMediaFailure(error);
+  switch (failure.kind) {
+    case 'refused-file':
+      return refusedFileResult(failure.code);
+    case 'blocked':
       return fail(MESSAGES.blocked);
     default:
       return fail(MESSAGES.photoNotPrepared);
@@ -184,11 +182,6 @@ export function createStoredBlobReader(store: Pick<MediaStore, 'getRow'>, files:
 /** Failures after which there is nothing worth keeping: no bytes to send, or a row that is not this record's. */
 function leavesNothingToKeep(code: UploadFailureCode, retryable: boolean): boolean {
   return code === 'NOT_FOUND' || code === 'INVALID' || code === 'UNSUPPORTED_KIND' || (code === 'FILE' && !retryable);
-}
-
-/** The reasons the device store can fail for that are about the disk or the database, not about the photo. */
-function isStoreTrouble(error: unknown): boolean {
-  return isMediaError(error) && (error.code === 'WRITE_FAILED' || error.code === 'DB_FAILED' || error.code === 'DISK_FULL');
 }
 
 export function createUploaderFactory(deps: UploaderDeps): (inspectionId: string, doc: Y.Doc | null) => MediaUploader {

@@ -1,15 +1,16 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
 import { useCallback, useEffect, useState } from 'react';
 import type { HubApi, ScheduleEntry } from '../hub/api';
-import { readCache, scheduleCacheKey, writeCache } from '../hub/cache';
-import type { KeyValue } from '../platform/kv';
+import { isScheduleEntries, readCache, scheduleCacheKey, writeCache, type HubReadCache } from '../hub/cache';
 import { addDays, civilDay, ScheduleEntries } from './CalendarScreen';
 import { Body, Button, Heading, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings } from './shell-strings';
 
+export type OrdersApi = Pick<HubApi, 'listSchedule'>;
+
 export interface OrdersScreenProps {
-  api: HubApi;
-  kv: KeyValue;
+  api: OrdersApi;
+  cache: HubReadCache;
   origin: string;
   onOpenDetail(id: string): void;
   onCreate(): void;
@@ -21,7 +22,7 @@ export interface OrdersScreenProps {
  * Staff run the booking and delivery side, so there are no download or
  * editor actions here — an order opens its detail page.
  */
-export function OrdersScreen({ api, kv, origin, onOpenDetail, onCreate, now = Date.now }: OrdersScreenProps) {
+export function OrdersScreen({ api, cache, origin, onOpenDetail, onCreate, now = Date.now }: OrdersScreenProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
@@ -39,9 +40,9 @@ export function OrdersScreen({ api, kv, origin, onOpenDetail, onCreate, now = Da
       const fresh = await api.listSchedule(from, to);
       setEntries(fresh);
       setSavedAt(null);
-      await writeCache(kv, scheduleCacheKey(origin, from, to), fresh, now());
+      await writeCache(cache, scheduleCacheKey(origin, from, to), fresh, now());
     } catch {
-      const cached = await readCache<ScheduleEntry[]>(kv, scheduleCacheKey(origin, from, to));
+      const cached = await readCache(cache, scheduleCacheKey(origin, from, to), isScheduleEntries);
       if (cached !== null) {
         setEntries(cached.value);
         setSavedAt(cached.savedAt);
@@ -50,7 +51,7 @@ export function OrdersScreen({ api, kv, origin, onOpenDetail, onCreate, now = Da
         setFailed(true);
       }
     }
-  }, [api, kv, origin, from, to, now]);
+  }, [api, cache, origin, from, to, now]);
 
   useEffect(() => {
     void load();

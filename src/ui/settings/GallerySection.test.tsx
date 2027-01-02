@@ -57,7 +57,7 @@ describe('the gallery section of Settings', () => {
 
   it('goes back to the old state when the choice cannot be stored, so the switch tells the truth', async () => {
     const { services } = rig();
-    const failing = { ...services, gallerySetting: { get: () => Promise.resolve(false), set: () => Promise.reject(new Error('disk')) } };
+    const failing = { ...services, gallerySetting: { get: () => Promise.resolve(false), set: () => Promise.reject(new Error('disk')), reset: () => Promise.resolve() } };
     render(<GallerySection services={failing} />);
     const box = await screen.findByRole('checkbox', { name: GALLERY_LABEL });
     await userEvent.click(box);

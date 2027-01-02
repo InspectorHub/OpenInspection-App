@@ -65,3 +65,16 @@ describe('MobileDrawer', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
+
+describe('MobileDrawer focus trap', () => {
+  it('Tab from the last control wraps to the first inside the drawer', async () => {
+    const user = userEvent.setup();
+    renderDrawer();
+    const signOut = screen.getByRole('button', { name: 'Sign out' });
+    signOut.focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(signOut).toHaveFocus();
+  });
+});

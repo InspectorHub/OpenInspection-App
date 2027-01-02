@@ -64,7 +64,7 @@ describe('ExportDataPackageSection', () => {
     } }); });
     expect(screen.getByText(/Export complete/i)).toBeInTheDocument();
     expect(screen.getByText(/Manifest SHA-256: abc123/)).toBeInTheDocument();
-    expect(screen.getByText(/1 excluded/)).toBeInTheDocument();
+    expect(screen.getByText(/1 item excluded/)).toBeInTheDocument();
     // Completion is not acknowledged until the owner reviews excluded items.
     const doneBtn = screen.getByRole('button', { name: 'Done' });
     expect(doneBtn).toBeDisabled();
@@ -96,12 +96,22 @@ describe('ExportDataPackageSection', () => {
     expect(screen.getByRole('button', { name: 'Resume export' })).toBeInTheDocument();
   });
 
-  it('shows a closed error code from the main process', async () => {
+  it('shows a fixed sentence for an error code from the main process, never the code', async () => {
     const h = withBridge();
     render(<ExportDataPackageSection {...props} />);
     await new Promise((r) => setTimeout(r, 0));
     act(() => { h.emit({ kind: 'error', code: 'step-up-failed' }); });
-    expect(screen.getByRole('alert')).toHaveTextContent(/step-up-failed/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/password was not accepted/i);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/step-up-failed/);
+  });
+
+  it('Enter in the password field submits the form', async () => {
+    const h = withBridge();
+    render(<ExportDataPackageSection {...props} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start export' }));
+    await userEvent.setup().type(screen.getByLabelText(/Re-enter your password/i), 'secret-pw{Enter}');
+    await waitFor(() => expect(h.startExport).toHaveBeenCalledTimes(1));
+    expect(h.startExport).toHaveBeenCalledWith(expect.objectContaining({ stepUpPassword: 'secret-pw' }));
   });
 
   it('refuses to start when there is no bearer', async () => {

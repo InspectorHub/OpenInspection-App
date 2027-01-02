@@ -1,12 +1,12 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { HubError, type HubApi, type InspectorOption, type ScheduleEntry } from '../hub/api';
-import { readCache, scheduleCacheKey, writeCache } from '../hub/cache';
-import type { KeyValue } from '../platform/kv';
+import { isScheduleEntries, readCache, scheduleCacheKey, writeCache, type HubReadCache } from '../hub/cache';
 import { Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from './kit';
 import type { Network } from '../platform/network';
 import { useOnline } from './worklist/useOnline';
-import { fill, useAppearance, useShellStrings } from './shell-strings';
+import { fill, localizedStatusLabel, useAppearance, useShellStrings, type ShellStrings } from './shell-strings';
+import { useStaleGuard } from './use-stale-guard';
 
 /** A civil day as YYYY-MM-DD in the device's own zone — the day where the person is standing. */
 export function civilDay(date: Date): string {
@@ -36,14 +36,13 @@ export function dayLabel(day: string, locale: string): string {
   );
 }
 
-export function statusLabel(status: string): string {
-  if (status.length === 0) return '';
-  const words = status.replaceAll('_', ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
+/** The localized label for a status word; an unknown status gets the fixed unknown label, never the raw enum. */
+export function statusLabel(status: string, strings: ShellStrings): string {
+  return localizedStatusLabel(status, strings);
 }
 
 /** The booked time of an entry, when it carries one: the epoch start, else the date's time suffix. */
-export function entryTime(entry: ScheduleEntry, locale: string): string | null {
+function entryTime(entry: ScheduleEntry, locale: string): string | null {
   if (entry.startMs !== null) {
     return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(entry.startMs);
   }
@@ -56,7 +55,7 @@ export function entryTime(entry: ScheduleEntry, locale: string): string | null {
 }
 
 /** The HH:MM a reschedule form starts from: the booked time, else 09:00. */
-export function entryTimeValue(entry: ScheduleEntry): string {
+function entryTimeValue(entry: ScheduleEntry): string {
   if (entry.startMs !== null) {
     const at = new Date(entry.startMs);
     return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
@@ -105,7 +104,7 @@ export function ScheduleEntries({
                 >
                   <span className="block font-ih-display text-base font-semibold leading-snug text-ih-fg-1">{entry.address}</span>
                   <span className="mt-1 block text-sm text-ih-fg-3">
-                    {[entryTime(entry, locale), entry.clientName, entry.inspectorName, statusLabel(entry.status), entry.publishedVersionNumber === null ? null : `${strings.reportPublished} v${String(entry.publishedVersionNumber)}`]
+                    {[entryTime(entry, locale), entry.clientName, entry.inspectorName, statusLabel(entry.status, strings), entry.publishedVersionNumber === null ? null : `${strings.reportPublished} v${String(entry.publishedVersionNumber)}`]
                       .filter((part): part is string => part !== null && part.length > 0)
                       .join(' · ')}
                   </span>
@@ -129,9 +128,11 @@ export function ScheduleEntries({
   );
 }
 
+export type CalendarApi = Pick<HubApi, 'listSchedule' | 'listInspectors' | 'reschedule' | 'reassign'>;
+
 export interface CalendarScreenProps {
-  api: HubApi;
-  kv: KeyValue;
+  api: CalendarApi;
+  cache: HubReadCache;
   origin: string;
   onOpenDetail(id: string): void;
   network: Pick<Network, 'online' | 'onChange'>;
@@ -145,7 +146,7 @@ export interface CalendarScreenProps {
  * time through the same route the web calendar's move uses; the write
  * refuses clearly offline and a blocked overlap says so.
  */
-export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = Date.now }: CalendarScreenProps) {
+export function CalendarScreen({ api, cache, origin, onOpenDetail, network, now = Date.now }: CalendarScreenProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
@@ -171,6 +172,8 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
   const [inspectors, setInspectors] = useState<InspectorOption[] | null>(null);
   const [moveInspectorId, setMoveInspectorId] = useState<string>('');
   const [moveInspectorTouched, setMoveInspectorTouched] = useState(false);
+  const { begin: beginLoad } = useStaleGuard();
+  const { begin: beginInspectorsLoad, invalidate: invalidateInspectorsLoad } = useStaleGuard();
 
   function openMove(entry: ScheduleEntry): void {
     setMoving(entry);
@@ -181,14 +184,20 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
     setInspectors(null);
     setMoveInspectorId(entry.inspectorId ?? '');
     setMoveInspectorTouched(false);
+    const current = beginInspectorsLoad();
     void api
       .listInspectors()
-      .then(setInspectors)
-      .catch(() => setInspectors(null));
+      .then((fresh) => {
+        if (current()) setInspectors(fresh);
+      })
+      .catch(() => {
+        if (current()) setInspectors(null);
+      });
   }
 
   async function saveMove(): Promise<void> {
-    if (moving === null) return;
+    const entry = moving;
+    if (entry === null) return;
     if (online === false) {
       setMoveError(strings.actionOffline);
       return;
@@ -204,10 +213,10 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
     setMoveError(null);
     try {
       const leadInspectorId = moveInspectorId === '' ? null : moveInspectorId;
-      if (inspectors !== null && moveInspectorTouched && leadInspectorId !== moving.inspectorId) {
-        await api.reassign(moving.id, start.getTime(), leadInspectorId);
+      if (inspectors !== null && moveInspectorTouched && leadInspectorId !== entry.inspectorId) {
+        await api.reassign(entry.id, start.getTime(), leadInspectorId);
       } else {
-        await api.reschedule(moving.id, start.getTime());
+        await api.reschedule(entry.id, start.getTime());
       }
       setMoving(null);
       setMoveNotice(strings.rescheduleDone);
@@ -224,14 +233,17 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
   const to = mode === 'day' ? anchor : addDays(from, 6);
 
   const load = useCallback(async () => {
+    const current = beginLoad();
     setFailed(false);
     try {
       const fresh = await api.listSchedule(from, to);
+      if (!current()) return;
       setEntries(fresh);
       setSavedAt(null);
-      await writeCache(kv, scheduleCacheKey(origin, from, to), fresh, now());
+      await writeCache(cache, scheduleCacheKey(origin, from, to), fresh, now());
     } catch {
-      const cached = await readCache<ScheduleEntry[]>(kv, scheduleCacheKey(origin, from, to));
+      const cached = await readCache(cache, scheduleCacheKey(origin, from, to), isScheduleEntries);
+      if (!current()) return;
       if (cached !== null) {
         setEntries(cached.value);
         setSavedAt(cached.savedAt);
@@ -240,7 +252,7 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
         setFailed(true);
       }
     }
-  }, [api, kv, origin, from, to, now]);
+  }, [api, cache, origin, from, to, now, beginLoad]);
 
   useEffect(() => {
     void load();
@@ -329,7 +341,7 @@ export function CalendarScreen({ api, kv, origin, onOpenDetail, network, now = D
             </div>
           )}
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Button variant="secondary" className="sm:flex-1" onClick={() => setMoving(null)}>
+            <Button variant="secondary" className="sm:flex-1" onClick={() => { invalidateInspectorsLoad(); setMoving(null); }}>
               {strings.cancel}
             </Button>
             <Button className="sm:flex-1" busy={moveBusy} onClick={() => void saveMove()}>

@@ -27,17 +27,37 @@ export interface ImportDataPackageSectionProps {
 type Phase = 'idle' | 'prompting' | 'running' | 'done' | 'error';
 
 /** Copy pinned by tests; keep reason strings short and free of markup. */
-export const IMPORT_INTRO = 'Restore a data package from another workspace into this one. The file is read on this computer and verified before anything is sent.';
+const IMPORT_INTRO = 'Restore a data package from another workspace into this one. The file is read on this computer and verified before anything is sent.';
 export const REVERT_TITLE = 'Undo this import permanently?';
 export const REVERT_DESCRIPTION = 'This deletes every row and photo the import created, including anything you changed since the import. It cannot be undone.';
-export const REVERT_CONFIRM = 'Delete imported data';
+const REVERT_CONFIRM = 'Delete imported data';
+
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 function countsOf(result: DataPackageImportResultView | null): string {
   if (!result) return '';
   const tables = Object.keys(result.counts).length;
   const applied = Object.values(result.applied).reduce((a, b) => a + b, 0);
   const rejected = result.rejected.length;
-  return `${applied} rows across ${tables} table${tables === 1 ? '' : 's'}, ${result.mediaUploaded} photos; ${rejected} rejected.`;
+  return `${count(applied, 'row', 'rows')} across ${count(tables, 'table', 'tables')}, ${count(result.mediaUploaded, 'photo', 'photos')}; ${count(rejected, 'row', 'rows')} rejected.`;
+}
+
+/** A main-process or server error code is never shown as written; each known code gets its fixed sentence. */
+function importErrorText(code: string): string {
+  switch (code) {
+    case 'step-up-failed':
+      return 'That password was not accepted. Check it and try again.';
+    case 'no-file':
+      return 'Choose a package file first.';
+    case 'could-not-pick-file':
+      return 'The file could not be chosen. Try again.';
+    case 'not-signed-in':
+      return 'Sign in again, then try the import again.';
+    case 'revert-failed':
+      return 'The import could not be undone. Try again.';
+    default:
+      return 'The import could not be completed. Try again.';
+  }
 }
 
 export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
@@ -60,7 +80,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
         if (!alive.current) return;
         if (event.kind === 'progress') setProgress(event.progress);
         else if (event.kind === 'done') { setResult(event.result); setPhase('done'); }
-        else if (event.kind === 'error') { setError(event.code); setPhase('error'); }
+        else if (event.kind === 'error') { setError(importErrorText(event.code)); setPhase('error'); }
         else if (event.kind === 'reverted') {
           setRevertBusy(false); setRevertOpen(false); setResult(null);
           setFilePath(null); setPassword(''); setProgress(null); setPhase('idle');
@@ -77,14 +97,14 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       const picked = await getDesktopBridge().dialogs.pickPackage();
       if (picked) { setFilePath(picked); setError(''); }
     } catch {
-      setError('could-not-pick-file');
+      setError(importErrorText('could-not-pick-file'));
     }
   };
 
   const submit = async (): Promise<void> => {
-    if (!filePath) { setError('no-file'); setPhase('error'); return; }
+    if (!filePath) { setError(importErrorText('no-file')); setPhase('error'); return; }
     const bearer = await props.getBearer();
-    if (!bearer) { setError('not-signed-in'); setPhase('error'); return; }
+    if (!bearer) { setError(importErrorText('not-signed-in')); setPhase('error'); return; }
     setPhase('running');
     setProgress(null);
     try {
@@ -94,15 +114,15 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       });
       // Keep the password in memory (the input is already unmounted by the
       // phase change) so a subsequent revert can mint its own step-up token.
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'import-failed');
+    } catch {
+      setError(importErrorText('import-failed'));
       setPhase('error');
     }
   };
 
   const confirmRevert = async (): Promise<void> => {
     const bearer = await props.getBearer();
-    if (!bearer) { setRevertError('not-signed-in'); return; }
+    if (!bearer) { setRevertError(importErrorText('not-signed-in')); return; }
     setRevertBusy(true);
     setRevertError(null);
     try {
@@ -112,9 +132,9 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
         packagePath: filePath ?? '',
       });
       // The 'reverted' event closes the dialog and resets the panel.
-    } catch (err) {
+    } catch {
       setRevertBusy(false);
-      setRevertError(err instanceof Error ? err.message : 'revert-failed');
+      setRevertError(importErrorText('revert-failed'));
     }
   };
 
@@ -134,7 +154,13 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       )}
 
       {phase === 'prompting' && (
-        <div className="flex flex-col gap-2">
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
           <label htmlFor="import-step-up" className="text-sm text-ih-fg-2">Re-enter your password to confirm</label>
           <input
             id="import-step-up" type="password" autoComplete="current-password"
@@ -142,10 +168,10 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
             onChange={(e) => setPassword(e.target.value)}
           />
           <div className="flex gap-2">
-            <Button onClick={() => void submit()}>Confirm</Button>
+            <Button type="submit">Confirm</Button>
             <Button variant="secondary" onClick={() => { setPhase('idle'); setPassword(''); }}>Cancel</Button>
           </div>
-        </div>
+        </form>
       )}
 
       {phase === 'running' && (
@@ -164,12 +190,12 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
           {result.rejected.length > 0 && (
             <ul className="list-disc pl-5">
               {result.rejected.slice(0, 10).map((r, i) => (
-                <li key={i}>{r.table}: {r.sourceId} — {r.code}</li>
+                <li key={i}>{r.table}: a row could not be imported</li>
               ))}
             </ul>
           )}
           {result.excluded.length > 0 && (
-            <p>{result.excluded.length} item(s) were not imported. Review them before deleting the package.</p>
+            <p>{count(result.excluded.length, 'item was', 'items were')} not imported. Review them before deleting the package.</p>
           )}
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => setPhase('idle')}>Done</Button>
@@ -180,7 +206,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
 
       {phase === 'error' && (
         <div role="alert" className="flex flex-col gap-2">
-          <p className="text-sm text-ih-bad-fg">Import could not complete: {error || 'unknown error'}.</p>
+          <p className="text-sm text-ih-bad-fg">{error || 'The import could not be completed. Try again.'}</p>
           <Button onClick={() => setPhase('prompting')}>Try again</Button>
         </div>
       )}

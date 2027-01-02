@@ -1,5 +1,5 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   HubUiProvider,
   SendReportModal,
@@ -10,23 +10,39 @@ import {
 } from '@inspectorhub/hub-ui';
 import { HubError, type DeliveryRecord, type HubApi, type HubDetail, type InspectorOption, type Recipient } from '../hub/api';
 import { hubMessagesFor } from '../hub/hub-messages';
-import { detailCacheKey, readCache, writeCache } from '../hub/cache';
-import type { KeyValue } from '../platform/kv';
+import { detailCacheKey, isHubDetail, readCache, writeCache, type HubReadCache } from '../hub/cache';
 import type { Network } from '../platform/network';
 import { dayLabel, statusLabel } from './CalendarScreen';
 import { ConfirmDialog } from './ConfirmDialog';
 import { BackLink, Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings, type ShellStrings } from './shell-strings';
 import { useOnline } from './worklist/useOnline';
+import { useStaleGuard } from './use-stale-guard';
 import type { LocalNotifier } from '../platform/notifications';
 import { copyLink } from '../hub/share-link';
 import { moneyLabel } from './InvoicesScreen';
 import { useBackHandler } from './use-back-handler';
 import { AgreementSign } from './AgreementSign';
 
+export type InspectionDetailApi = Pick<
+  HubApi,
+  | 'getDetail'
+  | 'listRecipients'
+  | 'listDeliveries'
+  | 'listInspectors'
+  | 'reassign'
+  | 'publish'
+  | 'retract'
+  | 'sendReport'
+  | 'sendSms'
+  | 'requestPayment'
+  | 'getAgreement'
+  | 'signAgreement'
+>;
+
 export interface InspectionDetailProps {
-  api: HubApi;
-  kv: KeyValue;
+  api: InspectionDetailApi;
+  cache: HubReadCache;
   origin: string;
   inspectionId: string;
   /** The signed-in role; office staff do not publish or retract. */
@@ -55,6 +71,15 @@ function paymentText(detail: HubDetail, strings: ShellStrings): string {
 
 type SendKind = 'email' | 'sms';
 
+/** An action failure the screen words itself, by kind — never recognised by comparing localized copy. */
+class DetailActionError extends Error {
+  readonly kind: 'reassign-conflict' | 'payment-request-failed';
+  constructor(kind: 'reassign-conflict' | 'payment-request-failed') {
+    super(kind);
+    this.kind = kind;
+  }
+}
+
 /**
  * The roles a free-typed report recipient can be sent as — the same
  * other-kind role profiles the web send dialog offers, and the only ones
@@ -78,7 +103,7 @@ const AD_HOC_ROLES = [
  * transport. Reads are online-first with a labelled saved copy; actions
  * refuse clearly offline.
  */
-export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, onOpenEditor, network, notifier, now = Date.now, share = copyLink }: InspectionDetailProps) {
+export function InspectionDetail({ api, cache, origin, inspectionId, role, onBack, onOpenEditor, network, notifier, now = Date.now, share = copyLink }: InspectionDetailProps) {
   const strings = useShellStrings();
   const { language } = useAppearance();
   const locale = language === 'es' ? 'es-419' : FORMAT_LOCALE;
@@ -111,16 +136,43 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
   const [nextInspectorId, setNextInspectorId] = useState('');
   const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [signing, setSigning] = useState(false);
+  const { begin: beginLoad } = useStaleGuard();
+  const { begin: beginInspectorsLoad } = useStaleGuard();
+  const inspectionIdRef = useRef(inspectionId);
+  inspectionIdRef.current = inspectionId;
+  // A different inspection is a different page: nothing from the previous
+  // one (detail, dialogs, notices) may show while the new one loads.
+  const [shownInspectionId, setShownInspectionId] = useState(inspectionId);
+  if (shownInspectionId !== inspectionId) {
+    setShownInspectionId(inspectionId);
+    setDetail(null);
+    setSavedAt(null);
+    setFailed(false);
+    setRecipients([]);
+    setDeliveries(null);
+    setNotice(null);
+    setError(null);
+    setBusy(null);
+    setRetracting(false);
+    setSendKind(null);
+    setDelivery(null);
+    setReassigning(false);
+    setConfirmingPayment(false);
+    setSigning(false);
+  }
 
   const load = useCallback(async () => {
+    const current = beginLoad();
     setFailed(false);
     try {
       const fresh = await api.getDetail(inspectionId);
+      if (!current()) return;
       setDetail(fresh);
       setSavedAt(null);
-      await writeCache(kv, detailCacheKey(origin, inspectionId), fresh, now());
+      await writeCache(cache, detailCacheKey(origin, inspectionId), fresh, now());
     } catch {
-      const cached = await readCache<HubDetail>(kv, detailCacheKey(origin, inspectionId));
+      const cached = await readCache(cache, detailCacheKey(origin, inspectionId), isHubDetail);
+      if (!current()) return;
       if (cached !== null) {
         setDetail(cached.value);
         setSavedAt(cached.savedAt);
@@ -130,9 +182,10 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
       return;
     }
     const [loadedRecipients, loadedDeliveries] = await Promise.allSettled([api.listRecipients(inspectionId), api.listDeliveries(inspectionId)]);
+    if (!current()) return;
     if (loadedRecipients.status === 'fulfilled') setRecipients(loadedRecipients.value);
     setDeliveries(loadedDeliveries.status === 'fulfilled' ? loadedDeliveries.value : null);
-  }, [api, kv, origin, inspectionId, now]);
+  }, [api, cache, origin, inspectionId, now, beginLoad]);
 
   useEffect(() => {
     void load();
@@ -146,18 +199,23 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
     setBusy(kind);
     setError(null);
     setNotice(null);
+    const forInspectionId = inspectionId;
     try {
       const message = await run();
+      if (inspectionIdRef.current !== forInspectionId) return;
       if (message !== null) setNotice(message);
       setReloads((count) => count + 1);
     } catch (actError) {
+      if (inspectionIdRef.current !== forInspectionId) return;
       setError(
-        actError instanceof Error && (actError.message === strings.reassignConflict || actError.message === strings.paymentRequestFailed)
-          ? actError.message
+        actError instanceof DetailActionError
+          ? actError.kind === 'reassign-conflict'
+            ? strings.reassignConflict
+            : strings.paymentRequestFailed
           : strings.actionFailed,
       );
     } finally {
-      setBusy(null);
+      if (inspectionIdRef.current === forInspectionId) setBusy(null);
     }
   }
 
@@ -200,7 +258,7 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
     setSendError(undefined);
     try {
       const outcome = kind === 'email' ? await api.sendReport(inspectionId, mapped) : await api.sendSms(inspectionId, mapped);
-      if (outcome.sentTo.length > 0) void notifier?.notify(strings.notifySentTitle, detail?.address ?? '');
+      if (outcome.sentTo.length > 0) void notifier?.notify(strings.notifySentTitle, strings.notifyGenericBody);
       setReloads((count) => count + 1);
       if (outcome.skipped.length === 0) {
         setSendKind(null);
@@ -224,10 +282,15 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
     setReassignRefused(false);
     setInspectors(null);
     setNextInspectorId(detail?.inspectorId ?? '');
+    const current = beginInspectorsLoad();
+    const forInspectionId = inspectionId;
     void api
       .listInspectors()
-      .then(setInspectors)
+      .then((fresh) => {
+        if (current() && inspectionIdRef.current === forInspectionId) setInspectors(fresh);
+      })
       .catch((loadError: unknown) => {
+        if (!current() || inspectionIdRef.current !== forInspectionId) return;
         if (loadError instanceof HubError && loadError.kind === 'refused') setReassignRefused(true);
         else setError(strings.reassignFailed);
       });
@@ -253,7 +316,7 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
       try {
         await api.reassign(inspectionId, startMs, nextInspectorId === '' ? null : nextInspectorId);
       } catch (saveError) {
-        if (saveError instanceof HubError && saveError.status === 409) throw new Error(strings.reassignConflict);
+        if (saveError instanceof HubError && saveError.status === 409) throw new DetailActionError('reassign-conflict');
         throw saveError;
       }
       setReassigning(false);
@@ -342,7 +405,7 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
           </div>
           <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-base">
             <dt className="text-ih-fg-3">{strings.status}</dt>
-            <dd className="text-ih-fg-1">{statusLabel(detail.status)}</dd>
+            <dd className="text-ih-fg-1">{statusLabel(detail.status, strings)}</dd>
             <dt className="text-ih-fg-3">{strings.reportStatus}</dt>
             <dd className="text-ih-fg-1">{published ? strings.reportPublished : strings.reportNotPublished}</dd>
             {detail.clientName !== null && (
@@ -465,7 +528,7 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
                 onClick={() =>
                   void act('publish', async () => {
                     await api.publish(inspectionId);
-                    void notifier?.notify(strings.notifyPublishedTitle, detail.address);
+                    void notifier?.notify(strings.notifyPublishedTitle, strings.notifyGenericBody);
                     return strings.reportPublished;
                   })
                 }
@@ -531,8 +594,8 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
                     <span className="font-semibold">{record.recipient}</span>
                     <span className="block text-sm text-ih-fg-3">
                       {[
-                        record.channel,
-                        statusLabel(record.status),
+                        record.channel === 'email' ? strings.channelEmail : record.channel === 'sms' ? strings.channelSms : strings.statusUnknown,
+                        statusLabel(record.status, strings),
                         record.roleLabel,
                         new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(record.deliveredAt ?? record.sendAt),
                       ]
@@ -559,7 +622,7 @@ export function InspectionDetail({ api, kv, origin, inspectionId, role, onBack, 
                     await api.requestPayment(inspectionId);
                   } catch {
                     setConfirmingPayment(false);
-                    throw new Error(strings.paymentRequestFailed);
+                    throw new DetailActionError('payment-request-failed');
                   }
                   setConfirmingPayment(false);
                   return strings.paymentRequestSent;

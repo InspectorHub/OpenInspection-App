@@ -3,9 +3,6 @@ import type { TimerPort } from '../../collab/timers';
 import type { Network } from '../../platform/network';
 import type { UploaderPluginLike } from '../../platform/uploader';
 
-/** Every title starts with this marker; the release-bundle check refuses it, so a title can never ship. */
-export const TITLE_MARKER = '[diag]';
-
 export type CheckStatus = 'pass' | 'fail' | 'needs_sign_in' | 'needs_input';
 
 export interface CheckResult {

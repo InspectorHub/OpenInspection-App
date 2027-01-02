@@ -23,10 +23,6 @@ export const PHOTO_PLACEHOLDER_URL = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120"><rect width="160" height="120" fill="#e5e7eb"/><path d="M50 84l22-28 16 20 10-12 20 20z" fill="#9ca3af"/><circle cx="58" cy="42" r="8" fill="#9ca3af"/></svg>',
 )}`;
 
-export function isPhotoPlaceholder(url: string): boolean {
-  return url === PHOTO_PLACEHOLDER_URL;
-}
-
 export interface PhotoIndex {
   /** The local address of a cached photo, or null. */
   lookup(inspectionId: string, key: string): string | null;

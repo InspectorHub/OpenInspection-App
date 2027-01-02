@@ -24,7 +24,6 @@ import type { NetworkFlag } from './network-flag';
  * uploaded) is adopted from its own file without a request.
  */
 
-export { PHOTO_CACHE_DIRECTORY };
 export { DEFAULT_PHOTO_CACHE_LIMITS, PHOTO_WIDTHS };
 export type { LocalCopyReader, LocalPhotoCopy, PhotoCacheLimits };
 

@@ -1,7 +1,8 @@
 import { PACKAGE_MAX_AGE_DAYS, type HeldBack, type ImportReport, type NeedsAttention } from '@inspectorhub/offline-package';
 import { describe, expect, it } from 'vitest';
 import type { ImportOutcome, StopProblem } from '../../offline/import-package';
-import { BANNED_WORDS, bannedWordsIn, buildResult, mainTextOf } from './result-model';
+import { buildResult } from './result-model';
+import { BANNED_WORDS, bannedWordsIn, mainTextOf } from './result-test-support';
 
 interface Spec {
   imported?: number;

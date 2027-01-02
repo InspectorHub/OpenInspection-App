@@ -1,7 +1,8 @@
 import type { HeldBack, ImportReport } from '@inspectorhub/offline-package';
 import { describe, expect, it } from 'vitest';
 import type { ImportOutcome, StopProblem } from '../../offline/import-package';
-import { bannedWordsIn, buildResult, mainTextOf } from './result-model';
+import { buildResult } from './result-model';
+import { bannedWordsIn, mainTextOf } from './result-test-support';
 
 const ids = (n: number, from = 0): string[] => Array.from({ length: n }, (_, i) => `insp-${String(from + i)}`);
 const held = (reason: HeldBack['reason'], count: number, from = 100): HeldBack[] => ids(count, from).map((id) => ({ id, reason }));

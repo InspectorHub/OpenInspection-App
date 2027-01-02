@@ -1,6 +1,6 @@
 import type { CheckResult } from './checks/types';
 
-export const LOG_PREFIX = '[diag]';
+const LOG_PREFIX = '[diag]';
 /** Lines kept on `globalThis.__diagLog`, which a debugger can read with a plain evaluate. */
 const MAX_KEPT_LINES = 500;
 

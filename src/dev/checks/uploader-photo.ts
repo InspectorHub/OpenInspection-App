@@ -6,7 +6,7 @@ import { fail, guarded, needsInput, needsSignIn, pass, type CheckDef } from './t
 
 const def = { id: 'uploader-photo', title: '[diag] uploader-photo: one photo through the real uploader and reconciler' };
 
-export function diagPendingId(random: () => number, middle = ''): string {
+function diagPendingId(random: () => number, middle = ''): string {
   return `${DIAG_PREFIX}${middle}${Math.floor(random() * 36 ** 8).toString(36).padStart(8, '0')}`;
 }
 

@@ -2,7 +2,7 @@ import { paddedJpegBytes } from '../jpeg';
 import { createDiagStore, diagCounts, DIAG_PREFIX } from './media-rig';
 import { fail, guarded, needsInput, needsSignIn, pass, type DiagContext, type ExtraDef } from './types';
 
-export const DESKTOP_KILL_PHOTOS = 50;
+const DESKTOP_KILL_PHOTOS = 50;
 const PHOTO_BYTES = 64 * 1024;
 const PREFIX = `${DIAG_PREFIX}e2e-kill-`;
 const POLL_MS = 250;

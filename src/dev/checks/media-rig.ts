@@ -34,7 +34,7 @@ export interface MediaRig {
 const isDiag = (row: MediaRow): boolean => row.pendingId.startsWith(DIAG_PREFIX);
 
 /** The store as the reconciler sees it: only diagnostic rows are listed, so real photos are never uploaded by this screen. */
-export function diagOnly(store: MediaStore): MediaStore {
+function diagOnly(store: MediaStore): MediaStore {
   return {
     ...store,
     listRows: async (filter) => (await store.listRows(filter)).filter(isDiag),

@@ -3,8 +3,8 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HubError, type HubApi } from '../hub/api';
-import { TrashScreen } from './TrashScreen';
+import { HubError } from '../hub/api';
+import { TrashScreen, type TrashApi } from './TrashScreen';
 import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
@@ -18,13 +18,13 @@ const ITEM = {
   purgeAt: '2027-01-09T15:00:00.000Z',
 };
 
-function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+function fakeApi(overrides: Partial<TrashApi> = {}): TrashApi {
   return {
     listTrash: vi.fn(() => Promise.resolve({ inspections: [ITEM], retentionDays: 30 })),
     restoreTrashed: vi.fn(() => Promise.resolve()),
     purgeTrashed: vi.fn(() => Promise.resolve()),
     ...overrides,
-  } as unknown as HubApi;
+  };
 }
 
 describe('TrashScreen', () => {

@@ -7,8 +7,10 @@ import { fill, useShellStrings } from './shell-strings';
 import { useOnline } from './worklist/useOnline';
 import { useBackHandler } from './use-back-handler';
 
+export type CreateInspectionApi = Pick<HubApi, 'listTemplates' | 'listServices' | 'searchContacts' | 'createInspection'>;
+
 export interface CreateInspectionProps {
-  api: HubApi;
+  api: CreateInspectionApi;
   onBack(): void;
   onCreated(inspectionId: string): void;
   network: Pick<Network, 'online' | 'onChange'>;

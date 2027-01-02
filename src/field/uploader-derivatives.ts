@@ -1,7 +1,7 @@
 import type * as Y from 'yjs';
 import type { PendingMediaRecord } from '@inspectorhub/field-ui';
-import { isMediaError } from '../media/errors';
 import type { MediaStore } from '../media/store';
+import { classifyMediaFailure, isStoreTrouble, refusedFileResult } from './media-failure';
 import { MESSAGES } from './messages';
 import type { ForegroundUploads } from './uploader-foreground';
 
@@ -15,8 +15,7 @@ import type { ForegroundUploads } from './uploader-foreground';
  * Disk or database trouble keeps nothing either: the foreground send is the only chance, as for a photo.
  *
  * Two uploads of the same record at once send once: the second joins the first instead of baking the same edit twice.
- * The small failure helpers mirror the photo path in `uploader.ts`; the policy they carry (which store errors are
- * trouble, which refusals are permanent) is the same in both places.
+ * Failure classification is shared with the photo and video paths (`media-failure.ts`).
  */
 
 export type DerivativeResult = { ok: true; key: string } | { ok: false; error: string; kept?: true; permanent?: true };
@@ -32,14 +31,6 @@ type Derivative = Extract<PendingMediaRecord, { kind: 'crop' | 'annotate' }>;
 
 export function createDerivativeUploads(deps: DerivativeDeps): (inspectionId: string, rec: Derivative, doc: Y.Doc | null) => Promise<DerivativeResult> {
   const fail = (error: string): DerivativeResult => ({ ok: false, error });
-
-  /** A refusal of the file itself: the editor words it from the stable code, and `permanent` says nothing is left waiting. */
-  const refusedFile = (code: 'TOO_LARGE' | 'UNSUPPORTED_TYPE'): DerivativeResult => ({ ok: false, error: code, permanent: true });
-
-  /** The reasons the device store can fail for that are about the disk or the database, not about the record. */
-  function isStoreTrouble(error: unknown): boolean {
-    return isMediaError(error) && (error.code === 'WRITE_FAILED' || error.code === 'DB_FAILED' || error.code === 'DISK_FULL');
-  }
 
   async function removeRow(pendingId: string): Promise<void> {
     try {
@@ -58,17 +49,10 @@ export function createDerivativeUploads(deps: DerivativeDeps): (inspectionId: st
         await deps.store.put(rec);
         stored = true;
       } catch (error) {
-        if (!isMediaError(error)) return fail(MESSAGES.photoNotPrepared);
-        switch (error.code) {
-          case 'TOO_LARGE':
-          case 'UNSUPPORTED_TYPE':
-            return refusedFile(error.code);
-          case 'EMPTY':
-            return fail(MESSAGES.photoNotPrepared);
-          default:
-            if (!isStoreTrouble(error)) return fail(MESSAGES.photoNotPrepared);
-            break;
-        }
+        const failure = classifyMediaFailure(error);
+        if (failure.kind === 'refused-file') return refusedFileResult(failure.code);
+        if (!isStoreTrouble(error)) return fail(MESSAGES.photoNotPrepared);
+        // Store trouble: nothing is kept, the foreground send is the only chance.
       }
     } else if (existing.inspectionId !== inspectionId || existing.kind !== rec.kind) {
       // The id belongs to another record: nothing here may be sent or removed under it.

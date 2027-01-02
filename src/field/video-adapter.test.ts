@@ -168,11 +168,11 @@ describe('recording with a connection (R2)', () => {
     expect((await s.adapter.video.uploadPoster(INSPECTION, ticket, new Blob(['p']))).ok).toBe(false);
   });
 
-  it('finalize that lost its answer says the outcome is unknown; a refusal carries the server sentence', async () => {
+  it('finalize that lost its answer says the outcome is unknown; a refusal carries the fixed sentence', async () => {
     const lost = await setup({ answers: [{ kind: 'problem', problem: 'unknown' }] });
     expect(await lost.adapter.video.finalize(INSPECTION, { provider: 'r2', mediaId: 'm1', r2Key: R2_KEY })).toEqual({ ok: false, error: MESSAGES.outcomeUnknown });
     const refused = await setup({ answers: [reply(400, { error: { message: 'The video service is out of quota.' } })] });
-    expect(await refused.adapter.video.finalize(INSPECTION, { provider: 'r2', mediaId: 'm1', r2Key: R2_KEY })).toEqual({ ok: false, error: 'The video service is out of quota.' });
+    expect(await refused.adapter.video.finalize(INSPECTION, { provider: 'r2', mediaId: 'm1', r2Key: R2_KEY })).toEqual({ ok: false, error: MESSAGES.requestFailed });
   });
 });
 

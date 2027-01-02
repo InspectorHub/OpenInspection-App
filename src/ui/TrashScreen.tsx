@@ -8,8 +8,10 @@ import { fill, useAppearance, useShellStrings } from './shell-strings';
 import { useBackHandler } from './use-back-handler';
 import { useOnline } from './worklist/useOnline';
 
+export type TrashApi = Pick<HubApi, 'listTrash' | 'restoreTrashed' | 'purgeTrashed'>;
+
 export interface TrashScreenProps {
-  api: HubApi;
+  api: TrashApi;
   onBack(): void;
   network: Pick<Network, 'online' | 'onChange'>;
 }

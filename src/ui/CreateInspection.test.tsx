@@ -3,13 +3,12 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { HubApi } from '../hub/api';
-import { CreateInspection } from './CreateInspection';
+import { CreateInspection, type CreateInspectionApi } from './CreateInspection';
 import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
-function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+function fakeApi(overrides: Partial<CreateInspectionApi> = {}): CreateInspectionApi {
   return {
     listTemplates: vi.fn(() =>
       Promise.resolve([
@@ -21,7 +20,7 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
     searchContacts: vi.fn(() => Promise.resolve([{ id: 'c1', name: 'Jane Doe', email: 'jane@example.test', phone: null }])),
     createInspection: vi.fn(() => Promise.resolve({ id: 'insp-new' })),
     ...overrides,
-  } as unknown as HubApi;
+  };
 }
 
 describe('CreateInspection', () => {

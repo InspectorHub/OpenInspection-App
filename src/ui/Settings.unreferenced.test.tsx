@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OfflineStack } from '../app/offline-stack';
+import type { SettingsStack } from './Settings';
 import { createSignedInWorld } from '../app/test-support/world';
 import type { MediaRow } from '../media/store';
 import { open, stackWith } from './test-support/settings-world';
@@ -11,11 +11,11 @@ afterEach(cleanup);
 
 const uploaded: MediaRow = { pendingId: 'p1', inspectionId: 'i1', kind: 'photo', path: 'media/p1.jpg', contentType: 'image/jpeg', meta: '{}', state: 'uploaded', attempts: 0, uploadedKey: 'k/p1', createdAt: 1 };
 
-function stackWithStranded(): OfflineStack {
+function stackWithStranded(): SettingsStack {
   const base = stackWith();
   const mediaReconciler = { idle: () => Promise.resolve(), recheckMissing: vi.fn(), countUnreferenced: () => 1, removeUnreferenced: () => Promise.resolve({ removed: 1, attached: 0, skipped: 0 }) };
   const store = { listRows: () => Promise.resolve([uploaded]) };
-  return { ...base, mediaReconciler, store } as unknown as OfflineStack;
+  return { ...base, mediaReconciler, store };
 }
 
 describe('Settings: photos that reached the server but were never attached', () => {

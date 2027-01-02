@@ -116,8 +116,8 @@ async function loadScope(deps: CommandDeps, inspectionId: string, scope: string)
   if (scope === '') return { ok: false };
   try {
     return { ok: true, data: { scope, results: await deps.loadScope(inspectionId, scope) } };
-  } catch (error) {
-    return failure(error instanceof Error && error.message !== '' ? error.message : MESSAGES.unavailable);
+  } catch {
+    return failure(MESSAGES.unavailable);
   }
 }
 

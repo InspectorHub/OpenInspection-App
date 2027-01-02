@@ -9,12 +9,12 @@ export const NOTIFICATIONS_OFF =
   'Notifications are off for this app. Android keeps uploads running in the background and shows them as a notification, and a client message or a new booking cannot reach a closed app. To turn them on, open Android Settings, then Apps, InspectorHub, Notifications.';
 export const NOTIFICATIONS_OPEN =
   'Android shows a notification while photos upload in the background, and notifications let a client message or a new booking reach a closed app. Turn them on to see both.';
-export const NOTIFICATIONS_OFF_IOS =
+const NOTIFICATIONS_OFF_IOS =
   'Notifications are off for this app, so a client message or a new booking cannot reach a closed app. To turn them on, open Settings, then Notifications, InspectorHub.';
-export const NOTIFICATIONS_OPEN_IOS =
+const NOTIFICATIONS_OPEN_IOS =
   'Notifications let a client message or a new booking reach a closed app. Turn them on to hear about both.';
 export const PUSH_ON = 'Push notifications are on for this device.';
-export const PUSH_REGISTERING = 'Registering this device for push notifications…';
+const PUSH_REGISTERING = 'Registering this device for push notifications…';
 export const PUSH_SERVER_NOT_CONFIGURED =
   'This device is registered, but this server is not set up to send push notifications yet, so nothing will arrive while the app is closed. Messages still arrive in the app.';
 export const PUSH_REGISTRATION_FAILED =

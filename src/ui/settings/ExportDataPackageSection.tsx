@@ -22,6 +22,20 @@ export interface ExportDataPackageSectionProps {
 
 type Phase = 'idle' | 'prompting' | 'running' | 'done' | 'error';
 
+/** A main-process error code is never shown as written; each known code gets its fixed sentence. */
+function exportErrorText(code: string): string {
+  switch (code) {
+    case 'step-up-failed':
+      return 'That password was not accepted. Check it and try again.';
+    case 'not-signed-in':
+      return 'A password and an active sign-in are required.';
+    default:
+      return 'The export could not be completed. Try again.';
+  }
+}
+
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
 export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [password, setPassword] = useState('');
@@ -45,7 +59,7 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
           if (event.progress.estimate) setEstimate(event.progress.estimate);
         }
         else if (event.kind === 'done') { setResult(event.result); setAcknowledged(false); setPhase('done'); }
-        else { setError(event.code); setPhase('error'); }
+        else { setError(exportErrorText(event.code)); setPhase('error'); }
       });
     } catch {
       // Not inside the desktop client (e.g. a Capacitor build); section is inert.
@@ -95,14 +109,21 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
         Complete data package
       </h2>
       <p className="text-sm text-ih-fg-2">
-        Export everything for this company — including photos, signed records and reports — to a folder you choose.
-        The export runs on this computer; the file is plaintext and contains personal information, so store it securely.
+        Export everything for this company — including photos, signed records and reports — into this app's data
+        folder on this computer. The file is plaintext and contains personal information, so move it somewhere
+        secure and delete the copy here; clearing local data removes it.
       </p>
 
       {phase === 'idle' && <Button onClick={() => setPhase('prompting')}>Start export</Button>}
 
       {phase === 'prompting' && (
-        <div className="flex flex-col gap-2">
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
           <label htmlFor="dp-step-up" className="text-sm text-ih-fg-2">Re-enter your password to confirm</label>
           <input
             id="dp-step-up"
@@ -113,10 +134,10 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
             onChange={(e) => setPassword(e.target.value)}
           />
           <div className="flex gap-2">
-            <Button onClick={() => void submit()}>Confirm</Button>
+            <Button type="submit">Confirm</Button>
             <Button variant="secondary" onClick={() => { setPhase('idle'); setPassword(''); }}>Cancel</Button>
           </div>
-        </div>
+        </form>
       )}
 
       {phase === 'running' && (
@@ -147,13 +168,13 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
           <p>Export complete.</p>
           <p className="break-all">Folder: {result.outputDir}</p>
           <p className="break-all">Manifest SHA-256: {result.manifestSha256}</p>
-          <p>{result.rows} rows, {result.media} media, {result.excluded.length} excluded.</p>
+          <p>{count(result.rows, 'row', 'rows')}, {count(result.media, 'media file', 'media files')}, {count(result.excluded.length, 'item', 'items')} excluded.</p>
           {result.excluded.length > 0 && (
             <div className="flex flex-col gap-1">
               <p>Review the items that could not be included:</p>
               <ul className="list-disc pl-5">
                 {result.excluded.map((item, i) => (
-                  <li key={i}>{item.table}: {item.reason}</li>
+                  <li key={i}>{item.table}: could not be included</li>
                 ))}
               </ul>
               <label className="flex items-center gap-2">
@@ -181,7 +202,7 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
 
       {phase === 'error' && (
         <div role="alert" className="flex flex-col gap-2">
-          <p className="text-sm text-ih-bad-fg">Export could not complete: {error || 'unknown error'}.</p>
+          <p className="text-sm text-ih-bad-fg">{error || 'The export could not be completed. Try again.'}</p>
           <Button onClick={() => setPhase('prompting')}>Try again</Button>
         </div>
       )}

@@ -1,5 +1,5 @@
 import type { CommandResult, FieldResources, VideoUploadTicket } from '@inspectorhub/field-ui';
-import { MediaError, isMediaError } from '../media/errors';
+import { MediaError } from '../media/errors';
 import type { ResolveResult } from '../media/pending-doc';
 import type { MediaStore } from '../media/store';
 import { resolveRelocatableUploadUrl } from '../media/upload-kinds';
@@ -7,7 +7,8 @@ import { blobVideoSource, type ResolveVideo } from '../media/video';
 import type { IsBlocked } from '../offline/blocked';
 import type { Clock } from '../platform/clock';
 import { apiPath, type Api, type ApiOutcome } from './api-client';
-import { bodyData, isRec, isSuccess, problemResult, serverMessage } from './commands-shared';
+import { bodyData, isRec, isSuccess, problemResult, refusalSentence } from './commands-shared';
+import { classifyMediaFailure } from './media-failure';
 import { MESSAGES, blockedOf, failureOf, needsConnectionResult } from './messages';
 
 /**
@@ -58,27 +59,22 @@ const LOCAL_TICKET_URL = 'device://clip-on-this-device';
 
 type Fail = CommandResult<never>;
 
-/** The sentence for a request that did not succeed: the server's own when it wrote one, else the usual one for the status. */
+/** The fixed sentence for a request that did not succeed, chosen by code/status; server-written text is never shown. */
 function refusal(outcome: ApiOutcome, fallback: string = MESSAGES.requestFailed): Fail {
   if (outcome.kind === 'problem') return failureOf(problemResult(outcome.problem).error ?? fallback);
   if (isSuccess(outcome.status)) return failureOf(fallback);
-  const written = serverMessage(outcome.json);
-  if (written !== undefined) return failureOf(written);
-  if (outcome.status === 403) return failureOf(MESSAGES.forbidden);
   if (outcome.status === 413) return failureOf(MESSAGES.videoTooLarge);
-  return failureOf(fallback);
+  return failureOf(refusalSentence(outcome.json, outcome.status, fallback));
 }
 
 function storeFailure(error: unknown): Fail {
-  if (!isMediaError(error)) return failureOf(MESSAGES.videoNotPrepared);
-  switch (error.code) {
-    case 'TOO_LARGE':
-      return failureOf(MESSAGES.videoTooLarge);
-    case 'UNSUPPORTED_TYPE':
-      return failureOf(MESSAGES.videoTypeUnsupported);
-    case 'BLOCKED':
+  const failure = classifyMediaFailure(error);
+  switch (failure.kind) {
+    case 'refused-file':
+      return failureOf(failure.code === 'TOO_LARGE' ? MESSAGES.videoTooLarge : MESSAGES.videoTypeUnsupported);
+    case 'blocked':
       return blockedOf();
-    case 'DISK_FULL':
+    case 'disk-full':
       return failureOf(MESSAGES.videoDiskFull);
     default:
       return failureOf(MESSAGES.videoNotPrepared);

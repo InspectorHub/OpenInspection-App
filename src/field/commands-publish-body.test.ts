@@ -72,7 +72,7 @@ describe('execute: publish answer', () => {
     expect(await createExecutor(deps())('i1', { type: 'publish' })).toEqual({ ok: true, data: { unchangedSinceVersion: 3 } });
   });
 
-  it('a refusal because the report is published says so in the server sentence and is not ok', async () => {
+  it('a refusal because the report is published says so in the fixed sentence and is not ok', async () => {
     api = scriptedApi(reply(409, { success: false, error: { code: 'REPORT_PUBLISHED', message: 'This report is published. Choose Edit and republish first.' } }));
     const result = await createExecutor(deps())('i1', { type: 'publish' });
     expect(result.ok).toBe(false);

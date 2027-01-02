@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HubError, type HubApi } from '../hub/api';
-import { MessagesScreen } from './MessagesScreen';
+import { HubError } from '../hub/api';
+import { MessagesScreen, type MessagesApi } from './MessagesScreen';
 import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
-function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+function fakeApi(overrides: Partial<MessagesApi> = {}): MessagesApi {
   return {
     listThreads: vi.fn(() =>
       Promise.resolve([
@@ -50,7 +50,7 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
     ),
     downloadMessageAttachment: vi.fn(() => Promise.resolve(new Uint8Array([1, 2, 3]))),
     ...overrides,
-  } as unknown as HubApi;
+  };
 }
 
 describe('MessagesScreen', () => {
@@ -124,5 +124,53 @@ describe('MessagesScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText(/You are offline/)).toBeInTheDocument();
     expect(api.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('MessagesScreen stale loads', () => {
+  it('a slow thread load never paints over the thread opened after it', async () => {
+    const user = userEvent.setup();
+    let resolveFirst: ((value: Awaited<ReturnType<MessagesApi['getThread']>>) => void) | undefined;
+    const thread = (contactId: string, name: string, body: string) => ({
+      contactId,
+      contactName: name,
+      contactEmail: `${contactId}@example.test`,
+      messages: [
+        {
+          id: `m-${contactId}`,
+          inspectionId: 'i1',
+          propertyAddress: '1 Main St',
+          fromRole: 'client' as const,
+          fromName: name,
+          body,
+          attachments: [],
+          createdAt: 1,
+          readAt: null,
+        },
+      ],
+    });
+    const api = fakeApi({
+      listThreads: vi.fn(() =>
+        Promise.resolve([
+          { contactId: 'c1', contactName: 'Jane Doe', contactEmail: 'c1@example.test', lastBody: 'first', lastFromRole: 'client' as const, lastAt: 1, unread: 0 },
+          { contactId: 'c2', contactName: 'Sam Agent', contactEmail: 'c2@example.test', lastBody: 'second', lastFromRole: 'client' as const, lastAt: 2, unread: 0 },
+        ]),
+      ),
+      getThread: vi.fn((contactId: string) =>
+        contactId === 'c1'
+          ? new Promise<Awaited<ReturnType<MessagesApi['getThread']>>>((resolve) => {
+              resolveFirst = resolve;
+            })
+          : Promise.resolve(thread('c2', 'Sam Agent', 'second thread body')),
+      ),
+    });
+    render(<MessagesScreen network={onlineNetwork} api={api} initialContactId="c1" />);
+    await user.click(screen.getByRole('button', { name: /Back/ }));
+    await user.click(await screen.findByRole('button', { name: /Sam Agent/ }));
+    expect(await screen.findByRole('heading', { name: 'Sam Agent' })).toBeInTheDocument();
+    expect(screen.getByText('second thread body')).toBeInTheDocument();
+    await act(async () => resolveFirst?.(thread('c1', 'Jane Doe', 'first thread body')));
+    expect(screen.getByRole('heading', { name: 'Sam Agent' })).toBeInTheDocument();
+    expect(screen.queryByText('first thread body')).toBeNull();
   });
 });

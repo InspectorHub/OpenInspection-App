@@ -13,8 +13,10 @@ import { useBackHandler } from './use-back-handler';
 import { useOnline } from './worklist/useOnline';
 import type { Network } from '../platform/network';
 
+export type AgreementSignApi = Pick<HubApi, 'getAgreement' | 'signAgreement'>;
+
 export interface AgreementSignProps {
-  api: HubApi;
+  api: AgreementSignApi;
   inspectionId: string;
   onBack(): void;
   /** Called after a signature is recorded, so the detail behind can refresh its gate. */

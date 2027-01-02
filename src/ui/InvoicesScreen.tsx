@@ -21,8 +21,10 @@ import { fill, useAppearance, useShellStrings, type ShellStrings } from './shell
 import { useBackHandler } from './use-back-handler';
 import { useOnline } from './worklist/useOnline';
 
+export type InvoicesApi = Pick<HubApi, 'listInvoices' | 'getDetail' | 'requestPayment' | 'getFinanceContext' | 'listInvoicePayments' | 'recordInvoicePayment' | 'correctInvoicePayment'>;
+
 export interface InvoicesScreenProps {
-  api: HubApi;
+  api: InvoicesApi;
   onBack(): void;
   onOpenDetail(inspectionId: string): void;
   network: Pick<Network, 'online' | 'onChange'>;
@@ -33,7 +35,7 @@ export interface InvoicesScreenProps {
 const FILTERS = ['all', 'draft', 'sent', 'partial', 'paid', 'void'] as const;
 type InvoiceFilter = (typeof FILTERS)[number];
 
-export function invoiceStatusLabel(status: string, strings: ShellStrings): string {
+function invoiceStatusLabel(status: string, strings: ShellStrings): string {
   switch (status) {
     case 'draft':
       return strings.invoiceStatusDraft;
@@ -46,7 +48,7 @@ export function invoiceStatusLabel(status: string, strings: ShellStrings): strin
     case 'void':
       return strings.invoiceStatusVoid;
     default:
-      return status;
+      return strings.statusUnknown;
   }
 }
 

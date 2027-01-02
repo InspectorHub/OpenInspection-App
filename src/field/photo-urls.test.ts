@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryFiles } from '../app/test-support/memory-files';
 import { createMediaStore } from '../media/store';
 import { createMediaWorld, INSPECTION, photoRecord } from '../media/test-support/fakes';
-import { createMemoryPhotoIndex, createPhotoUrls, indexUploadedRows, isPhotoPlaceholder, PHOTO_PLACEHOLDER_URL } from './photo-urls';
+import { createMemoryPhotoIndex, createPhotoUrls, indexUploadedRows, PHOTO_PLACEHOLDER_URL } from './photo-urls';
 
 const TENANT = 'tenant-1';
 const KEY = `${TENANT}/inspections/${INSPECTION}/photos/p1.jpg`;
@@ -30,8 +30,7 @@ describe('photo urls', () => {
     const photo = createPhotoUrls({ tenantId: TENANT, index: createMemoryPhotoIndex() });
     const url = photo(INSPECTION, KEY);
     expect(url).toBe(PHOTO_PLACEHOLDER_URL);
-    expect(isPhotoPlaceholder(url)).toBe(true);
-    expect(isPhotoPlaceholder(LOCAL)).toBe(false);
+    expect(url).not.toBe(LOCAL);
     expect(url).not.toContain('/api/');
     expect(url).not.toMatch(/token|key=/i);
   });

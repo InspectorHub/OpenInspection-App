@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { IdentityBlock } from './IdentityBlock';
 import { Body, Button, Heading, Screen } from './kit';
 import { fill, useShellStrings } from './shell-strings';
 
@@ -47,12 +48,7 @@ export function MoreScreen({ roleLabel, origin, onSettings, onContacts, onNotifi
         </Button>
       </div>
       <Body>{strings.moreSettingsHint}</Body>
-      <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-base">
-        <dt className="text-ih-fg-3">{strings.role}</dt>
-        <dd className="text-ih-fg-1">{roleLabel}</dd>
-        <dt className="text-ih-fg-3">{strings.server}</dt>
-        <dd className="break-all font-ih-mono text-sm text-ih-fg-1">{origin}</dd>
-      </dl>
+      <IdentityBlock roleLabel={roleLabel} origin={origin} />
       {signOut}
     </Screen>
   );

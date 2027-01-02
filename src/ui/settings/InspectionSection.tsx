@@ -9,11 +9,11 @@ export const AUTO_ADVANCE_LEGEND = 'Auto-advance after rating';
 export const AUTO_ADVANCE_KEYBOARD = 'Keyboard rating only (1-5 speed-scans; taps stay on the item)';
 export const AUTO_ADVANCE_ALWAYS = 'Always (taps and keyboard both advance)';
 export const AUTO_ADVANCE_OFF = 'Never (always stay on the item)';
-export const AUTO_ADVANCE_NOTE = 'Defect and Monitor-style ratings always stay on the item and focus Notes so you can describe the finding.';
+const AUTO_ADVANCE_NOTE = 'Defect and Monitor-style ratings always stay on the item and focus Notes so you can describe the finding.';
 export const COMPANY_WIDE = 'This applies to everyone in your company, not only to this device.';
 export const ONLY_OWNER_OR_MANAGER = 'Only an owner or manager can change this. If it needs changing, ask one of them.';
 export const PREFS_PENDING_NOTE = 'Saved on this device. It will update your company when you are back online.';
-export const PREFS_SAVE_FAILED = 'The setting was not saved. Try again.';
+const PREFS_SAVE_FAILED = 'The setting was not saved. Try again.';
 
 type AutoAdvance = InspectionPrefs['autoAdvance'];
 
@@ -30,7 +30,7 @@ export interface InspectionSectionProps {
 }
 
 /** Only an owner or manager may change a setting that applies to the whole company. An inspector sees the current value and who can change it. */
-export function canChangeCompanyPrefs(role: string): boolean {
+function canChangeCompanyPrefs(role: string): boolean {
   return role === 'owner' || role === 'manager';
 }
 

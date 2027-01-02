@@ -3,7 +3,7 @@ import type { NotifyOptions, NotifyVariant } from '@inspectorhub/field-ui';
 import type { TimerPort } from '../collab/timers';
 
 /** How long a message stays when the editor does not ask for another time. */
-export const TOAST_MS = 4000;
+const TOAST_MS = 4000;
 
 const TONE: Record<NotifyVariant, string> = {
   info: 'bg-ih-info-bg text-ih-info-fg',

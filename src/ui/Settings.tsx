@@ -3,7 +3,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { AppServices } from '../app/compose';
 import { signOutDevice } from '../app/sign-out';
 import { clientPolicy, factsFor } from '../app/client-state';
-import type { OfflineStack } from '../app/offline-stack';
 import { useClientState } from '../app/use-client-state';
 import type { TimerPort } from '../collab/timers';
 import { ClearLocalDataControl } from './ClearLocalDataControl';
@@ -20,10 +19,10 @@ import { ImportEntry } from './settings/ImportEntry';
 import { ExportDataPackageSection } from './settings/ExportDataPackageSection';
 import { ImportDataPackageSection } from './settings/ImportDataPackageSection';
 import { MoveDataPackageSection } from './settings/MoveDataPackageSection';
-import { InspectionSection } from './settings/InspectionSection';
+import { InspectionSection, type InspectionSectionProps } from './settings/InspectionSection';
 import { NotificationsSection } from './settings/NotificationsSection';
-import { SyncSection } from './settings/SyncSection';
-import { UnreferencedPhotosSection } from './settings/UnreferencedPhotosSection';
+import { SyncSection, type SyncStack } from './settings/SyncSection';
+import { UnreferencedPhotosSection, type UnreferencedPhotosSectionProps } from './settings/UnreferencedPhotosSection';
 import { SignOutControl } from './SignOutControl';
 import { useBackHandler } from './use-back-handler';
 import { useWaitingCount } from './use-waiting-count';
@@ -32,11 +31,18 @@ import type { Network } from '../platform/network';
 import { DesktopSettings } from './DesktopSettings';
 import type { DesktopSettingsPort } from '../desktop/updater-port';
 
+/** Only the members Settings and its sections actually call, each narrowed to the methods they use. */
+export type SettingsStack = SyncStack & {
+  prefs: InspectionSectionProps['prefs'];
+  store: UnreferencedPhotosSectionProps['store'];
+  mediaReconciler: UnreferencedPhotosSectionProps['reconciler'];
+};
+
 export interface SettingsProps {
   services: AppServices;
   origin: string;
   /** The live offline stack of this session, or null where there is none. */
-  stack: OfflineStack | null;
+  stack: SettingsStack | null;
   /** The signed-in person's role, as the server supplied it; it gates the company-wide settings. */
   role: string;
   /** Back to the work list. */

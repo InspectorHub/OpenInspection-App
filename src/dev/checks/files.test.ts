@@ -85,6 +85,17 @@ describe('sanitizeMessage', () => {
     expect(out.length).toBeGreaterThan(80);
   });
 
+  it('strips absolute Android, iOS, file-url and Windows paths, keeping only the fixed words', () => {
+    expect(sanitizeMessage('File does not exist: /data/user/0/io.inspectorhub.app/files/media/diag-missing.jpg')).toBe(
+      'File does not exist: <path>',
+    );
+    expect(
+      sanitizeMessage('stat failed for /var/mobile/Containers/Data/Application/ABC-123/Documents/media/diag-missing.jpg (code 2)'),
+    ).toBe('stat failed for <path> (code 2)');
+    expect(sanitizeMessage('missing file:///data/user/0/app/cache/diag-cache.bin')).toBe('missing <path>');
+    expect(sanitizeMessage('missing C:\\Users\\chan\\AppData\\diag-missing.jpg')).toBe('missing <path>');
+  });
+
   it('control: a longer message is cut at the limit, and non-printable characters become ?', () => {
     expect(sanitizeMessage('y'.repeat(500))).toHaveLength(200);
     expect(sanitizeMessage('a\u00e9b')).toBe('a?b');

@@ -169,3 +169,35 @@ describe('ConfirmDialog returns focus to the button that opened it', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('elsewhere'));
   });
 });
+
+describe('ConfirmDialog focus trap', () => {
+  it('Tab cycles through focusable details before the action buttons, and wraps', async () => {
+    const user = userEvent.setup();
+    render(
+      <ConfirmDialog
+        {...base}
+        details={
+          <>
+            <button type="button">Retry</button>
+            <label>
+              <input type="checkbox" /> I understand
+            </label>
+          </>
+        }
+      />,
+    );
+    // Cancel starts focused; it is the last focusable, so Tab wraps to the
+    // first details control instead of escaping or skipping the details.
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('checkbox')).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Go' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Go' })).toHaveFocus();
+  });
+});

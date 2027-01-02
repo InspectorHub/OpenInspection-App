@@ -40,7 +40,9 @@ import { OrdersScreen } from './OrdersScreen';
 import { TabBar, type WorkbenchTab } from './TabBar';
 import { useNativeTabBar } from './native-tab-bar';
 import { loadCapgoTabBar } from './capgo-tab-bar';
-import { useShellStrings } from './shell-strings';
+import { localizedRoleLabel, SHELL_STRINGS, useShellStrings, type ShellStrings } from './shell-strings';
+import { IdentityBlock } from './IdentityBlock';
+import { useSignedInNavigation } from './use-signed-in-navigation';
 
 // The editor and its libraries are a chunk of their own: the lock, sign-in and work-list screens do not load it. The chunk is part
 // of the app's assets, so opening it needs no network.
@@ -81,42 +83,26 @@ export interface SignedInProps {
   stackFailed?: boolean;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  owner: 'Owner',
-  manager: 'Manager',
-  inspector: 'Inspector',
-  staff: 'Office staff',
-};
-
-const UNKNOWN_ROLE_LABEL = 'Team member';
-
-/** The role is server-supplied text; only a fixed label of ours ever reaches the screen. */
-export function roleLabel(role: string): string {
-  return Object.hasOwn(ROLE_LABELS, role) ? (ROLE_LABELS[role] ?? UNKNOWN_ROLE_LABEL) : UNKNOWN_ROLE_LABEL;
+/** The role is server-supplied text; only a fixed localized label of ours ever reaches the screen. */
+export function roleLabel(role: string, strings?: ShellStrings): string {
+  return localizedRoleLabel(role, strings ?? SHELL_STRINGS.en);
 }
 
 /** The home of a signed-in device: the work list (where there is an offline stack), the account, and the sign-out contract. */
 export function SignedIn({ services, origin, identity, onSignedOut, onChangeServer, onWiping, timers, network, desktopSettings, diagnostics, onSignInAgain, scrollMemory, editingMemory, stackFailed = false }: SignedInProps) {
   const strings = useShellStrings();
-  const [view, setView] = useState<'home' | 'settings' | 'move'>('home');
-  // The workbench tabs. Work is the offline work list for field roles and the
-  // online order list for office staff; Settings lives under More and is also
-  // reachable from the work list header.
-  const [tab, setTab] = useState<WorkbenchTab>('work');
-  const [settingsFrom, setSettingsFrom] = useState<WorkbenchTab>('work');
-  // Pushed surfaces above the tabs: an inspection's detail page, and booking.
-  const [detailId, setDetailId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  // Pushed from More: contacts and the server's notifications. A contact can
-  // hand straight over to its conversation on the Messages tab.
-  const [moreSurface, setMoreSurface] = useState<'contacts' | 'notifications' | 'invoices' | 'trash' | 'account' | null>(null);
-  const [messageContactId, setMessageContactId] = useState<string | null>(null);
+  // Where the person is: view, tab and pushed surfaces, with their transitions.
+  const {
+    view, setView, tab, detailId, setDetailId, creating, setCreating,
+    moreSurface, setMoreSurface, messageContactId,
+    drawerOpen, setDrawerOpen, selectTab, openSettings: openSettingsView,
+    closeSettings: closeSettingsView, openSurface, messageContact, applyRoute,
+  } = useSignedInNavigation();
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   // Mobile workbench shell: the work-list snapshot feeds the overview, and the
   // drawer is a pushed surface above the tabs (the native bar hides while open).
   const [workSnapshot, setWorkSnapshot] = useState<WorkListSnapshot | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [profileEmail, setProfileEmail] = useState<string | null>(null);
   const isStaff = identity.role === 'staff';
   const hubApi = useMemo(
@@ -168,34 +154,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   const [pendingTap, setPendingTap] = useState<PushTap | null>(null);
   const taskSurfaceOpen = useRef(editingMemory?.current != null);
   const editingNow = useRef<string | null>(editingMemory?.current ?? null);
-  const applyTap = useCallback((tap: PushTap): void => {
-    const route = pushRouteOf(tap);
-    setCreating(false);
-    setDrawerOpen(false);
-    setView('home');
-    switch (route.kind) {
-      case 'inspection':
-        setMoreSurface(null);
-        setDetailId(route.inspectionId);
-        break;
-      case 'messages':
-        setDetailId(null);
-        setMoreSurface(null);
-        if (route.contactId !== null) setMessageContactId(route.contactId);
-        setTab('messages');
-        break;
-      case 'invoices':
-        setDetailId(null);
-        setTab('more');
-        setMoreSurface('invoices');
-        break;
-      case 'notifications':
-        setDetailId(null);
-        setTab('more');
-        setMoreSurface('notifications');
-        break;
-    }
-  }, []);
+  const applyTap = useCallback((tap: PushTap): void => applyRoute(pushRouteOf(tap)), [applyRoute]);
   // A tapped notification marks its in-app twin read and opens what it
   // names, routed by entity type; one that names nothing recognisable
   // lands on the notifications list. A foreground arrival only refreshes
@@ -266,8 +225,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
 
   function openSettings(from: WorkbenchTab = 'work'): void {
     listScrollY.current = window.scrollY;
-    setSettingsFrom(from);
-    setView('settings');
+    openSettingsView(from);
   }
 
   function openDetail(inspectionId: string): void {
@@ -297,11 +255,6 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   // to the WebView instead of swallowing touches. Other platforms keep the web
   // bar. It stays visible over pushed detail/list surfaces, as HIG expects, and
   // hides for task flows (editor, booking, settings).
-  const selectTab = (next: WorkbenchTab): void => {
-    setDetailId(null);
-    setMoreSurface(null);
-    setTab(next);
-  };
   const tabBarVisible = editing === null && !creating && view === 'home' && !importOpen && !drawerOpen;
   const nativeTabBar = useNativeTabBar({
     enabled: services.platform === 'ios' || services.platform === 'android',
@@ -328,9 +281,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   }, [view]);
 
   function closeSettings(): void {
-    leftSettings.current = settingsFrom === 'work';
-    setTab(settingsFrom);
-    setView('home');
+    leftSettings.current = closeSettingsView() === 'work';
   }
 
   const exportFlow = exporting !== null && (
@@ -392,7 +343,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       <>
         <InspectionDetail
           api={hubApi}
-          kv={services.kv}
+          cache={services.hubCache}
           origin={origin}
           inspectionId={detailId}
           role={identity.role}
@@ -424,11 +375,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
             setMoreSurface(null);
             openDetail(inspectionId);
           }}
-          onMessage={(contactId) => {
-            setMoreSurface(null);
-            setMessageContactId(contactId);
-            setTab('messages');
-          }}
+          onMessage={messageContact}
           network={network}
         />
         {prompt}
@@ -553,7 +500,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
   // Room for the fixed tab bar, so the last control is never under it.
   const tabSpacer = <div aria-hidden="true" className="h-20" />;
   const tenantName = workSnapshot?.company ?? null;
-  const openNotifications = () => { setTab('more'); setMoreSurface('notifications'); };
+  const openNotifications = () => openSurface('notifications');
   const header = (
     <MobileHeader
       tenantName={tenantName}
@@ -567,12 +514,12 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       open={drawerOpen}
       onClose={() => setDrawerOpen(false)}
       email={profileEmail}
-      roleLabel={roleLabel(identity.role)}
+      roleLabel={roleLabel(identity.role, strings)}
       tenantName={tenantName}
       unreadNotifications={unreadNotifications}
       kv={services.kv}
       onNavigate={selectTab}
-      onSurface={(surface) => { setTab('more'); setMoreSurface(surface); }}
+      onSurface={openSurface}
       onSettings={() => openSettings(tab)}
       onWeb={(path) => window.open(`${origin}${path}`, '_blank', 'noopener,noreferrer')}
       signOut={<SignOutControl services={services} origin={origin} onSignedOut={onSignedOut} />}
@@ -583,7 +530,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     return (
       <>
         {header}
-        <CalendarScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} network={network} />
+        <CalendarScreen api={hubApi} cache={services.hubCache} origin={origin} onOpenDetail={openDetail} network={network} />
         {tabSpacer}
         {tabBar}
         {drawer}
@@ -620,7 +567,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       <>
         {header}
         <MoreScreen
-          roleLabel={roleLabel(identity.role)}
+          roleLabel={roleLabel(identity.role, strings)}
           origin={origin}
           onContacts={() => setMoreSurface('contacts')}
           onNotifications={() => setMoreSurface('notifications')}
@@ -644,7 +591,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
     return (
       <>
         {header}
-        <OrdersScreen api={hubApi} kv={services.kv} origin={origin} onOpenDetail={openDetail} onCreate={() => setCreating(true)} />
+        <OrdersScreen api={hubApi} cache={services.hubCache} origin={origin} onOpenDetail={openDetail} onCreate={() => setCreating(true)} />
         {tabSpacer}
         {tabBar}
         {drawer}
@@ -687,14 +634,7 @@ export function SignedIn({ services, origin, identity, onSignedOut, onChangeServ
       ) : (
         <WorkList network={network} stack={stack} notices={notices} onOpenInspection={openInspection} onOpenDetail={openDetail} onSignInAgain={onSignInAgain} restoreScrollY={listScrollY.current} onSettings={() => openSettings('work')} settingsRef={settingsTrigger} onExportAll={() => setExporting({})} onExport={(inspectionId) => setExporting({ only: [inspectionId] })} onSnapshot={setWorkSnapshot} />
       )}
-      <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-base">
-        <dt className="text-ih-fg-3">Role</dt>
-        <dd data-testid="identity-role" className="text-ih-fg-1">
-          {roleLabel(identity.role)}
-        </dd>
-        <dt className="text-ih-fg-3">Server</dt>
-        <dd className="break-all font-ih-mono text-sm text-ih-fg-1">{origin}</dd>
-      </dl>
+      <IdentityBlock roleLabel={roleLabel(identity.role, strings)} origin={origin} />
       <Body>Signing out removes your sign-in from this device. Inspections, photos and anything not yet uploaded stay on the device.</Body>
       {stack === null && (
         <Button ref={settingsTrigger} variant="secondary" onClick={() => openSettings('work')}>

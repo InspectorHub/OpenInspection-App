@@ -104,14 +104,26 @@ export function Button({
   busy = false,
   disabled,
   className = '',
+  onClick,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean; ref?: Ref<HTMLButtonElement> }) {
+  // A busy button stays focusable (`aria-disabled`, clicks dropped) instead
+  // of becoming `disabled`, which would drop keyboard focus to the body
+  // mid-action and leave a screen reader with nothing to announce.
   return (
     <button
       type="button"
       className={`${BUTTON_BASE} ${VARIANT_CLASSES[variant]} ${busy ? BUSY : DISABLED} ${className}`}
-      disabled={disabled || busy}
+      disabled={disabled}
+      aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
+      onClick={(event) => {
+        if (busy) {
+          event.preventDefault();
+          return;
+        }
+        onClick?.(event);
+      }}
       {...rest}
     />
   );

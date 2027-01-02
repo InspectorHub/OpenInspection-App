@@ -87,6 +87,26 @@ describe('ImportDataPackageSection', () => {
     expect(h.revertImport).not.toHaveBeenCalled();
   });
 
+  it('Enter in the password field submits the form', async () => {
+    const h = withBridge();
+    render(<ImportDataPackageSection {...props} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose package file' }));
+    await waitFor(() => expect(h.pickPackage).toHaveBeenCalledTimes(1));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start import' }));
+    await userEvent.setup().type(screen.getByLabelText(/Re-enter your password/i), 'secret-pw{Enter}');
+    await waitFor(() => expect(h.startImport).toHaveBeenCalledTimes(1));
+    expect(h.startImport).toHaveBeenCalledWith(expect.objectContaining({ stepUpPassword: 'secret-pw' }));
+  });
+
+  it('shows a fixed sentence for an error code, never the code', async () => {
+    const h = withBridge();
+    render(<ImportDataPackageSection {...props} />);
+    await new Promise((r) => setTimeout(r, 0));
+    act(() => { h.emit({ kind: 'error', code: 'step-up-failed' }); });
+    expect(screen.getByRole('alert')).toHaveTextContent(/password was not accepted/i);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/step-up-failed/);
+  });
+
   it('shows rejected rows in the result', async () => {
     const h = withBridge();
     await reachDone(h);

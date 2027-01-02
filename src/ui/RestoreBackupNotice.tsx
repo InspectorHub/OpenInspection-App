@@ -36,8 +36,10 @@ function failureMessage(reason: 'missing' | 'not-stored' | 'blocked' | 'failed')
   }
 }
 
+export type RestoreBackupStack = Pick<OfflineStack, 'restoreNotices' | 'restoreBackup' | 'discardRestoreBackup'>;
+
 export interface RestoreBackupNoticeProps {
-  stack: OfflineStack;
+  stack: RestoreBackupStack;
   inspectionId: string;
   /**
    * The discard the editor's own discarded-copy notice (field-ui 0.12) is showing for this inspection, if any.

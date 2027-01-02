@@ -1,5 +1,5 @@
 import { apiPath, type Api } from './api-client';
-import { isSuccess, problemResult, serverMessage } from './commands-shared';
+import { isSuccess, problemResult, refusalSentence } from './commands-shared';
 import { MESSAGES } from './messages';
 
 export type ReopenOutcome =
@@ -26,6 +26,6 @@ export async function reopenReport(deps: ReopenDeps, inspectionId: string): Prom
     const failed = problemResult(res.problem, MESSAGES.reopenFailed);
     return { ok: false, error: failed.error ?? MESSAGES.reopenFailed };
   }
-  if (!isSuccess(res.status)) return { ok: false, error: serverMessage(res.json) ?? (res.status === 403 ? MESSAGES.forbidden : MESSAGES.reopenFailed) };
+  if (!isSuccess(res.status)) return { ok: false, error: refusalSentence(res.json, res.status, MESSAGES.reopenFailed) };
   return { ok: true, cacheCurrent: await deps.afterWrite(inspectionId) };
 }
