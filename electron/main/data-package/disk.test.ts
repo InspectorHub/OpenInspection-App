@@ -76,7 +76,7 @@ describe('clearDataPackageStaging', () => {
     };
     await clearDataPackageStaging(fs, '/userData/data-package');
     expect(removed).toHaveLength(3);
-    expect(removed.every((path) => path.startsWith('/userData/data-package'))).toBe(true);
+    expect(removed.every((path) => path.replaceAll('\\', '/').startsWith('/userData/data-package/'))).toBe(true);
   });
 
   it('a missing staging directory is already clear', async () => {

@@ -80,8 +80,8 @@ test('real safeStorage round-trip works and removes pre-existing broad ACL grant
   const value = `ipc-secret-${Date.now()}`;
   const persisted = await page.evaluate(async (secret) => {
     const bridge = Reflect.get(window, 'oiDesktop') as { secrets: { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void> } };
-    await bridge.secrets.set('e2e-secret', secret);
-    return bridge.secrets.get('e2e-secret');
+    await bridge.secrets.set('oi.push-token', secret);
+    return bridge.secrets.get('oi.push-token');
   }, value);
   expect(persisted).toBe(value);
 
