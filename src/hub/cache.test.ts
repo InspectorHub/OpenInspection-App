@@ -297,6 +297,35 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     ).resolves.not.toBeNull();
   });
 
+  it('a failed deletion does not stop the clear attempting the later rows, and the failure surfaces', async () => {
+    await signInAs('alice');
+    const stuckKey = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    const failingDb: Db = {
+      ...db,
+      run: async (sql, params) => {
+        if (sql.startsWith('DELETE FROM device_state') && typeof params?.[0] === 'string' && params[0].endsWith(stuckKey)) {
+          throw new Error('row locked');
+        }
+        return db.run(sql, params);
+      },
+    };
+    const cache = createHubReadCache(failingDb);
+    await writeNow(cache, stuckKey, [ENTRY], 1000);
+    await writeNow(cache, scheduleCacheKey(ORIGIN, '2026-12-27', '2027-01-02'), [ENTRY], 1000);
+    await writeNow(cache, detailCacheKey(ORIGIN, 'insp-1'), DETAIL, 1000);
+    await writeNow(cache, scheduleCacheKey('https://keep.test', '2026-12-20', '2026-12-26'), [ENTRY], 1000, 'https://keep.test');
+    // The clear rejects with the deletion failure — after attempting
+    // every matching row, not at the first failure.
+    await expect(cache.clearForOrigins([ORIGIN])).rejects.toThrow('row locked');
+    const remaining = await db.query<{ key: string }>(
+      "SELECT key FROM device_state WHERE substr(key, 1, 10) = 'hub_cache:'",
+    );
+    // Only the row whose deletion failed and the other server's row stay.
+    expect(remaining).toHaveLength(2);
+    expect(remaining.some(({ key }) => key.endsWith(stuckKey))).toBe(true);
+    expect(remaining.some(({ key }) => key.includes(encodeURIComponent('https://keep.test').replaceAll('.', '%2E')))).toBe(true);
+  });
+
   it('a read started before sign-out does not return the cleared answer', async () => {
     await signInAs('alice');
     // Hold the fetched row back: the clear lands after the row was read

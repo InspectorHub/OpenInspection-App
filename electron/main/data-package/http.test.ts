@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  abortJobBestEffort,
   classifyRetry,
   createDataPackageHttp,
   DataPackageHttpError,
@@ -199,6 +200,58 @@ describe('data-package http: request wrapper', () => {
     const http = createDataPackageHttp({ request: r.fn, timers: noTimers, redact: (s) => s, signal: controller.signal });
     await expect(http.request({ url: URL_OK, method: 'GET' })).rejects.toMatchObject({ code: 'cancelled' });
     expect(r.calls).toBe(0);
+  });
+
+  it('cleanup abort runs on its own signal and a throttled answer does not retry after the bound', async () => {
+    vi.useFakeTimers();
+    try {
+      const r = request(() => response({
+        status: 429,
+        headers: { get: (name: string) => (name.toLowerCase() === 'retry-after' ? '3600' : null) },
+      }));
+      let cleanupSignal: AbortSignal | undefined;
+      const pending = abortJobBestEffort(
+        (signal) => {
+          cleanupSignal = signal;
+          return createDataPackageHttp({ request: r.fn, timers: noTimers, redact: (s) => s, signal });
+        },
+        `${URL_OK}/job-1/abort`,
+        { Authorization: 'Bearer SECRET', 'X-Data-Job': 'JOBSECRET' },
+      );
+      for (let i = 0; i < 20 && r.calls === 0; i++) await Promise.resolve();
+      expect(r.calls).toBe(1); // the abort went out; the client is parked in the Retry-After sleep
+      expect(cleanupSignal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await pending; // resolves at the bound instead of waiting out the hour
+      expect(cleanupSignal?.aborted).toBe(true);
+      // No retry fires after the helper returned, however long we wait.
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(r.calls).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cleanup abort succeeds without aborting its signal and never throws on failure', async () => {
+    const r = request(() => response());
+    let cleanupSignal: AbortSignal | undefined;
+    await abortJobBestEffort(
+      (signal) => {
+        cleanupSignal = signal;
+        return createDataPackageHttp({ request: r.fn, timers: noTimers, redact: (s) => s, signal });
+      },
+      `${URL_OK}/job-1/abort`,
+      {},
+    );
+    expect(r.calls).toBe(1);
+    expect(cleanupSignal?.aborted).toBe(false);
+    // A failing cleanup request is swallowed, not propagated.
+    await expect(abortJobBestEffort(
+      () => ({ request: () => Promise.reject(new Error('socket hang up')) }),
+      `${URL_OK}/job-1/abort`,
+      {},
+    )).resolves.toBeUndefined();
   });
 
   it('re-logs through the injected redactor so header secrets never reach the log', async () => {

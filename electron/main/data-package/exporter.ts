@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { Zip, ZipDeflate } from 'fflate';
-import { abortJobBestEffort, type DataPackageHttp } from './http';
+import { abortJobBestEffort, type CleanupHttpFactory, type DataPackageHttp } from './http';
 import type { DataPackageEndpoints } from './config';
 import type { DataPackageStateHost, JobCheckpoint } from './state';
 import type { RowsDeps } from './rows';
@@ -18,6 +18,9 @@ import type { ExportFs, ExportCredentials, TableDescriptor, ProgressFn, Excluded
 
 export interface ExportRunnerDeps {
   readonly http: DataPackageHttp;
+  /** Builds a cleanup client on its own abort signal (see CleanupHttpFactory):
+   *  releasing a just-created job must survive the job's own cancellation. */
+  readonly cleanupHttp: CleanupHttpFactory;
   readonly endpoints: DataPackageEndpoints;
   readonly credentials: ExportCredentials;
   readonly state: DataPackageStateHost;
@@ -156,10 +159,27 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
     } catch (error) {
       // The just-created job exists only in memory now: abort it instead
       // of stranding its lease, and drop its token so host cleanup does
-      // not pair it with the previous checkpoint's job id.
-      await abortJobBestEffort(deps.http, deps.endpoints.abort(jobId), authHeaders(deps));
+      // not pair it with the previous checkpoint's job id. The cleanup
+      // client is independent of the job's signal, so a cancellation that
+      // landed during the failed save cannot skip the abort.
+      await abortJobBestEffort(deps.cleanupHttp, deps.endpoints.abort(jobId), authHeaders(deps));
       deps.credentials.jobToken = '';
       throw error;
+    }
+    if (existing) {
+      // The previous checkpoint was discarded (bound to another origin, or
+      // a legacy one with no recorded origin) and the replacement is now
+      // safely saved: its staging tree can never be resumed, so delete the
+      // plaintext shards/package files instead of orphaning them. Only
+      // after the save — until then the old checkpoint is still the only
+      // record of that staging. A locked entry must not fail the new
+      // export (host cleanup would abort the new job); clear-local-data
+      // wipes whatever remains.
+      try {
+        await deps.files.rm(join(deps.baseDir, existing.jobId), { recursive: true, force: true });
+      } catch {
+        deps.log('data-package-discarded-staging-remove-failed');
+      }
     }
   }
   // On resume, engine metadata comes from the persisted checkpoint (the resume

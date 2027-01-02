@@ -75,7 +75,13 @@ export async function startExportFromRenderer(deps: ExportHostDeps, req: StartEx
   const stepUpToken = await obtainStepUpToken(http, origin, req.bearer, req.stepUpPassword, req.stepUpCode);
 
   const runner: ExportRunnerDeps = {
-    http, endpoints, credentials, state: deps.state, files: deps.files,
+    http,
+    // Cleanup (releasing a just-created job) runs on its own abort signal,
+    // not the job's: a cancelled job's client would refuse the request.
+    cleanupHttp: (signal) => createDataPackageHttp({
+      request: (r) => transport(r), log: deps.log, redact: deps.redact, signal,
+    }),
+    endpoints, credentials, state: deps.state, files: deps.files,
     baseDir: deps.baseDir, now: deps.now, sleep: deps.sleep, log: deps.log, signal: deps.signal,
     binaryGet: async (r) => {
       if (deps.signal?.aborted) throw new Error('cancelled');
@@ -160,7 +166,7 @@ export async function startExportFromRenderer(deps: ExportHostDeps, req: StartEx
           // cleared below.
           if (jobId) {
             try {
-              await deps.files.rm?.(join(deps.baseDir, jobId), { recursive: true, force: true });
+              await deps.files.rm(join(deps.baseDir, jobId), { recursive: true, force: true });
             } catch { /* clear-local-data wipes whatever remains */ }
           }
           // The aborted/failed job must not be resumed on the next start:

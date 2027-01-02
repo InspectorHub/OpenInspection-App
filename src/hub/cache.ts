@@ -64,14 +64,16 @@ export interface HubReadCache {
    * Removes every saved answer for one server (sign-out) and retires every
    * scope captured for it so far, so an in-flight load cannot write its
    * answer back afterwards. The retirement happens when the clear starts,
-   * before the queued deletion runs. Best-effort.
+   * before the queued deletion runs. Every matching row is attempted; if
+   * any deletion fails the promise rejects with the first failure once
+   * the rest have been attempted, and the caller decides what that means.
    */
   clearForOrigin(origin: string): Promise<void>;
   /**
    * The same for several servers at once (clear-local-data, where the
    * remembered registrations are uncapped): every origin's scopes are
    * retired when the clear starts, and the stored rows are scanned once
-   * for the whole set instead of once per origin. Best-effort.
+   * for the whole set instead of once per origin.
    */
   clearForOrigins(origins: readonly string[]): Promise<void>;
 }
@@ -276,23 +278,29 @@ export function createHubReadCache(db: Db): HubReadCache {
     const unique = [...new Set(origins)];
     for (const origin of unique) tracker.invalidate(origin);
     return queue.run(async () => {
-      try {
-        // One scan for the whole set: the remembered registrations a
-        // clear enumerates are uncapped, so scanning per origin would
-        // repeat this full listing for every server ever signed in to.
-        const rows = await db.query<{ key: string }>(
-          'SELECT key FROM device_state WHERE substr(key, 1, ?) = ?',
-          [PREFIX.length, PREFIX],
-        );
-        for (const { key } of rows) {
-          // The scoped key is hub_cache:<account>:hub.<kind>.<encoded origin>.<rest>.
-          if (unique.some((origin) => keyBelongsToOrigin(key, origin))) {
-            await db.run('DELETE FROM device_state WHERE key = ?', [key]);
-          }
+      // One scan for the whole set: the remembered registrations a
+      // clear enumerates are uncapped, so scanning per origin would
+      // repeat this full listing for every server ever signed in to.
+      const rows = await db.query<{ key: string }>(
+        'SELECT key FROM device_state WHERE substr(key, 1, ?) = ?',
+        [PREFIX.length, PREFIX],
+      );
+      // A failed deletion must not stop the rest: every matching row is
+      // attempted, and the first failure is rethrown once the scan is
+      // done so the caller decides what it means (sign-out and
+      // clear-local-data both swallow it — the rows stay account-keyed
+      // and unreadable to anyone else, and the wipe deletes them anyway).
+      let failure: { error: unknown } | null = null;
+      for (const { key } of rows) {
+        // The scoped key is hub_cache:<account>:hub.<kind>.<encoded origin>.<rest>.
+        if (!unique.some((origin) => keyBelongsToOrigin(key, origin))) continue;
+        try {
+          await db.run('DELETE FROM device_state WHERE key = ?', [key]);
+        } catch (error) {
+          failure ??= { error };
         }
-      } catch {
-        // Best-effort: the rows stay account-keyed and unreadable to anyone else.
       }
+      if (failure !== null) throw failure.error;
     });
   };
   return {

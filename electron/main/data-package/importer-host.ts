@@ -89,10 +89,19 @@ export async function readWholeFile(path: string, maxBytes: number, signal?: Abo
   }
 }
 
-function runnerDeps(deps: ImportHostDeps, http: DataPackageHttp, req: StartImportRequest): ImportRunnerDeps {
+function runnerDeps(
+  deps: ImportHostDeps, http: DataPackageHttp, req: StartImportRequest,
+  transport: NonNullable<ImportHostDeps['transport']>,
+): ImportRunnerDeps {
   const origin = originOf(req.serverUrl);
   return {
-    http, endpoints: dataPackageEndpoints(origin), bearer: req.bearer,
+    http,
+    // Cleanup (releasing a just-created job) runs on its own abort signal,
+    // not the job's: a cancelled job's client would refuse the request.
+    cleanupHttp: (signal) => createDataPackageHttp({
+      request: (r) => transport(r), log: deps.log, redact: deps.redact, signal,
+    }),
+    endpoints: dataPackageEndpoints(origin), bearer: req.bearer,
     state: deps.state, now: deps.now, sleep: deps.sleep, log: deps.log, signal: deps.signal,
     readPackage: () => readWholeFile(req.packagePath, 4 * 1024 * 1024 * 1024, deps.signal),
     // Separate media volume files are resolved relative to the package file.
@@ -119,7 +128,7 @@ export async function startImportFromRenderer(deps: ImportHostDeps, req: StartIm
   const http = createDataPackageHttp({ request: (r) => transport(r), log: deps.log, redact: deps.redact, signal: deps.signal });
   const release = deps.power?.acquire();
   try {
-    return await runImport(runnerDeps(deps, http, req), {
+    return await runImport(runnerDeps(deps, http, req, transport), {
       deviceLabel: req.deviceLabel, clientKind: req.clientKind, onProgress: deps.onProgress,
     });
   } finally {
@@ -132,7 +141,7 @@ export async function revertImportFromRenderer(deps: ImportHostDeps, req: StartI
   const origin = originOf(req.serverUrl);
   const transport = deps.transport ?? createNodeDataPackageTransport();
   const http = createDataPackageHttp({ request: (r) => transport(r), log: deps.log, redact: deps.redact, signal: deps.signal });
-  const runner = runnerDeps(deps, http, req);
+  const runner = runnerDeps(deps, http, req, transport);
   // Keep the job live (no complete/state-clear) so revert has an active lease.
   const imported = await runImport(runner, {
     deviceLabel: req.deviceLabel, clientKind: req.clientKind,

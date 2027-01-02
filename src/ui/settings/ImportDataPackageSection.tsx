@@ -214,9 +214,14 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
     try {
       bearer = await props.getBearer();
     } catch {
+      // Cleared outside the active check: an error event consumed during
+      // the lookup already settled the panel and retired this operation,
+      // but nothing else clears `starting`, and the retry it offers would
+      // stay busy forever. No retry can have started meanwhile — the busy
+      // Confirm and disabled input block it until this clears.
+      setStarting(false);
       if (isActive()) {
         activeOp.current = null;
-        setStarting(false);
         setError(importErrorText('import-failed', strings));
         setPhase('error');
       }

@@ -40,11 +40,14 @@ async function makePackage(): Promise<Uint8Array> {
 }
 
 function memState(initial: JobCheckpoint | null = null): DataPackageStateHost & { saved: JobCheckpoint[]; cleared: boolean; clearCalls: number } {
+    // Stateful like the real host: save replaces the checkpoint and clear
+    // removes it, so a retry after a clear really starts from no checkpoint.
+    let current = initial;
     return {
         saved: [], cleared: false, clearCalls: 0,
-        async load() { return initial; },
-        async save(checkpoint) { this.saved.push(checkpoint); },
-        async clear() { this.clearCalls++; this.cleared = true; },
+        async load() { return current; },
+        async save(checkpoint) { this.saved.push(checkpoint); current = checkpoint; },
+        async clear() { this.clearCalls++; this.cleared = true; current = null; },
     };
 }
 
@@ -77,8 +80,13 @@ function fakeHttp(log: string[]): DataPackageHttp {
 
 async function deps(over: Partial<ImportRunnerDeps> = {}, log: string[] = []): Promise<ImportRunnerDeps> {
     const pkg = await makePackage();
+    const http = over.http ?? fakeHttp(log);
     return {
-        http: fakeHttp(log), endpoints: EP, bearer: 'bearer-secret', state: memState(),
+        http,
+        // Default cleanup delegates to the job http fake so existing abort
+        // assertions observe it; tests for signal independence override it.
+        cleanupHttp: () => http,
+        endpoints: EP, bearer: 'bearer-secret', state: memState(),
         now: () => 1700000000000, sleep: async () => {}, log: () => {},
         readPackage: async () => pkg, readVolume: async () => undefined,
         stepUp: async (action) => `stepup-${action}`,
@@ -230,6 +238,47 @@ describe('runImport', () => {
         expect(log.some((l) => l.includes('/import/batches'))).toBe(false);
     });
 
+    it('cancellation during the failed checkpoint save does not skip the cleanup abort', async () => {
+        const controller = new AbortController();
+        const log: string[] = [];
+        const inner = fakeHttp(log);
+        const cleanupPaths: string[] = [];
+        const cleanupSignals: AbortSignal[] = [];
+        const state = memState();
+        const d = await deps({
+            signal: controller.signal,
+            state: {
+                load: () => state.load(),
+                async save() { controller.abort(); throw new Error('disk full'); },
+                clear: () => state.clear(),
+            },
+            // The job client refuses once the job is cancelled, as the real one does.
+            http: {
+                async request(req) {
+                    if (controller.signal.aborted) throw new Error('cancelled');
+                    return inner.request(req);
+                },
+            },
+            cleanupHttp: (signal) => {
+                cleanupSignals.push(signal);
+                return {
+                    async request(req) {
+                        cleanupPaths.push(`${req.method} ${new URL(req.url).pathname}`);
+                        return inner.request(req);
+                    },
+                };
+            },
+        }, log);
+        await expect(runImport(d, { deviceLabel: 'desk-1', clientKind: 'windows' })).rejects.toThrow('disk full');
+        // The abort still went out, on the cleanup client's own (unaborted)
+        // signal, even though the job itself was cancelled.
+        expect(cleanupPaths).toEqual(['POST /api/admin/data-package/jobs/job-1/abort']);
+        expect(cleanupSignals).toHaveLength(1);
+        expect(cleanupSignals[0]).not.toBe(controller.signal);
+        expect(cleanupSignals[0]!.aborted).toBe(false);
+        expect(log.some((l) => l.includes('/import/batches'))).toBe(false);
+    });
+
     it('does not abort a resumed job when the checkpoint rewrite fails', async () => {
         const existing: JobCheckpoint = {
             jobId: 'job-old', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
@@ -280,7 +329,8 @@ describe('runImport', () => {
             new DataPackageHttpError('server', { status: 409, serverCode: 'JOB_LEASE_EXPIRED' }),
         ]) {
             const state = memState(existing);
-            const inner = fakeHttp([]);
+            const log: string[] = [];
+            const inner = fakeHttp(log);
             const d = await deps({
                 state,
                 http: {
@@ -289,10 +339,19 @@ describe('runImport', () => {
                         return inner.request(req);
                     },
                 },
-            }, []);
+            }, log);
             await expect(runImport(d, { deviceLabel: 'desk-1', clientKind: 'windows' })).rejects.toBe(refusal);
             expect(state.clearCalls).toBe(1);
             expect(state.cleared).toBe(true);
+            // The retry the clear exists for: with the checkpoint actually
+            // gone, a second import creates a fresh job instead of
+            // resuming (and being refused for) the dead one again.
+            log.length = 0;
+            const result = await runImport(d, { deviceLabel: 'desk-1', clientKind: 'windows' });
+            expect(result.jobId).toBe('job-1'); // newly created, not job-old
+            expect(log.some((l) => l.includes('/resume'))).toBe(false);
+            expect(log).toContain('POST /api/admin/data-package/jobs');
+            expect(state.saved.at(-1)).toMatchObject({ jobId: 'job-1', serverOrigin: ORIGIN });
         }
     });
 

@@ -138,6 +138,26 @@ describe('ExportDataPackageSection', () => {
     expect(h.startExport).toHaveBeenCalledWith(expect.objectContaining({ stepUpPassword: 'secret-pw' }));
   });
 
+  it('a busy-gate refusal shows the busy sentence, not the generic failure', async () => {
+    const h = withBridge();
+    // The job gate refuses before the handler runs: the call rejects with
+    // the closed `busy` code and no error event ever follows.
+    h.startExport.mockRejectedValueOnce(Object.assign(new Error('busy'), { code: 'busy' }));
+    render(<ExportDataPackageSection {...props} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start export' }));
+    await userEvent.setup().type(screen.getByLabelText(/Re-enter your password/i), 'pw');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(SHELL_STRINGS.en.packageJobBusy);
+    expect(alert).not.toHaveTextContent(SHELL_STRINGS.en.packageExportFailed);
+    // The panel is usable again: a retry reaches the export call.
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    await userEvent.setup().type(screen.getByLabelText(/Re-enter your password/i), 'pw');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(h.startExport).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('refuses to start when there is no bearer', async () => {
     withBridge();
     render(<ExportDataPackageSection {...props} getBearer={async () => null} />);

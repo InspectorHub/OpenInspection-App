@@ -28,6 +28,8 @@ function exportErrorText(code: string, strings: ShellStrings): string {
   switch (code) {
     case 'step-up-failed':
       return strings.packagePasswordNotAccepted;
+    case 'busy':
+      return strings.packageJobBusy;
     case 'not-signed-in':
       return strings.packageExportSignInRequired;
     default:
@@ -36,6 +38,14 @@ function exportErrorText(code: string, strings: ShellStrings): string {
 }
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** The closed IPC code a bridge rejection carries, when it carries one. */
+function rejectionCode(error: unknown): string | undefined {
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? (error as { code: unknown }).code
+    : undefined;
+  return typeof code === 'string' ? code : undefined;
+}
 
 export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
   const strings = useShellStrings();
@@ -74,8 +84,10 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
   const submit = async (): Promise<void> => {
     const secret = password;
     // Clear the secret from component state before any await — a rejected token
-    // fetch must not leave the password sitting in the input.
+    // fetch must not leave the password sitting in the input. The previous
+    // attempt's error code goes too, so this attempt cannot re-show it.
     setPassword('');
+    setErrorCode(null);
     try {
       const bearer = await props.getBearer();
       if (!bearer || secret.length === 0) {
@@ -91,9 +103,14 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
         serverUrl: props.origin, bearer, stepUpPassword: secret,
         deviceLabel: props.deviceLabel, clientKind: props.clientKind,
       });
-    } catch {
-      // The main process also emits an error event; keep the panel in error.
-      if (alive.current) setPhase('error');
+    } catch (error) {
+      if (!alive.current) return;
+      // A job failure also emits its specific error event, which sets the
+      // code; keep whatever it set. The job gate refusing a second job
+      // rejects as `busy` before the handler runs and no event follows,
+      // so the busy sentence has to come from the rejection itself.
+      if (rejectionCode(error) === 'busy') setErrorCode('busy');
+      setPhase('error');
     }
   };
 

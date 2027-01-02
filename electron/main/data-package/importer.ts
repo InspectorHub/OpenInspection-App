@@ -8,7 +8,7 @@
  * authority decision is re-scoped by the engine from the job token. The client
  * only ever sends data the engine validates again.
  */
-import { abortJobBestEffort, isDefinitiveJobRefusal, type DataPackageHttp } from './http';
+import { abortJobBestEffort, isDefinitiveJobRefusal, type CleanupHttpFactory, type DataPackageHttp } from './http';
 import type { DataPackageEndpoints } from './config';
 import type { DataPackageStateHost, JobCheckpoint } from './state';
 import { verifyPackage, type LocalPreview, type VerifyResult } from './preflight';
@@ -18,6 +18,9 @@ import type { ProgressFn } from './types';
 
 export interface ImportRunnerDeps {
   readonly http: DataPackageHttp;
+  /** Builds a cleanup client on its own abort signal (see CleanupHttpFactory):
+   *  releasing a just-created job must survive the job's own cancellation. */
+  readonly cleanupHttp: CleanupHttpFactory;
   readonly endpoints: DataPackageEndpoints;
   readonly bearer: string;
   readonly state: DataPackageStateHost;
@@ -226,7 +229,9 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
     // in memory: nothing can resume, revert or release it later, so abort
     // it now (best effort) instead of stranding its lease until TTL. A
     // resumed job keeps its previous checkpoint and stays recoverable.
-    if (!resumed) await abortJobBestEffort(deps.http, deps.endpoints.abort(jobId), headers(deps, jobToken));
+    // The cleanup client is independent of the job's signal, so a
+    // cancellation that landed during the failed save cannot skip it.
+    if (!resumed) await abortJobBestEffort(deps.cleanupHttp, deps.endpoints.abort(jobId), headers(deps, jobToken));
     throw error;
   }
 

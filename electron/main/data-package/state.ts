@@ -84,7 +84,11 @@ const timestamp = (v: unknown): v is number => typeof v === 'number' && Number.i
 
 /** A bare http(s) origin exactly as `new URL(...).origin` renders it: no path, query, fragment or credentials. */
 function isOrigin(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length > 256) return false;
+  // No length cap: the request path accepts any origin `new URL` parses
+  // (a maximal DNS name plus scheme and port already exceeds 256 chars),
+  // and a cap here would fail checkpoint persistence after the job was
+  // created on that server.
+  if (typeof value !== 'string') return false;
   try {
     const url = new URL(value);
     return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value;

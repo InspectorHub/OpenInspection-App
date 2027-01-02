@@ -224,6 +224,33 @@ describe('ImportDataPackageSection', () => {
     await waitFor(() => expect(h.startImport).toHaveBeenCalledTimes(1));
   });
 
+  it('an error event during the bearer lookup does not leave the retry busy when the lookup then rejects', async () => {
+    const h = withBridge();
+    let rejectBearer!: (error: Error) => void;
+    const getBearer = vi.fn()
+      .mockImplementationOnce(() => new Promise<string>((_resolve, reject) => { rejectBearer = reject; }))
+      .mockResolvedValue('bearer');
+    render(<ImportDataPackageSection {...props} getBearer={getBearer} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose package file' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start import' }));
+    await userEvent.setup().type(screen.getByLabelText(/Re-enter your password/i), 'pw');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(getBearer).toHaveBeenCalledTimes(1));
+    // The specific error event lands while the lookup is still pending and
+    // settles the panel; the lookup then rejects for the retired operation.
+    act(() => { h.emit({ kind: 'error', code: 'step-up-failed' }); });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/password was not accepted/i);
+    await act(async () => { rejectBearer(new Error('token store locked')); });
+    // The specific sentence stays (the retired rejection shows nothing),
+    // and the retry is not stuck busy.
+    expect(screen.getByRole('alert')).toHaveTextContent(/password was not accepted/i);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByRole('button', { name: 'Confirm' })).not.toHaveAttribute('aria-disabled', 'true');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(h.startImport).toHaveBeenCalledTimes(1));
+    expect(getBearer).toHaveBeenCalledTimes(2);
+  });
+
   it('a rejected bearer lookup on revert clears the dialog busy state and shows an error', async () => {
     const h = withBridge();
     const getBearer = vi.fn()

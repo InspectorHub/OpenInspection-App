@@ -21,14 +21,20 @@ function memState(initial: JobCheckpoint | null = null): DataPackageStateHost & 
   };
 }
 
-function memFs(): ExportFs & { files: Map<string, Uint8Array> } {
+function memFs(): ExportFs & { files: Map<string, Uint8Array>; removed: string[] } {
   const files = new Map<string, Uint8Array>();
+  const removed: string[] = [];
   return {
-    files,
+    files, removed,
     async mkdir() {},
     async writeFile(path, data) { files.set(path, Uint8Array.from(data)); },
     async readFile(path) { const v = files.get(path); if (!v) throw new Error('missing'); return v; },
     async rename(oldPath, newPath) { const v = files.get(oldPath); if (!v) throw new Error('missing'); files.delete(oldPath); files.set(newPath, v); },
+    async rm(path) {
+      removed.push(path);
+      const norm = (s: string) => s.replace(/\\/g, '/');
+      for (const key of [...files.keys()]) if (norm(key) === norm(path) || norm(key).startsWith(`${norm(path)}/`)) files.delete(key);
+    },
   };
 }
 
@@ -64,8 +70,13 @@ function fakeHttp(over: Partial<Record<string, (url: URL, method: string) => Dat
 }
 
 function deps(over: Partial<ExportRunnerDeps> = {}): ExportRunnerDeps {
+  const http = over.http ?? fakeHttp();
   return {
-    http: fakeHttp(), endpoints: EP,
+    http,
+    // Default cleanup delegates to the job http fake so existing abort
+    // assertions observe it; tests for signal independence override it.
+    cleanupHttp: () => http,
+    endpoints: EP,
     credentials: { bearer: 'bearer-secret', jobToken: 'tok-1' },
     state: memState(), files: memFs(), baseDir: '/out',
     now: () => 1700000000000, sleep: async () => {}, log: () => {},
@@ -152,15 +163,55 @@ describe('runExport', () => {
       const paths: string[] = [];
       const inner = fakeHttp();
       const state = memState(existing);
+      const files = memFs();
+      // Plaintext staging left by the discarded job.
+      const staleShard = join('/out', 'job-old', 'data', 'inspections.ndjson');
+      files.files.set(staleShard, new TextEncoder().encode('{"id":1}\n'));
+      files.files.set(join('/out', 'job-old', 'package.zip'), new Uint8Array([1, 2, 3]));
+      const events: string[] = [];
       const d = deps({
-        state,
+        state: {
+          load: () => state.load(),
+          async save(c) { events.push(`save:${c.jobId}`); await state.save(c); },
+          clear: () => state.clear(),
+        },
+        files: {
+          ...files,
+          async rm(p, o) { events.push(`rm:${p}`); await files.rm(p, o); },
+        },
         http: { async request(req) { paths.push(new URL(req.url).pathname); return inner.request(req); } },
       });
       const result = await runExport(d, opts);
       expect(result.jobId).toBe('job-123'); // newly created, not job-old
       expect(paths.some((p) => p.endsWith('/resume'))).toBe(false);
       expect(state.saves[0]).toMatchObject({ jobId: 'job-123', serverOrigin: ORIGIN });
+      // The discarded job's plaintext staging tree is deleted, not orphaned,
+      // and only after the replacement checkpoint was safely saved.
+      expect(files.removed).toEqual([join('/out', 'job-old')]);
+      expect(files.files.has(staleShard)).toBe(false);
+      expect([...files.files.keys()].some((p) => p.includes('job-old'))).toBe(false);
+      expect(events.indexOf('save:job-123')).toBeLessThan(events.indexOf(`rm:${join('/out', 'job-old')}`));
     }
+  });
+
+  it('a discarded-staging removal failure does not fail the new export', async () => {
+    const existing: JobCheckpoint = {
+      jobId: 'job-old', kind: 'export', serverOrigin: 'https://other.test',
+      deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+      stage: 'rows', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+      meta: { schemaFingerprint: 'a'.repeat(64), serverVersion: '2.6.0' }, updatedAt: 1700000000000,
+    };
+    const logs: string[] = [];
+    const files = memFs();
+    const d = deps({
+      state: memState(existing),
+      files: { ...files, async rm() { throw new Error('locked'); } },
+      log: (line) => logs.push(line),
+    });
+    const result = await runExport(d, opts);
+    expect(result.jobId).toBe('job-123');
+    expect(result.selfCheck.ok).toBe(true);
+    expect(logs).toContain('data-package-discarded-staging-remove-failed');
   });
 
   it('aborts a just-created job and drops its token when its checkpoint cannot be written', async () => {
@@ -181,6 +232,46 @@ describe('runExport', () => {
     // checkpoint's job id.
     expect(d.credentials.jobToken).toBe('');
     expect(state.cleared).toBe(false);
+  });
+
+  it('cancellation during the failed checkpoint save does not skip the cleanup abort', async () => {
+    const controller = new AbortController();
+    const inner = fakeHttp();
+    const cleanupPaths: string[] = [];
+    const cleanupSignals: AbortSignal[] = [];
+    const state = memState();
+    const d = deps({
+      signal: controller.signal,
+      state: {
+        load: () => state.load(),
+        async save() { controller.abort(); throw new Error('disk full'); },
+        clear: () => state.clear(),
+      },
+      // The job client refuses once the job is cancelled, as the real one does.
+      http: {
+        async request(req) {
+          if (controller.signal.aborted) throw new Error('cancelled');
+          return inner.request(req);
+        },
+      },
+      cleanupHttp: (signal) => {
+        cleanupSignals.push(signal);
+        return {
+          async request(req) {
+            cleanupPaths.push(new URL(req.url).pathname);
+            return inner.request(req);
+          },
+        };
+      },
+    });
+    await expect(runExport(d, opts)).rejects.toThrow('disk full');
+    // The abort still went out, on the cleanup client's own (unaborted)
+    // signal, even though the job itself was cancelled.
+    expect(cleanupPaths).toEqual(['/api/admin/data-package/jobs/job-123/abort']);
+    expect(cleanupSignals).toHaveLength(1);
+    expect(cleanupSignals[0]).not.toBe(controller.signal);
+    expect(cleanupSignals[0]!.aborted).toBe(false);
+    expect(d.credentials.jobToken).toBe('');
   });
 
   it('does not attest completion when writing a file fails', async () => {
@@ -216,6 +307,10 @@ describe('runExport resume of completed tables', () => {
       async writeFile(p, d) { files.set(p, Uint8Array.from(d)); },
       async readFile(p) { const v = files.get(p); if (!v) throw new Error('missing ' + p); return v; },
       async rename(o, n) { const v = files.get(o); if (!v) throw new Error('missing'); files.delete(o); files.set(n, v); },
+      async rm(p) {
+        const norm = (s: string) => s.replace(/\\/g, '/');
+        for (const key of [...files.keys()]) if (norm(key) === norm(p) || norm(key).startsWith(`${norm(p)}/`)) files.delete(key);
+      },
     };
     let rowsCalls = 0;
     const http = fakeHttp({ rows: () => { rowsCalls++; throw new Error('rows endpoint must not be called for a completed table'); } });
@@ -246,6 +341,7 @@ describe('runExport against a real filesystem', () => {
         async writeFile(p, data) { writeFileSync(p, data); },
         async readFile(p) { return new Uint8Array(readFileSync(p)); },
         async rename(o, n) { rmSync(n, { force: true }); writeFileSync(n, readFileSync(o)); rmSync(o); },
+        async rm(p, o) { rmSync(p, o); },
       };
       const d = deps({ files: realFs, baseDir: root });
       const result = await runExport(d, opts);

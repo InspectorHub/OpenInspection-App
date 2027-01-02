@@ -25,7 +25,8 @@ function memFs(): ExportFs & { removed: string[]; files: Map<string, Uint8Array>
     async rename(o, n) { const v = files.get(o); if (!v) throw new Error('missing'); files.delete(o); files.set(n, v); },
     async rm(p) {
       this.removed.push(p);
-      for (const key of [...files.keys()]) if (key === p || key.startsWith(`${p}/`)) files.delete(key);
+      const norm = (s: string) => s.replace(/\\/g, '/');
+      for (const key of [...files.keys()]) if (norm(key) === norm(p) || norm(key).startsWith(`${norm(p)}/`)) files.delete(key);
     },
   };
 }

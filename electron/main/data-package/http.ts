@@ -53,20 +53,35 @@ export function isDefinitiveJobRefusal(error: unknown): boolean {
 }
 
 /**
+ * Builds the cleanup HTTP client for one best-effort abort, bound to the
+ * signal `abortJobBestEffort` supplies — never to the job's own signal.
+ * The job client cannot be reused for cleanup: a cancelled job's client
+ * refuses the request outright, and a throttled one would keep retrying
+ * (in a Retry-After sleep of up to an hour) after the helper returned.
+ */
+export type CleanupHttpFactory = (signal: AbortSignal) => DataPackageHttp;
+
+/**
  * Best-effort abort of a just-created job whose checkpoint could not be
  * persisted: without the checkpoint nothing can ever resume or release it,
- * so release the lease now instead of stranding it until TTL. Bounded by a
- * race because the retrying client may otherwise park in a long
- * Retry-After sleep; the underlying request is left to settle on its own
- * (aborting that job late is harmless). Never throws.
+ * so release the lease now instead of stranding it until TTL. The cleanup
+ * client gets its own abort signal, aborted at the 15s bound: that cuts
+ * an in-flight request and interrupts a Retry-After sleep, so no retry
+ * fires after this helper returns. The race additionally guarantees the
+ * return even if a transport ignores its abort signal. Never throws.
  */
 export async function abortJobBestEffort(
-  http: DataPackageHttp, url: string, headers: Record<string, string>,
+  makeHttp: CleanupHttpFactory, url: string, headers: Record<string, string>,
 ): Promise<void> {
-  const attempt = http.request({ url, method: 'POST', headers, timeoutMs: 10_000 }).catch(() => {});
+  const bound = new AbortController();
+  const attempt = (async () => {
+    await makeHttp(bound.signal).request({ url, method: 'POST', headers, timeoutMs: 10_000 });
+  })().catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const bound = new Promise<void>((resolve) => { timer = setTimeout(resolve, 15_000); });
-  try { await Promise.race([attempt, bound]); } finally { clearTimeout(timer); }
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(() => { bound.abort(); resolve(); }, 15_000);
+  });
+  try { await Promise.race([attempt, limit]); } finally { clearTimeout(timer); }
 }
 
 export interface RawResponse {
