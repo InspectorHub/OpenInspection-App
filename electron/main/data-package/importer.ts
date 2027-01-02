@@ -89,7 +89,12 @@ function dataOf(res: { status: number; json: unknown }, code: string): Record<st
 async function createOrResumeJob(
   deps: ImportRunnerDeps, opts: StartImportOptions, existing: JobCheckpoint | null, packageId: string,
 ): Promise<{ jobId: string; jobToken: string }> {
-  if (existing && existing.kind === 'import') {
+  // Resume only the job created for THIS package. A checkpoint naming a
+  // different package (or a legacy one with no package identity) is stale
+  // for this start: reusing its job would apply this package under the
+  // previous package's job, mixing their rows, counts and revert scope.
+  // Create a fresh job instead; the checkpoint save below replaces it.
+  if (existing && existing.kind === 'import' && existing.packageId === packageId) {
     const res = await deps.http.request({
       url: deps.endpoints.resume(existing.jobId), method: 'POST',
       headers: { Authorization: `Bearer ${deps.bearer}`, 'X-Data-Device-Label': opts.deviceLabel },
@@ -184,6 +189,10 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   const preview = verification.preview;
 
   const existing = await deps.state.load();
+  // Symmetric to the exporter: a checkpoint of the other kind is a
+  // recoverable job. Starting here would overwrite it, stranding that job.
+  // Refuse before creating a job or saving anything.
+  if (existing && existing.kind !== 'import') throw new Error('checkpoint-kind-mismatch');
   const { jobId, jobToken } = await createOrResumeJob(deps, opts, existing, preview.manifest.packageId);
   // Persist the job identity before any row is applied. Cancellation (or a
   // crash) after batches land must leave the partial import recoverable:
@@ -193,7 +202,8 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   // cleared only on completion, never on cancellation — reverting is an
   // explicit, warned owner action, not a side effect of cancelling.
   await deps.state.save({
-    jobId, kind: 'import', deviceLabel: opts.deviceLabel, snapshotAt: deps.now(),
+    jobId, kind: 'import', packageId: preview.manifest.packageId,
+    deviceLabel: opts.deviceLabel, snapshotAt: deps.now(),
     stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
     meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: deps.now(),
   });
@@ -316,7 +326,13 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
       url: deps.endpoints.complete(jobId), method: 'POST', headers: headers(deps, jobToken),
       body: JSON.stringify({ counts: preview.counts, bytes: 0, sha256: preview.manifest.packageId, excluded: preview.excluded }),
     });
-    await deps.state.clear();
+    // Completion is attested: a checkpoint-clear failure must not report
+    // the finished import as failed (same post-completion rule as export).
+    try {
+      await deps.state.clear();
+    } catch {
+      deps.log('import complete but checkpoint clear failed');
+    }
   }
 
   return {

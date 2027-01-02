@@ -143,6 +143,46 @@ describe('startExportFromRenderer', () => {
     expect(files.removed).toEqual([]);
   });
 
+  it('a checkpoint-clear failure after completion preserves the package and reports success', async () => {
+    const log: string[] = [];
+    const files = memFs();
+    const state = memState();
+    const d = deps({
+      files, transport: fakeTransport(log),
+      state: {
+        load: () => state.load(),
+        save: (c) => state.save(c),
+        clear: async () => { throw new Error('locked'); },
+      },
+    });
+    const result = await startExportFromRenderer(d, req);
+    expect(result.selfCheck.ok).toBe(true);
+    expect(log.some((l) => l.endsWith('/complete'))).toBe(true);
+    // Post-completion cleanup failure is not an export failure: no abort,
+    // and the assembled package directory is not removed.
+    expect(log.some((l) => l.endsWith('/abort'))).toBe(false);
+    expect(files.removed).toEqual([]);
+  });
+
+  it('refusing to start over an import checkpoint leaves it and its staging untouched', async () => {
+    const existing: JobCheckpoint = {
+      jobId: 'job-import', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
+      deviceLabel: 'D', snapshotAt: 1700000000000,
+      stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+      meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 1700000000000,
+    };
+    const log: string[] = [];
+    const state = memState(existing);
+    const files = memFs();
+    const d = deps({ state, files, transport: fakeTransport(log) });
+    await expect(startExportFromRenderer(d, req)).rejects.toThrow('checkpoint-kind-mismatch');
+    expect(state.current).toEqual(existing);
+    expect(state.cleared).toBe(false);
+    expect(files.removed).toEqual([]);
+    expect(log.some((l) => l.endsWith('/abort'))).toBe(false);
+    expect(log.some((l) => l.endsWith('/jobs'))).toBe(false);
+  });
+
   it('never writes the password or bearer into log lines', async () => {
     const lines: string[] = [];
     // Identity redactor on purpose: the property under test is that no log

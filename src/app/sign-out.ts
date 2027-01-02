@@ -94,7 +94,7 @@ export async function signOutDevice(
  */
 export async function clearDeviceData(
   services: Pick<AppServices, 'db' | 'files' | 'tokens' | 'clock'> &
-    Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion' | 'kv' | 'gallerySetting' | 'clearDesktopData'>>,
+    Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion' | 'hubCache' | 'kv' | 'gallerySetting' | 'clearDesktopData'>>,
   origins: readonly string[],
 ): Promise<ClearResult> {
   const history = await loadServerHistory(services.db);
@@ -104,6 +104,15 @@ export async function clearDeviceData(
   const registered = registrations.map(({ key }) => key.slice('client_id:'.length)).filter((origin) => origin.length > 0);
   const everyOrigin = [...new Set([...origins, ...history, ...registered])];
   await unregisterPushDevice(services, everyOrigin);
+  // Retire every captured workbench-cache scope before the wipe, as
+  // sign-out does for one server: the wipe deletes the saved answers with
+  // the rest of `device_state`, but a load still in flight would otherwise
+  // write its answer back into the wiped database when it lands. Awaiting
+  // each clear also drains cache writes queued ahead of it, so none is
+  // still running when the wipe deletes underneath it.
+  for (const origin of everyOrigin) {
+    await services.hubCache?.clearForOrigin(origin).catch(() => undefined);
+  }
   let result: ClearResult | null = null;
   let clearError: unknown = null;
   try {

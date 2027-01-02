@@ -238,7 +238,7 @@ export function CalendarScreen({ api, cache, origin, onOpenDetail, network, now 
     // Capture the account scope before the request (see OrdersScreen): the
     // finishing write files under this account even if it switches
     // mid-load, and is dropped if a newer load superseded this one.
-    const scope = await cache.scope();
+    const scope = await cache.scope(origin);
     if (!current()) return;
     try {
       const fresh = await api.listSchedule(from, to);

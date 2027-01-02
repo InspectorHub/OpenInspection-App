@@ -193,7 +193,6 @@ src/platform/db-capacitor.ts#randomHex32 test-only
 src/platform/db-capacitor.ts#toDbPlatform unused
 src/platform/db-capacitor.ts#wrapConnection test-only
 src/platform/db-sqljs.ts#createSqlJsDb test-only
-src/platform/db.ts#SerialQueue unused
 src/platform/files-capacitor.ts#WRITE_SLICE_BYTES test-only
 src/platform/files-capacitor.ts#createFiles test-only
 src/platform/haptics-capacitor.ts#createCapacitorHaptics test-only

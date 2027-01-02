@@ -44,7 +44,7 @@ export function OrdersScreen({ api, cache, origin, onOpenDetail, onCreate, now =
     // switches while the answer (or the write itself) is in flight, and
     // the write re-asks `current` when it runs, so a superseded load's
     // copy never lands over a newer one.
-    const scope = await cache.scope();
+    const scope = await cache.scope(origin);
     if (!current()) return;
     try {
       const fresh = await api.listSchedule(from, to);

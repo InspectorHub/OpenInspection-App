@@ -55,7 +55,7 @@ describe('CalendarScreen', () => {
       scheduleCacheKey(ORIGIN, '2026-12-14', '2026-12-20'),
       [{ id: 'a', address: '1 Main St', clientName: null, status: 'scheduled', date: '2026-12-17', publishedVersionNumber: null, startMs: null, rawDate: '2026-12-17', inspectorId: null, inspectorName: null }],
       NOW - 3_600_000,
-      await kv.scope(),
+      await kv.scope(ORIGIN),
     );
     const api: CalendarApi = { ...fakeApi([]), listSchedule: vi.fn(() => Promise.reject(new Error('down'))) };
     render(<CalendarScreen network={onlineNetwork} api={api} cache={kv} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);

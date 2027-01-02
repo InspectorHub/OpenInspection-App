@@ -132,7 +132,8 @@ describe('runImport', () => {
 
     it('resumes an existing import job via the resume endpoint', async () => {
         const existing: JobCheckpoint = {
-            jobId: 'job-old', kind: 'import', deviceLabel: 'desk-1', snapshotAt: 0,
+            jobId: 'job-old', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
+            deviceLabel: 'desk-1', snapshotAt: 0,
             stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
             meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 0,
         };
@@ -143,6 +144,66 @@ describe('runImport', () => {
         expect(log.some((l) => l.includes('/resume'))).toBe(true);
         // No job creation: the only POST to the bare .../jobs path is absent.
         expect(log.some((l) => l === 'POST /api/admin/data-package/jobs')).toBe(false);
+    });
+
+    it('creates a fresh job instead of reusing a checkpoint for a different package', async () => {
+        const existing: JobCheckpoint = {
+            jobId: 'job-old', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174999',
+            deviceLabel: 'desk-1', snapshotAt: 0,
+            stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+            meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 0,
+        };
+        const log: string[] = [];
+        const state = memState(existing);
+        const result = await runImport(await deps({ state }, log), { deviceLabel: 'desk-1', clientKind: 'windows' });
+        expect(result.jobId).toBe('job-1'); // newly created, not job-old
+        expect(log.some((l) => l.includes('/resume'))).toBe(false);
+        expect(log.some((l) => l === 'POST /api/admin/data-package/jobs')).toBe(true);
+        // The replacement checkpoint records this package's identity.
+        expect(state.saved[0]).toMatchObject({ jobId: 'job-1', packageId: '123e4567-e89b-12d3-a456-426614174000' });
+    });
+
+    it('creates a fresh job for a legacy checkpoint with no package identity', async () => {
+        const existing: JobCheckpoint = {
+            jobId: 'job-old', kind: 'import', deviceLabel: 'desk-1', snapshotAt: 0,
+            stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+            meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 0,
+        };
+        const log: string[] = [];
+        const result = await runImport(await deps({ state: memState(existing) }, log), {
+            deviceLabel: 'desk-1', clientKind: 'windows',
+        });
+        expect(result.jobId).toBe('job-1');
+        expect(log.some((l) => l.includes('/resume'))).toBe(false);
+    });
+
+    it('refuses to start over a recoverable export checkpoint instead of overwriting it', async () => {
+        const existing: JobCheckpoint = {
+            jobId: 'job-export', kind: 'export', deviceLabel: 'desk-1', snapshotAt: 0,
+            stage: 'rows', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+            meta: { schemaFingerprint: 'a'.repeat(64), serverVersion: '2.6.0' }, updatedAt: 0,
+        };
+        const log: string[] = [];
+        const state = memState(existing);
+        await expect(runImport(await deps({ state }, log), {
+            deviceLabel: 'desk-1', clientKind: 'windows',
+        })).rejects.toThrow('checkpoint-kind-mismatch');
+        expect(log).toHaveLength(0); // no job created or resumed
+        expect(state.saved).toEqual([]);
+        expect(state.cleared).toBe(false);
+    });
+
+    it('a checkpoint-clear failure after completion does not fail the import', async () => {
+        const state = memState();
+        const d = await deps({
+            state: {
+                load: () => state.load(),
+                save: (c) => state.save(c),
+                clear: async () => { throw new Error('locked'); },
+            },
+        }, []);
+        const result = await runImport(d, { deviceLabel: 'desk-1', clientKind: 'windows' });
+        expect(result.applied.contacts).toBe(1);
     });
 });
 

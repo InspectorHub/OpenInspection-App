@@ -60,10 +60,19 @@ const DETAIL: HubDetail = {
 };
 
 /** Scope resolved at call time, as a load that starts and finishes under one account sees it. */
-const writeNow = async (cache: ReturnType<typeof createHubReadCache>, key: string, value: unknown, now: number): Promise<void> =>
-  writeCache(cache, key, value, now, await cache.scope());
-const readNow = async <T>(cache: ReturnType<typeof createHubReadCache>, key: string, validate: (value: unknown) => value is T) =>
-  readCache(cache, key, validate, await cache.scope());
+const writeNow = async (
+  cache: ReturnType<typeof createHubReadCache>,
+  key: string,
+  value: unknown,
+  now: number,
+  origin: string = ORIGIN,
+): Promise<void> => writeCache(cache, key, value, now, await cache.scope(origin));
+const readNow = async <T>(
+  cache: ReturnType<typeof createHubReadCache>,
+  key: string,
+  validate: (value: unknown) => value is T,
+  origin: string = ORIGIN,
+) => readCache(cache, key, validate, await cache.scope(origin));
 
 let db: Db;
 
@@ -102,7 +111,7 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);
     const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
-    const aliceScope = await cache.scope();
+    const aliceScope = await cache.scope(ORIGIN);
     // The account switches while alice's load is still in flight; her
     // answer then lands and is cached.
     await signInAs('bob');
@@ -116,7 +125,7 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);
     const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
-    const scope = await cache.scope();
+    const scope = await cache.scope(ORIGIN);
     let current = true;
     const write = writeCache(cache, key, [ENTRY], 1000, scope, () => current);
     // A newer load (or unmount) supersedes this one before the queued
@@ -148,7 +157,7 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     };
     const cache = createHubReadCache(slowDb);
     const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
-    const scope = await cache.scope();
+    const scope = await cache.scope(ORIGIN);
     const older = writeCache(cache, key, [{ ...ENTRY, address: '1 Main St' }], 1000, scope);
     const newer = writeCache(cache, key, [{ ...ENTRY, address: '2 Oak Ave' }], 2000, scope);
     releaseFirst();
@@ -200,31 +209,55 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);
     await writeNow(cache, scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26'), [ENTRY], 1000);
-    await writeNow(cache, scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
+    await writeNow(cache, scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26'), [ENTRY], 1000, 'https://other.test');
     await cache.clearForOrigin(ORIGIN);
     await expect(
       readNow(cache, scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26'), isScheduleEntries),
     ).resolves.toBeNull();
     await expect(
-      readNow(cache, scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26'), isScheduleEntries),
+      readNow(cache, scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26'), isScheduleEntries, 'https://other.test'),
     ).resolves.not.toBeNull();
+  });
+
+  it('a load captured before sign-out cannot recreate the cleared row when it lands', async () => {
+    await signInAs('alice');
+    const cache = createHubReadCache(db);
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    const otherKey = scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26');
+    // Both loads capture their scope, then sign-out clears this origin
+    // while they are still in flight.
+    const scope = await cache.scope(ORIGIN);
+    const otherScope = await cache.scope('https://other.test');
+    await writeCache(cache, key, [ENTRY], 1000, scope);
+    await cache.clearForOrigin(ORIGIN);
+    // The in-flight answer lands after the clear: it must not write the
+    // signed-out account's copy back.
+    await writeCache(cache, key, [ENTRY], 2000, scope);
+    expect(await db.query("SELECT key FROM device_state WHERE substr(key, 1, 10) = 'hub_cache:'")).toEqual([]);
+    // Control: the other server's captured scope is untouched by the clear.
+    await writeCache(cache, otherKey, [ENTRY], 2000, otherScope);
+    await expect(readCache(cache, otherKey, isScheduleEntries, otherScope)).resolves.toEqual({ savedAt: 2000, value: [ENTRY] });
+    // And a load started after the clear (the next sign-in) writes normally.
+    const freshScope = await cache.scope(ORIGIN);
+    await writeCache(cache, key, [ENTRY], 3000, freshScope);
+    await expect(readCache(cache, key, isScheduleEntries, freshScope)).resolves.toEqual({ savedAt: 3000, value: [ENTRY] });
   });
 
   it('clearForOrigin does not delete a longer origin that shares a prefix', async () => {
     await signInAs('alice');
     const cache = createHubReadCache(db);
-    await writeNow(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
-    await writeNow(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
-    await writeNow(cache, detailCacheKey('https://a.co.uk', 'insp-1'), DETAIL, 1000);
+    await writeNow(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), [ENTRY], 1000, 'https://a.co');
+    await writeNow(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), [ENTRY], 1000, 'https://a.co.uk');
+    await writeNow(cache, detailCacheKey('https://a.co.uk', 'insp-1'), DETAIL, 1000, 'https://a.co.uk');
     // A legacy raw-origin row for the longer origin must survive too.
     await db.run('INSERT INTO device_state (key, value) VALUES (?, ?)', [
       'hub_cache:tenant-1:alice:hub.schedule.https://a.co.uk.2026-12-20.2026-12-26',
       JSON.stringify({ savedAt: 1000, value: [ENTRY] }),
     ]);
     await cache.clearForOrigin('https://a.co');
-    await expect(readNow(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), isScheduleEntries)).resolves.toBeNull();
-    await expect(readNow(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), isScheduleEntries)).resolves.not.toBeNull();
-    await expect(readNow(cache, detailCacheKey('https://a.co.uk', 'insp-1'), isHubDetail)).resolves.not.toBeNull();
+    await expect(readNow(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), isScheduleEntries, 'https://a.co')).resolves.toBeNull();
+    await expect(readNow(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), isScheduleEntries, 'https://a.co.uk')).resolves.not.toBeNull();
+    await expect(readNow(cache, detailCacheKey('https://a.co.uk', 'insp-1'), isHubDetail, 'https://a.co.uk')).resolves.not.toBeNull();
     const legacy = await db.query("SELECT key FROM device_state WHERE key LIKE '%hub.schedule.https://a.co.uk%'");
     expect(legacy).toHaveLength(1);
   });
@@ -263,5 +296,14 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     const cache = createMemoryHubReadCache();
     await writeNow(cache, detailCacheKey(ORIGIN, 'insp-1'), DETAIL, 1000);
     expect(JSON.stringify(cache.entries())).not.toContain('tokenised-secret');
+  });
+
+  it('the memory cache retires captured scopes on clear too', async () => {
+    const cache = createMemoryHubReadCache();
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    const scope = await cache.scope(ORIGIN);
+    await cache.clearForOrigin(ORIGIN);
+    await writeCache(cache, key, [ENTRY], 1000, scope);
+    expect(cache.entries()).toEqual({});
   });
 });

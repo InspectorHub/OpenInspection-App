@@ -120,6 +120,13 @@ async function startOrResume(deps: ExportRunnerDeps, opts: StartExportOptions, e
 export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions): Promise<ExportResult> {
   throwIfCancelled(deps);
   const existing = await deps.state.load();
+  // A checkpoint of the other kind is a recoverable job (e.g. a partial
+  // import that can still resume or revert). Starting here would overwrite
+  // it with this export's checkpoint, and failure cleanup would then clear
+  // that replacement — stranding the other job. Refuse before creating a
+  // job or saving anything; the other kind must finish (or be cleared
+  // explicitly) first.
+  if (existing && existing.kind !== 'export') throw new Error('checkpoint-kind-mismatch');
   const { jobId, snapshotAt, schemaFingerprint, serverVersion } = await startOrResume(deps, opts, existing);
   // The package id is minted when the (first complete) manifest is assembled,
   // after the resume point — so a killed export that never reached finish has
@@ -327,7 +334,16 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
     }),
   });
   if (complete.status !== 200) throw new Error('complete-failed');
-  await deps.state.clear();
+  // Completion is attested and the package is on disk: a checkpoint-clear
+  // failure here must not fail the export, or the host's failure cleanup
+  // would abort the (completed) job and delete the assembled package. The
+  // stale checkpoint left behind is the same state a kill between complete
+  // and clear already produces.
+  try {
+    await deps.state.clear();
+  } catch {
+    deps.log('export complete but checkpoint clear failed; package preserved');
+  }
 
   return {
     jobId, packageId, outputDir: packageDir, rows: rowResult.totalRows, media: mediaResult.rows.length,

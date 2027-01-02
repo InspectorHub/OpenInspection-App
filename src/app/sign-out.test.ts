@@ -4,6 +4,7 @@ import { createMemoryKeyValue } from '../platform/kv';
 import { createPush, PUSH_TOKEN_KEY, type PushPluginLike } from '../platform/push';
 import { clearDeviceData, signOutDevice, unregisterPushDevice } from './sign-out';
 import { ClearIncompleteError } from '../offline/clear-local-data';
+import { createHubReadCache, scheduleCacheKey, writeCache } from '../hub/cache';
 import { createMemoryFiles } from './test-support/memory-files';
 import { createSqlJsDb } from '../platform/db-sqljs';
 import { migrate } from '../platform/schema';
@@ -173,6 +174,28 @@ describe('clearDeviceData', () => {
     expect(galleryReset).toBe(true);
     expect(desktopCleared).toBe(true);
     expect(kv.entries()).toEqual({});
+    expect(await db.query("SELECT key FROM device_state WHERE substr(key, 1, 10) = 'hub_cache:'")).toEqual([]);
+  });
+
+  it('retires captured workbench-cache scopes, so an in-flight load cannot write back after the wipe', async () => {
+    const db = await createSqlJsDb();
+    await migrate(db, 0);
+    await db.run("INSERT INTO device_state (key, value) VALUES ('user_id', 'alice')");
+    await db.run("INSERT INTO device_state (key, value) VALUES ('tenant_id', 'tenant-1')");
+    await db.run("INSERT INTO device_state (key, value) VALUES ('role', 'owner')");
+    const hubCache = createHubReadCache(db);
+    const scope = await hubCache.scope('https://a.test');
+    await clearDeviceData(
+      {
+        db,
+        files: createMemoryFiles(),
+        tokens: { getAccessToken: () => Promise.resolve('access-token'), signOut: () => Promise.resolve() } as never,
+        clock: { now: () => 0 } as never,
+        hubCache,
+      },
+      ['https://a.test'],
+    );
+    await writeCache(hubCache, scheduleCacheKey('https://a.test', '2026-12-20', '2026-12-26'), [], 1000, scope);
     expect(await db.query("SELECT key FROM device_state WHERE substr(key, 1, 10) = 'hub_cache:'")).toEqual([]);
   });
 });

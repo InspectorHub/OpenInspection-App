@@ -24,28 +24,42 @@ export interface CachedRead<T> {
 }
 
 /**
- * The account a load belongs to, resolved when the load starts. A load
- * captures its scope before asking the server and passes it back for the
- * read or write that finishes the load, so an account switch in between
+ * The account and server a load belongs to, resolved when the load starts.
+ * A load captures its scope before asking the server and passes it back for
+ * the read or write that finishes the load, so an account switch in between
  * can never file one account's answer under the next account: the scope,
  * not whoever is signed in when the answer lands, decides the row.
+ *
+ * `generation` is the origin's clear count when the scope was captured.
+ * Clearing an origin (sign-out) bumps it, which retires every scope
+ * captured before the clear: a load still in flight at sign-out cannot
+ * recreate a row the clear removed when its answer finally lands. A load
+ * started after the clear captures the new generation and writes normally.
  */
 export interface HubCacheScope {
   readonly account: string;
+  readonly origin: string;
+  readonly generation: number;
 }
 
 export interface HubReadCache {
-  /** The signed-in account's scope, or null when nobody is signed in. Never rejects. */
-  scope(): Promise<HubCacheScope | null>;
+  /** The signed-in account's scope for `origin`, or null when nobody is signed in. Never rejects. */
+  scope(origin: string): Promise<HubCacheScope | null>;
   read<T>(key: string, validate: (value: unknown) => value is T, scope: HubCacheScope | null): Promise<CachedRead<T> | null>;
   /**
    * Saves an answer under `scope`. Writes run one at a time in call order,
-   * and `stillCurrent` is asked again when the write actually runs: a load
-   * superseded (or unmounted) while its write waited is dropped instead of
-   * landing after, and over, the newer load's copy.
+   * and both the scope's generation and `stillCurrent` are asked again when
+   * the write actually runs: a load superseded (or unmounted) while its
+   * write waited, or retired by a sign-out clear of its origin, is dropped
+   * instead of landing after the newer copy or recreating a cleared row.
    */
   write<T>(key: string, value: T, now: number, scope: HubCacheScope | null, stillCurrent?: () => boolean): Promise<void>;
-  /** Removes every saved answer for one server (sign-out). Best-effort. */
+  /**
+   * Removes every saved answer for one server (sign-out) and retires every
+   * scope captured for it so far, so an in-flight load cannot write its
+   * answer back afterwards. The retirement happens when the clear starts,
+   * before the queued deletion runs. Best-effort.
+   */
   clearForOrigin(origin: string): Promise<void>;
 }
 
@@ -194,21 +208,60 @@ function keyBelongsToOrigin(key: string, origin: string): boolean {
 }
 
 /**
+ * Per-origin clear counts. A scope carries the count it captured; clearing
+ * an origin bumps its count, retiring every earlier scope for that origin
+ * (and only that origin) without touching loads for other servers.
+ */
+function createGenerationTracker(): {
+  current(origin: string): number;
+  invalidate(origin: string): void;
+  isCurrent(scope: HubCacheScope): boolean;
+} {
+  const generations = new Map<string, number>();
+  return {
+    current: (origin) => generations.get(origin) ?? 0,
+    invalidate: (origin) => generations.set(origin, (generations.get(origin) ?? 0) + 1),
+    isCurrent: (scope) => (generations.get(scope.origin) ?? 0) === scope.generation,
+  };
+}
+
+/**
+ * Whether a write under `scope` may still land: the scope must not have
+ * been retired by a clear of its origin, and the key must actually belong
+ * to that origin, so a mismatched key can never slip past the clear that
+ * was meant to retire it.
+ */
+function writeMayLand(
+  tracker: ReturnType<typeof createGenerationTracker>,
+  key: string,
+  scope: HubCacheScope | null,
+): scope is HubCacheScope {
+  return scope !== null && tracker.isCurrent(scope) && keyBelongsToOrigin(key, scope.origin);
+}
+
+/**
  * The production cache, in the encrypted database. `scope()` reads the
  * account from the stored identity once, when a load starts; the load's
  * read and write then use that scope, so a copy is only ever visible to
  * the account that saved it even if the account changes mid-load. With
  * nobody signed in the scope is null and nothing is read or kept. Writes
- * and sign-out clears share one queue, in call order, so a write queued
- * before a clear cannot recreate a row the clear just removed.
+ * and sign-out clears share one queue, in call order, and a clear retires
+ * the origin's captured scopes the moment it starts, so neither a write
+ * queued before the clear nor a load still in flight when sign-out began
+ * can recreate a row the clear removed.
  */
 export function createHubReadCache(db: Db): HubReadCache {
   const queue = new SerialQueue();
+  const tracker = createGenerationTracker();
   const scopedKey = (key: string, scope: HubCacheScope): string => `${PREFIX}${scope.account}:${key}`;
   return {
-    async scope() {
+    async scope(origin) {
+      // Capture the generation before the identity read: a clear that
+      // starts while that read is pending must retire this scope too,
+      // not hand the signed-out session the post-clear generation.
+      const generation = tracker.current(origin);
       const identity = await loadIdentity(db).catch(() => null);
-      return identity === null ? null : { account: accountKey(identity) };
+      return identity === null ? null : { account: accountKey(identity), origin, generation };
     },
     async read(key, validate, scope) {
       try {
@@ -222,7 +275,7 @@ export function createHubReadCache(db: Db): HubReadCache {
     write(key, value, now, scope, stillCurrent) {
       return queue.run(async () => {
         try {
-          if (scope === null || (stillCurrent !== undefined && !stillCurrent())) return;
+          if (!writeMayLand(tracker, key, scope) || (stillCurrent !== undefined && !stillCurrent())) return;
           const stored = isHubDetail(value) ? stripPayUrl(value) : value;
           await writeDeviceState(db, scopedKey(key, scope), JSON.stringify({ savedAt: now, value: stored }));
         } catch {
@@ -232,6 +285,12 @@ export function createHubReadCache(db: Db): HubReadCache {
       });
     },
     clearForOrigin(origin) {
+      // Retire captured scopes now, not when the queued deletion runs: a
+      // write queued ahead of the deletion is then dropped at run time,
+      // and a load that only finishes after the clear is dropped too. A
+      // write already running finishes first (same queue), and the
+      // deletion behind it removes its row.
+      tracker.invalidate(origin);
       return queue.run(async () => {
         try {
           const rows = await db.query<{ key: string }>(
@@ -258,20 +317,23 @@ export function createHubReadCache(db: Db): HubReadCache {
 export function createMemoryHubReadCache(): HubReadCache & { entries(): Record<string, string> } {
   const map = new Map<string, string>();
   const queue = new SerialQueue();
+  const tracker = createGenerationTracker();
   return {
-    scope: () => Promise.resolve({ account: 'memory' }),
+    scope: (origin) => Promise.resolve({ account: 'memory', origin, generation: tracker.current(origin) }),
     read: (key, validate, scope) =>
       Promise.resolve(scope === null ? null : parseCached(map.get(key) ?? null, validate)),
     write: (key, value, now, scope, stillCurrent) =>
       queue.run(async () => {
-        if (scope === null || (stillCurrent !== undefined && !stillCurrent())) return;
+        if (!writeMayLand(tracker, key, scope) || (stillCurrent !== undefined && !stillCurrent())) return;
         const stored = isHubDetail(value) ? stripPayUrl(value) : value;
         map.set(key, JSON.stringify({ savedAt: now, value: stored }));
       }),
-    clearForOrigin: (origin) =>
-      queue.run(async () => {
+    clearForOrigin: (origin) => {
+      tracker.invalidate(origin);
+      return queue.run(async () => {
         for (const key of [...map.keys()]) if (keyBelongsToOrigin(key, origin)) map.delete(key);
-      }),
+      });
+    },
     entries: () => Object.fromEntries(map),
   };
 }

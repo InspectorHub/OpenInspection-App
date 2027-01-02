@@ -118,6 +118,28 @@ describe('runExport', () => {
     expect(result.rows).toBe(3);
   });
 
+  it('refuses to start over a recoverable import checkpoint instead of overwriting it', async () => {
+    const existing: JobCheckpoint = {
+      jobId: 'job-import', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
+      deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+      stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+      meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 1700000000000,
+    };
+    const state = memState(existing);
+    let requests = 0;
+    const inner = fakeHttp();
+    const d = deps({
+      state,
+      http: { async request(req) { requests++; return inner.request(req); } },
+    });
+    await expect(runExport(d, opts)).rejects.toThrow('checkpoint-kind-mismatch');
+    // No job created, checkpoint neither overwritten nor cleared: the
+    // partial import stays resumable/revertible.
+    expect(requests).toBe(0);
+    expect(state.saves).toEqual([]);
+    expect(state.cleared).toBe(false);
+  });
+
   it('does not attest completion when writing a file fails', async () => {
     let completeCalled = false;
     const base = deps();
@@ -212,12 +234,16 @@ describe('runExport progress callback semantics (pause/cancel contract)', () => 
     const state = base.state as ReturnType<typeof memState>;
     const d = deps({
       signal: controller.signal,
+      // Delegate every method to the memState under test: spreading it
+      // would copy `cleared` by value, so a clear() on the wrapper would
+      // never be observed by the assertion on `state` below.
       state: {
-        ...state,
+        load: () => state.load(),
         async save(c) {
           await state.save(c);
           if (c.stage === 'finish') controller.abort();
         },
+        clear: () => state.clear(),
       },
     });
     await expect(runExport(d, opts)).rejects.toThrow('cancelled');

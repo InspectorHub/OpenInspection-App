@@ -42,6 +42,11 @@ export interface JobMeta {
 export interface JobCheckpoint {
   readonly jobId: string;
   readonly kind: JobKind;
+  /** Import only: the package this job was created for, so a later start can
+   *  tell resuming the same package from reusing the job for a different one.
+   *  Absent on export checkpoints and on import checkpoints written before
+   *  this field existed (unknown identity: never resumed). */
+  readonly packageId?: string;
   readonly deviceLabel: string;
   readonly snapshotAt: number;
   readonly stage: JobStage;
@@ -78,9 +83,12 @@ function keysExactly(value: Record<string, unknown>, allowed: readonly string[])
 
 /** Strict validation of an untrusted on-disk checkpoint; returns a typed value or null. */
 function parseCheckpoint(value: unknown): JobCheckpoint | null {
-  if (!isObject(value) || !keysExactly(value, ['jobId', 'kind', 'deviceLabel', 'snapshotAt', 'stage', 'tables', 'counts', 'bytes', 'meta', 'updatedAt'])) return null;
+  if (!isObject(value) || !keysExactly(value, ['jobId', 'kind', 'packageId', 'deviceLabel', 'snapshotAt', 'stage', 'tables', 'counts', 'bytes', 'meta', 'updatedAt'])) return null;
   if (typeof value.jobId !== 'string' || !JOB_ID.test(value.jobId)) return null;
   if (value.kind !== 'export' && value.kind !== 'import') return null;
+  if (value.packageId !== undefined
+      && (typeof value.packageId !== 'string'
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.packageId))) return null;
   if (typeof value.deviceLabel !== 'string' || value.deviceLabel.length === 0 || value.deviceLabel.length > DEVICE_LABEL_MAX) return null;
   if (!timestamp(value.snapshotAt) || !timestamp(value.updatedAt)) return null;
   if (typeof value.stage !== 'string' || !(JOB_STAGES as readonly string[]).includes(value.stage)) return null;
@@ -102,7 +110,9 @@ function parseCheckpoint(value: unknown): JobCheckpoint | null {
     tables[name] = { cursor: raw.cursor as string | null, rows: raw.rows, bytes: raw.bytes, shards: raw.shards as string[], shardRows: raw.shardRows as number[] };
   }
   return {
-    jobId: value.jobId, kind: value.kind, deviceLabel: value.deviceLabel,
+    jobId: value.jobId, kind: value.kind,
+    ...(value.packageId !== undefined ? { packageId: value.packageId as string } : {}),
+    deviceLabel: value.deviceLabel,
     snapshotAt: value.snapshotAt, stage: value.stage as JobStage,
     tables, counts: { rows: value.counts.rows, media: value.counts.media },
     bytes: value.bytes, meta: { schemaFingerprint: meta.schemaFingerprint, serverVersion: meta.serverVersion },

@@ -121,6 +121,17 @@ describe('data-package state: checkpoint persistence', () => {
     }
   });
 
+  it('round-trips an import packageId and rejects a malformed one', async () => {
+    const fs = memFs();
+    const host = createDataPackageStateHost({ fs, file: FILE, now: () => 1_700_000_005_000 });
+    const withPackage = checkpoint({ kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000' });
+    await host.save(withPackage);
+    expect(await host.load()).toEqual({ ...withPackage, updatedAt: 1_700_000_005_000 });
+    await expect(host.save(checkpoint({ kind: 'import', packageId: 'not-a-uuid' }))).rejects.toThrow(/unreadable/);
+    const bad = JSON.stringify(checkpoint({ kind: 'import', packageId: '../escape' }));
+    await expect(createDataPackageStateHost({ fs: memFs(bad), file: FILE, now: () => 1 }).load()).rejects.toThrow(/unreadable/);
+  });
+
   it('clear removes the state file', async () => {
     const fs = memFs();
     const host = createDataPackageStateHost({ fs, file: FILE, now: () => 1 });
