@@ -1,5 +1,5 @@
 /** The longest address handed to the system browser. */
-export const MAX_HREF_LENGTH = 2048;
+const MAX_HREF_LENGTH = 2048;
 
 /**
  * The one parser for an address that came from outside the app (a server field, a link in the editor) and is about to be

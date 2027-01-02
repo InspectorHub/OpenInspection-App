@@ -53,7 +53,7 @@ import {
   type JsonLimits,
 } from './resources';
 
-export { DEFAULT_SYNC_DAYS, MAX_SYNC_DAYS, MIN_SYNC_DAYS, clampSyncDays, readPackageStates, readSyncDays, REFRESH_ERROR_CODES } from './package-targets';
+export { DEFAULT_SYNC_DAYS, clampSyncDays, readPackageStates, readSyncDays } from './package-targets';
 export type { PackageState, RefreshErrorCode } from './package-targets';
 
 /**
@@ -149,14 +149,14 @@ export const DEFAULT_REFRESH_LIMITS: RefreshLimits = {
 };
 
 /** Requests in flight at once, for the whole run. The engine's free tier is the reason; a caller cannot raise it. */
-export const MAX_CONCURRENCY = 3;
+const MAX_CONCURRENCY = 3;
 
 const TAG_PULL_CURSOR_PREFIX = 'item_tags_pull_cursor:';
 
 function tagPullCursorKey(account: string): string {
   return `${TAG_PULL_CURSOR_PREFIX}${account}`;
 }
-export const DEFAULT_FALLBACK_INTERVAL_MS = 600_000;
+const DEFAULT_FALLBACK_INTERVAL_MS = 600_000;
 const MIN_WAIT_MS = 1000;
 const LEASE_BUSY_RETRY_BASE_MS = 2000;
 const LEASE_BUSY_RETRY_SPAN_MS = 3000;

@@ -20,7 +20,7 @@ export function isShareCancel(error: unknown): boolean {
   return typeof message === 'string' && /cancel(l)?ed/i.test(message);
 }
 
-export class ShareFailed extends Error {
+class ShareFailed extends Error {
   constructor(options?: { cause?: unknown }) {
     super('The share sheet could not be opened', options);
     this.name = 'ShareFailed';

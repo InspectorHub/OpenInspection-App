@@ -5,7 +5,7 @@ import { isValidUploadedKey, VIDEO_CHUNK_BYTES, type MediaRow, type VideoSource 
 import { clampRetryAfter, failure, isParseableUrlText, isRecord, resolveRelocatableUploadUrl } from './upload-kinds';
 import type { KindContext, KindStrategy, TransferTarget } from './upload-strategy';
 
-export { MAX_VIDEO_BYTES, STREAM_UPLOAD_HOST, VIDEO_MAX_SECONDS };
+export { STREAM_UPLOAD_HOST, VIDEO_MAX_SECONDS };
 
 /** Free space below which recording is refused: the 200 MiB clip, the platform's own working copy, and room for the rest of the work package. */
 export const MIN_FREE_BYTES = 1024 * 1024 * 1024;

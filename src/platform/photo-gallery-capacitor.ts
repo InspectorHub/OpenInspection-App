@@ -35,7 +35,7 @@ export interface CapacitorGalleryOptions {
 }
 
 /** The first Android version whose MediaStore takes a RELATIVE_PATH, and so a photo can go to Pictures without any storage permission. */
-export const MEDIASTORE_MIN_ANDROID = 10;
+const MEDIASTORE_MIN_ANDROID = 10;
 
 /**
  * The Android major version out of the WebView's user agent ("... Linux; Android 10; ALP-AL00 ..."), or null. A user agent that carries

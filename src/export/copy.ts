@@ -7,7 +7,7 @@ export const EXPORT_TITLE = 'Export unsent data?';
 export const EXPORT_CONFIRM_LABEL = 'Export';
 
 /** Said when the company's name is not stored on the device: the sentence keeps its shape and names nobody wrongly. */
-export const FALLBACK_COMPANY = 'Your company';
+const FALLBACK_COMPANY = 'Your company';
 
 /** The responsibility sentence shown before every export. The file is not encrypted, and who keeps it is stated. */
 export function responsibilityText(company: string | null): string {
@@ -33,7 +33,7 @@ export const NOTHING_TO_EXPORT = 'There is nothing to export.';
 export const PREPARE_FAILED_TEXT = 'The app could not check what this device holds. You can still export, or try the check again.';
 export const PREPARE_RETRY_LABEL = 'Check again';
 
-export const FAILURE_TEXT: Record<ExportFailure | 'busy' | 'unexpected', string> = {
+const FAILURE_TEXT: Record<ExportFailure | 'busy' | 'unexpected', string> = {
   not_signed_in: 'This device has no signed-in account to export for.',
   invalid_account: 'The account stored on this device cannot be written into an export file. Sign in again, then export.',
   build_failed: 'The export file could not be prepared. Nothing on this device was changed. Try again.',
@@ -74,10 +74,10 @@ export function changedText(count: number): string {
   return `${plural(count, 'inspection', 'inspections')} changed while the export was being prepared and ${count === 1 ? 'was' : 'were'} left out.`;
 }
 
-export const KEPT_TEXT = 'The temporary file will be deleted within 10 minutes.';
-export const DELETED_TEXT = 'The temporary file was deleted from this device.';
+const KEPT_TEXT = 'The temporary file will be deleted within 10 minutes.';
+const DELETED_TEXT = 'The temporary file was deleted from this device.';
 
-export const DELETED_AFTER_SAVING_TEXT = 'The temporary file was deleted from this device after saving.';
+const DELETED_AFTER_SAVING_TEXT = 'The temporary file was deleted from this device after saving.';
 
 /**
  * What an export contained, and what happens to the temporary file. Android and iOS hand the file to the share sheet; Windows

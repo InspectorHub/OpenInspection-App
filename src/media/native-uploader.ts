@@ -14,7 +14,6 @@ import {
   clampRetryAfter,
   failure,
   isRecord,
-  MAX_RETRY_AFTER_MS,
   resolveUploadUrl as resolveSignedUploadUrl,
   type Failure,
   type UploadFailureCode,
@@ -23,7 +22,6 @@ import type { AuthedResult, KindContext, KindStrategy } from './upload-strategy'
 import { isExpectedVideoKey } from './video';
 
 export type { UploadFailureCode };
-export { MAX_RETRY_AFTER_MS };
 
 /**
  * The attempts value that marks a photo as given up on. Only a PERMANENT refusal (the server or the file says this
@@ -33,20 +31,20 @@ export { MAX_RETRY_AFTER_MS };
  */
 export const MAX_UPLOAD_ATTEMPTS = 1_000_000;
 /** First wait after a transient failure; doubles with each further failure. */
-export const TRANSIENT_BACKOFF_BASE_MS = 15_000;
+const TRANSIENT_BACKOFF_BASE_MS = 15_000;
 /** The longest wait between two automatic tries of a photo that keeps failing for transient reasons. */
 export const TRANSIENT_BACKOFF_CAP_MS = 3_600_000;
 /**
  * The longest a photo upload may take before it is abandoned and counted as failed. Progress does not extend it: a
  * photo is small, so a transfer that long is stuck.
  */
-export const UPLOAD_TIMEOUT_MS = 10 * 60_000;
+const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 /**
  * The longest a clip transfer may stay SILENT (no progress event from the plugin) before it is abandoned. Every
  * `uploading` event restarts it, so a 100 MB clip on a slow uplink that keeps moving is never aborted and restarted
  * from the beginning.
  */
-export const VIDEO_INACTIVITY_TIMEOUT_MS = 10 * 60_000;
+const VIDEO_INACTIVITY_TIMEOUT_MS = 10 * 60_000;
 /** The absolute ceiling of one clip transfer, whatever progress it reports (a photo has its fixed timeout instead). */
 export const MAX_TRANSFER_MS = 6 * 3_600_000;
 const MAX_EARLY_EVENTS = 64;

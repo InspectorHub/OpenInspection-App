@@ -17,7 +17,7 @@ export interface TimingRing {
 }
 
 /** How many of the latest durations each code keeps (the first is always kept besides). */
-export const TIMING_RING_KEEP = 5;
+const TIMING_RING_KEEP = 5;
 
 /**
  * Keeps a few durations per fixed code in memory, for the development diagnostics screen. Codes and numbers only: never an id,

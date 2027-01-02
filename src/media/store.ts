@@ -20,17 +20,17 @@ const MAX_META_CHARS = 1_000_000;
 const MAX_KEY_CHARS = 512;
 const KEY_PATTERN = /^[A-Za-z0-9_\-/.]{1,512}$/;
 /** Rows one query returns when the caller names no limit. */
-export const DEFAULT_LIST_LIMIT = 1000;
+const DEFAULT_LIST_LIMIT = 1000;
 
 /** The kinds of the editor's pending records, plus the clip, which the editor's store contract does not know. */
 export type MediaKind = PendingMediaRecord['kind'] | 'video';
 const MEDIA_KINDS: readonly MediaKind[] = ['photo', 'crop', 'annotate', 'video'];
 
-export function isContentType(value: string): value is MediaContentType {
+function isContentType(value: string): value is MediaContentType {
   return Object.hasOwn(MEDIA_CONTENT_TYPES, value);
 }
 
-export function isVideoContentType(value: string): value is VideoContentType {
+function isVideoContentType(value: string): value is VideoContentType {
   return Object.hasOwn(VIDEO_CONTENT_TYPES, value);
 }
 

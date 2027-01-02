@@ -42,7 +42,7 @@ import { ALLOWED_GLOBAL_OPS, isLocalId } from './registry';
  * same reason; it loads at most 5 MiB into a scratch document and the transaction holds the connection for that time.
  */
 
-export const UNSENT_REASONS = [
+const UNSENT_REASONS = [
   'outbox_unattributable',
   'outbox_pending',
   'outbox_failed',

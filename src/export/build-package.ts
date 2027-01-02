@@ -81,7 +81,7 @@ function toBytes(value: unknown): Uint8Array {
 }
 
 /** The merged state of one inspection's results document: every stored update applied to an empty document, then encoded. */
-export async function readMergedState(db: Db, inspectionId: string): Promise<Uint8Array> {
+async function readMergedState(db: Db, inspectionId: string): Promise<Uint8Array> {
   const doc = new Y.Doc();
   try {
     let after = 0;

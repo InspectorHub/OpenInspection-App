@@ -32,8 +32,8 @@ export type StopProblem = 'auth' | 'locked' | 'upgrade' | 'server_too_old';
 const STOP_PROBLEMS: ReadonlySet<string> = new Set<StopProblem>(['auth', 'locked', 'upgrade', 'server_too_old']);
 
 /** Allowance for the server to answer once the last byte has arrived, and the floor for any package. */
-export const MIN_SEND_TIMEOUT_MS = 60_000;
-export const MAX_SEND_TIMEOUT_MS = 10 * 60_000;
+const MIN_SEND_TIMEOUT_MS = 60_000;
+const MAX_SEND_TIMEOUT_MS = 10 * 60_000;
 /** A conservative field uplink: 100 KiB/s, so 24 MiB is allowed about four minutes on top of the floor. */
 const ASSUMED_UPLINK_BYTES_PER_SECOND = 100 * 1024;
 /** Longest piece of a non-JSON answer kept, so a gateway page cannot fill memory. */

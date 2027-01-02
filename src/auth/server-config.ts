@@ -13,7 +13,7 @@ import type { Http } from './http';
  * (The engine's version history is in its native client guide.) A server that does not answer is not "too old":
  * the answer is unknown and nothing is blocked.
  */
-export const MIN_SERVER_CONTRACT_VERSION = 1;
+const MIN_SERVER_CONTRACT_VERSION = 1;
 
 /**
  * The lowest `serverContractVersion` that has the route behind the check for removed inspections (`POST /api/client/inspections/visible`).
@@ -123,7 +123,6 @@ export interface CompatInfo {
   /** Always false: the compat endpoint does not check whether native sign-in is switched on. */
   nativeLoginVerified: false;
 }
-
 
 export async function fetchCompat(
   http: Http,

@@ -1,5 +1,5 @@
 export const CALLBACK_SCHEME = 'io.inspectorhub.app';
-export const CALLBACK_PATH = '/oauth/callback';
+const CALLBACK_PATH = '/oauth/callback';
 /** The one redirect URI this app registers and the engine matches exactly. */
 export const REDIRECT_URI = `${CALLBACK_SCHEME}:${CALLBACK_PATH}`;
 

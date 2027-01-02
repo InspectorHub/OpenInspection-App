@@ -28,23 +28,23 @@ export interface ReconcileResult {
   confirmed: number;
 }
 
-export const DEFAULT_CONCURRENCY = 3;
-export const DEFAULT_MAX_ROWS_PER_PASS = 500;
+const DEFAULT_CONCURRENCY = 3;
+const DEFAULT_MAX_ROWS_PER_PASS = 500;
 /** Pages one reconcile reads at most; a table larger than this many pages is finished by the next trigger. */
 const MAX_PAGES = 50;
 const MAX_CONCURRENCY = 8;
 /** The shortest delay the retry timer is ever armed with, so a timer can never turn into a busy loop. */
 export const MIN_RETRY_DELAY_MS = 1000;
 /** The longest delay the retry timer is ever armed with: far below the timer limit (2^31 - 1 ms), whatever the clock did. */
-export const MAX_RETRY_DELAY_MS = 86_400_000;
+const MAX_RETRY_DELAY_MS = 86_400_000;
 /** How long a run that was cut short, or left rows outstanding, waits before it looks again when nothing else wakes it. */
-export const DEFAULT_FALLBACK_INTERVAL_MS = 300_000;
+const DEFAULT_FALLBACK_INTERVAL_MS = 300_000;
 /** First wait before the document step of an uploaded photo is tried again after it failed; doubles up to the cap. */
-export const DOC_RETRY_BASE_MS = 5000;
+const DOC_RETRY_BASE_MS = 5000;
 export const DOC_RETRY_CAP_MS = 300_000;
 /** First wait before the document of an uploaded photo is looked at again after it had no such entry; doubles up to the cap. */
 export const MISSING_RECHECK_BASE_MS = 60_000;
-export const MISSING_RECHECK_CAP_MS = 3_600_000;
+const MISSING_RECHECK_CAP_MS = 3_600_000;
 
 export interface ReconcileDeps {
   store: MediaStore;

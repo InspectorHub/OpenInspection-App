@@ -32,7 +32,7 @@ const RETRY_AFTER_MAX_MS = 300_000;
 /** Sockets in a row that closed before they opened, without any sync in between, after which the server counts as unreachable. */
 const UNREACHABLE_AFTER = 5;
 /** Consecutive ticket refusals (401) tolerated before the connection stops trying on its own. */
-export const MAX_TICKET_REFUSALS = 3;
+const MAX_TICKET_REFUSALS = 3;
 
 const INSPECTION_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const TICKET_PATTERN = /^[A-Za-z0-9_-]{16,512}$/;

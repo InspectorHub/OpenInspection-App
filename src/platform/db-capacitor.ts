@@ -139,7 +139,7 @@ export function openRealCapacitorDb(
   });
 }
 
-export function toDbPlatform(platform: string): DbPlatform {
+function toDbPlatform(platform: string): DbPlatform {
   return platform === 'android' || platform === 'ios' ? platform : 'web';
 }
 

@@ -7,12 +7,12 @@ import { fetchSession, refreshTokenKey, serverEndpoints, type SessionInfo } from
 
 export const NATIVE_SCOPE = 'native';
 /** Refresh this long before the access token expires, by the local clock. */
-export const REFRESH_EARLY_MS = 60_000;
+const REFRESH_EARLY_MS = 60_000;
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_CAP_MS = 300_000;
 const REVOKE_TIMEOUT_MS = 5_000;
 /** How long one secure-store call may take before it is given up on. */
-export const STORE_TIMEOUT_MS = 10_000;
+const STORE_TIMEOUT_MS = 10_000;
 const MAX_TOKEN_LENGTH = 4096;
 const MAX_EXPIRES_IN_SEC = 31_536_000;
 

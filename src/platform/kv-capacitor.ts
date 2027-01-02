@@ -9,7 +9,7 @@ export interface PreferencesLike {
   keys(): Promise<{ keys: string[] }>;
 }
 
-export function keyValueFromPreferences(prefs: PreferencesLike): KeyValue {
+function keyValueFromPreferences(prefs: PreferencesLike): KeyValue {
   return {
     get: async (key) => (await prefs.get({ key })).value,
     set: (key, value) => prefs.set({ key, value }),

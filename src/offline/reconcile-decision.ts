@@ -46,8 +46,8 @@ import type { SessionProbe, VisibleClient, VisibleFailure } from './visible-clie
  * Not a purge reason, ever: how old a package is, how long ago it was refreshed, or how long it has been missing.
  */
 
-export const DEFAULT_MAX_CANDIDATES = 5000;
-export const DEFAULT_MAX_RUN_MS = 120_000;
+const DEFAULT_MAX_CANDIDATES = 5000;
+const DEFAULT_MAX_RUN_MS = 120_000;
 /** More than this many missing, and more than `MASS_FRACTION` of the candidates, is a suspicious answer. */
 export const MASS_MIN_MISSING = 5;
 export const MASS_FRACTION = 0.5;

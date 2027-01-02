@@ -56,7 +56,7 @@ jobs:
   #      reopening the pull request or using Update branch where available.
   #      A manual workflow_dispatch run does not satisfy required checks and
   #      cannot substitute for that run; it is a reference result only.
-  # src/release-workflows.test.ts pins the mirroring so the pairs cannot drift,
+  # src/ci-workflows.test.ts pins the mirroring so the pairs cannot drift,
   # and pins that the blocked Dependabot state still yields a failing
   # required check rather than all-skipped.
   changes:
@@ -467,7 +467,7 @@ jobs:
           java-version: '21'
       - run: npm ci
       - run: npm run build
-      # No Capacitor logging here: src/release-workflows.test.ts lets only the ios-simulator job turn it on (it prints plugin calls and callback URLs).
+      # No Capacitor logging here: src/ci-workflows.test.ts lets only the ios-simulator job turn it on (it prints plugin calls and callback URLs).
       - run: npx cap sync ios
       - name: Xcode is version 27 or newer
         run: |

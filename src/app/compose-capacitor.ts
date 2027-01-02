@@ -21,7 +21,7 @@ import { composeWith, realFetch, type AppServices, type ClientPlatform } from '.
 import { createStackFactory } from './real-stack';
 import type { StackFactory } from './use-offline-stack';
 
-export const DATABASE_NAME = 'inspectorhub';
+const DATABASE_NAME = 'inspectorhub';
 
 /** Anything that is not iOS reports as Android, which includes the browser used for development. */
 export function toClientPlatform(capacitorPlatform: string): ClientPlatform {
