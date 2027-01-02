@@ -16,6 +16,8 @@ afterEach(() => {
 describe('localized status and role labels', () => {
   it('known statuses and roles read in the shell language, never as raw enums', () => {
     const es = SHELL_STRINGS.es;
+    expect(localizedStatusLabel('requested', es)).toBe(es.statusRequested);
+    expect(localizedStatusLabel('requested', SHELL_STRINGS.en)).toBe('Requested');
     expect(localizedStatusLabel('scheduled', es)).toBe(es.statusScheduled);
     expect(localizedStatusLabel('in_progress', es)).toBe(es.statusInProgress);
     expect(localizedStatusLabel('sent', es)).toBe(es.statusSent);

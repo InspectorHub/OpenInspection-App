@@ -11,6 +11,7 @@ import { FORMAT_LOCALE } from '../../platform/format-locale';
 import { getDesktopBridge } from '../../desktop/bridge';
 import type { DataPackageExportEvent, DataPackageProgressView, DataPackageResultView } from '../../../electron/shared/ipc-contract.ts';
 import { Button, INPUT_CLASSES } from '../kit';
+import { useShellStrings, type ShellStrings } from '../shell-strings';
 
 export interface ExportDataPackageSectionProps {
   readonly origin: string;
@@ -23,20 +24,21 @@ export interface ExportDataPackageSectionProps {
 type Phase = 'idle' | 'prompting' | 'running' | 'done' | 'error';
 
 /** A main-process error code is never shown as written; each known code gets its fixed sentence. */
-function exportErrorText(code: string): string {
+function exportErrorText(code: string, strings: ShellStrings): string {
   switch (code) {
     case 'step-up-failed':
-      return 'That password was not accepted. Check it and try again.';
+      return strings.packagePasswordNotAccepted;
     case 'not-signed-in':
-      return 'A password and an active sign-in are required.';
+      return strings.packageExportSignInRequired;
     default:
-      return 'The export could not be completed. Try again.';
+      return strings.packageExportFailed;
   }
 }
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
+  const strings = useShellStrings();
   const [phase, setPhase] = useState<Phase>('idle');
   const [password, setPassword] = useState('');
   const [progress, setProgress] = useState<DataPackageProgressView | null>(null);
@@ -59,13 +61,13 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
           if (event.progress.estimate) setEstimate(event.progress.estimate);
         }
         else if (event.kind === 'done') { setResult(event.result); setAcknowledged(false); setPhase('done'); }
-        else { setError(exportErrorText(event.code)); setPhase('error'); }
+        else { setError(exportErrorText(event.code, strings)); setPhase('error'); }
       });
     } catch {
       // Not inside the desktop client (e.g. a Capacitor build); section is inert.
     }
     return () => { alive.current = false; unsubscribe?.(); };
-  }, []);
+  }, [strings]);
 
   const submit = async (): Promise<void> => {
     const secret = password;
@@ -75,7 +77,7 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
     try {
       const bearer = await props.getBearer();
       if (!bearer || secret.length === 0) {
-        if (alive.current) { setError('A password and an active sign-in are required.'); setPhase('error'); }
+        if (alive.current) { setError(strings.packageExportSignInRequired); setPhase('error'); }
         return;
       }
       setProgress(null);
@@ -202,7 +204,7 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
 
       {phase === 'error' && (
         <div role="alert" className="flex flex-col gap-2">
-          <p className="text-sm text-ih-bad-fg">{error || 'The export could not be completed. Try again.'}</p>
+          <p className="text-sm text-ih-bad-fg">{error || strings.packageExportFailed}</p>
           <Button onClick={() => setPhase('prompting')}>Try again</Button>
         </div>
       )}

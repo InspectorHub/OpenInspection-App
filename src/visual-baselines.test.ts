@@ -58,9 +58,10 @@ describe('the visual-baselines workflow', () => {
     expect(upload?.with?.['if-no-files-found']).toBe('error');
     const diff = steps.find((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'visual-diff-context');
     expect(diff?.if).toBe('failure()');
-    // The diff images are the Playwright output folder (test-results/, gitignored), named the same in both places.
+    // The diff images are under the Playwright output folder (test-results/playwright, gitignored);
+    // the artifact keeps the parent so hand-captured screenshots ride along.
     expect(diff?.with?.path).toBe('test-results/');
-    expect(read('e2e-electron', 'playwright.config.ts')).toContain("outputDir: '../test-results'");
+    expect(read('e2e-electron', 'playwright.config.ts')).toContain("outputDir: '../test-results/playwright'");
     expect(step('Say what to do with the new baselines').run).toContain('::warning::');
     expect(step('Say what to do with the new baselines').if).toBe("steps.baselines.outputs.present == 'false' && github.event_name == 'workflow_dispatch'");
   });

@@ -27,6 +27,7 @@ export function UpdatePanel({ tone, title, body, platform, downloadUrl, openExte
   const link = useUpdateLink(downloadUrl, openExternal);
   const [blocked, setBlocked] = useState<'uploads' | 'transaction' | null>(null);
   const [restartFailed, setRestartFailed] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   const state = desktop?.updater;
   const downloadUpdate = desktop?.downloadUpdate;
   const installAndRestart = desktop?.installAndRestart;
@@ -34,7 +35,8 @@ export function UpdatePanel({ tone, title, body, platform, downloadUrl, openExte
   const updaterButton =
     canUseUpdater && (state.kind === 'available' || state.kind === 'ready' || state.kind === 'downloading' || state.kind === 'checking');
   const restart = async (): Promise<void> => {
-    if (installAndRestart === undefined) return;
+    if (installAndRestart === undefined || restarting) return;
+    setRestarting(true);
     try {
       const result = await installAndRestart();
       setBlocked(result === 'blocked-uploads' ? 'uploads' : result === 'blocked-transaction' ? 'transaction' : null);
@@ -42,6 +44,8 @@ export function UpdatePanel({ tone, title, body, platform, downloadUrl, openExte
     } catch {
       setBlocked(null);
       setRestartFailed(true);
+    } finally {
+      setRestarting(false);
     }
   };
   const variant = tone === 'required' ? 'primary' : 'secondary';
@@ -53,7 +57,7 @@ export function UpdatePanel({ tone, title, body, platform, downloadUrl, openExte
         {updaterButton ? (
           <Button
             variant={variant}
-            disabled={state.kind === 'downloading' || state.kind === 'checking'}
+            busy={restarting || state.kind === 'downloading' || state.kind === 'checking'}
             onClick={state.kind === 'ready' ? () => void restart() : () => downloadUpdate?.()}
           >
             {state.kind === 'ready'
@@ -73,7 +77,7 @@ export function UpdatePanel({ tone, title, body, platform, downloadUrl, openExte
             {platform === 'ios' ? 'Open the TestFlight app to install the latest build.' : 'Ask your administrator for the latest version of the app.'}
           </p>
         ) : null}
-        {onDismiss !== undefined && (
+        {tone === 'recommended' && onDismiss !== undefined && (
           <Button variant="quiet" aria-label="Dismiss update notice" onClick={onDismiss}>
             Dismiss
           </Button>

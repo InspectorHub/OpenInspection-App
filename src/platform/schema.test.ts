@@ -460,9 +460,22 @@ describe('device_state keys', () => {
     // declared outbox_seq counter inside its enqueue transaction; dev diagnostics writes and deletes its own probe key;
     const directWriters = new Set(['auth/server-config.ts', 'dev/checks/db-tx.ts', 'offline/lock-state.ts', 'offline/outbox.ts']);
     const undeclared: string[] = [];
+    // Every write form, however spelled: INSERT with any conflict clause,
+    // REPLACE, and UPDATE, across line breaks and quoted identifiers.
+    const directWrite =
+      /\b(?:INSERT(?:\s+OR\s+(?:REPLACE|IGNORE|ABORT|FAIL|ROLLBACK))?\s+INTO|REPLACE\s+INTO|UPDATE)\s+["'`]?device_state\b/i;
+    // Positive controls, so the pattern cannot silently stop matching a form.
+    for (const sample of [
+      'INSERT INTO device_state (key) VALUES (?)',
+      'INSERT OR IGNORE INTO\n  device_state (key) VALUES (?)',
+      'REPLACE INTO "device_state" (key) VALUES (?)',
+      'UPDATE device_state SET value = ?',
+    ]) {
+      expect(directWrite.test(sample), sample).toBe(true);
+    }
     for (const file of files) {
       const source = readFileSync(join(srcDir, file), 'utf-8');
-      if (/INSERT(?: OR REPLACE)? INTO device_state/.test(source) && !directWriters.has(file)) undeclared.push(`${file}: direct device_state write`);
+      if (directWrite.test(source) && !directWriters.has(file)) undeclared.push(`${file}: direct device_state write`);
       if (!source.includes('device_state') && !source.includes('writeDeviceState')) continue;
       // Key families are written `name:` + suffix (a template or a prefix constant); every one must be declared.
       for (const match of source.matchAll(/['"`]([a-z][a-z0-9]*_[a-z0-9_]*:)(?:['"`]|\$\{)/g)) {

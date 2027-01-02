@@ -209,4 +209,18 @@ describe('deleteMigrationBackups (clear-local-data)', () => {
     await expect(readdir(join(dbDir, 'backups'))).resolves.toEqual([]);
     await deleteMigrationBackups({ readdir: (path) => rd(path), unlink }, join(dir, 'no-such-db'));
   });
+
+  it('one locked backup does not keep the later ones, and the failure is thrown', async () => {
+    const removed: string[] = [];
+    const fs = {
+      readdir: async () => ['locked.db', 'later.db', 'gone.db'],
+      unlink: async (path: string) => {
+        if (path.endsWith('locked.db')) throw new Error('locked');
+        if (path.endsWith('gone.db')) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+        removed.push(path);
+      },
+    };
+    await expect(deleteMigrationBackups(fs, '/db')).rejects.toThrow('locked');
+    expect(removed).toEqual([join('/db', 'backups', 'later.db')]);
+  });
 });

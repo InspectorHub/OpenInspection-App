@@ -72,6 +72,13 @@ export interface AppServices {
    * recorded. For flows that should look again once the grant is known to be good. Returns the unsubscribe function.
    */
   onTokenVerified(listener: () => void): () => void;
+  /**
+   * Settles when launch cleanup (the legacy hub-cache purge from the
+   * non-secret store) has finished. Never rejects. Async composition paths
+   * await it before returning, so legacy client data cannot be left behind
+   * by a process that exits right after composing.
+   */
+  ready: Promise<void>;
   /** Releases the database connection. Safe to call when it is already closed. */
   close(): Promise<void>;
   /** Desktop only: removes data-package staging and database migration backups on clear-local-data. */
@@ -117,7 +124,7 @@ const UNSUPPORTED_NOTIFICATIONS: NotificationPermissionPort = {
 export function composeWith(parts: ComposeParts): AppServices {
   const { db, files, store, clock, platform, appVersion } = parts;
   const kv = parts.kv ?? createMemoryKeyValue();
-  void purgeLegacyHubCache(kv);
+  const ready = purgeLegacyHubCache(kv);
   const notifications = parts.notifications ?? UNSUPPORTED_NOTIFICATIONS;
   const clientState = createClientState({ kv, appVersion });
   const http = createHttp({
@@ -187,6 +194,7 @@ export function composeWith(parts: ComposeParts): AppServices {
     openExternal: parts.openExternal ?? (() => Promise.reject(new Error('This build cannot open links'))),
     ...(parts.decodeImage === undefined ? {} : { decodeImage: parts.decodeImage }),
     onTokenVerified,
+    ready,
     sharer: parts.sharer ?? { share: () => Promise.reject(new Error('This build cannot share files')) },
     shareLink: parts.shareLink ?? copyLink,
     close: parts.closeDb ?? (() => Promise.resolve()),

@@ -159,7 +159,7 @@ test('editor reports a missing Windows codec and keeps supported photos from the
   const chooser = await picker;
   const [heic, jpeg, png] = await Promise.all([
     readFile(resolve('src/media/heic/fixtures/fixture-64x48.heic')),
-    readFile(resolve('test-results/helper-output.jpg')),
+    readFile(resolve('e2e-electron/fixtures/photo-import.jpg')),
     readFile(resolve('android/app/src/main/res/drawable/splash.png')),
   ]);
   await chooser.setFiles([
@@ -510,7 +510,7 @@ test('a HEIC with an oversized primary ispe is rejected and the batch continues'
   await page.getByRole('button', { name: 'Add from library' }).click();
   await (await chooserPromise).setFiles([
     { name: 'too-many-pixels.heic', mimeType: 'image/heic', buffer: await readFile(resolve('src/media/heic/fixtures/fixture-bomb-ispe.heic')) },
-    { name: 'valid.jpg', mimeType: 'image/jpeg', buffer: await readFile(resolve('test-results/helper-output.jpg')) },
+    { name: 'valid.jpg', mimeType: 'image/jpeg', buffer: await readFile(resolve('e2e-electron/fixtures/photo-import.jpg')) },
   ]);
 
   await expect(page.getByText(/A photo could not be converted and was skipped\. This HEIC photo has more pixels than Windows can decode\./)).toBeVisible({ timeout: 20_000 });
@@ -529,7 +529,7 @@ test('a corrupt HEIC is skipped with a visible batch result and the next photo i
   await page.getByRole('button', { name: 'Add from library' }).click();
   await (await chooserPromise).setFiles([
     { name: 'corrupt.heic', mimeType: 'image/heic', buffer: await readFile(resolve('src/media/heic/fixtures/corrupt.heic')) },
-    { name: 'valid.jpg', mimeType: 'image/jpeg', buffer: await readFile(resolve('test-results/helper-output.jpg')) },
+    { name: 'valid.jpg', mimeType: 'image/jpeg', buffer: await readFile(resolve('e2e-electron/fixtures/photo-import.jpg')) },
   ]);
 
   await expect(page.getByText(/A photo could not be converted and was skipped\. This HEIC photo is damaged or could not be decoded\./)).toBeVisible({ timeout: 20_000 });

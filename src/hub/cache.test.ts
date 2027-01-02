@@ -144,6 +144,45 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     ).resolves.not.toBeNull();
   });
 
+  it('clearForOrigin does not delete a longer origin that shares a prefix', async () => {
+    await signInAs('alice');
+    const cache = createHubReadCache(db);
+    await writeCache(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
+    await writeCache(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), [ENTRY], 1000);
+    await writeCache(cache, detailCacheKey('https://a.co.uk', 'insp-1'), DETAIL, 1000);
+    // A legacy raw-origin row for the longer origin must survive too.
+    await db.run('INSERT INTO device_state (key, value) VALUES (?, ?)', [
+      'hub_cache:tenant-1:alice:hub.schedule.https://a.co.uk.2026-12-20.2026-12-26',
+      JSON.stringify({ savedAt: 1000, value: [ENTRY] }),
+    ]);
+    await cache.clearForOrigin('https://a.co');
+    await expect(readCache(cache, scheduleCacheKey('https://a.co', '2026-12-20', '2026-12-26'), isScheduleEntries)).resolves.toBeNull();
+    await expect(readCache(cache, scheduleCacheKey('https://a.co.uk', '2026-12-20', '2026-12-26'), isScheduleEntries)).resolves.not.toBeNull();
+    await expect(readCache(cache, detailCacheKey('https://a.co.uk', 'insp-1'), isHubDetail)).resolves.not.toBeNull();
+    const legacy = await db.query("SELECT key FROM device_state WHERE key LIKE '%hub.schedule.https://a.co.uk%'");
+    expect(legacy).toHaveLength(1);
+  });
+
+  it('validators refuse entries and details missing any rendered field', () => {
+    expect(isScheduleEntries([ENTRY])).toBe(true);
+    for (const field of ['publishedVersionNumber', 'startMs', 'rawDate', 'inspectorId', 'inspectorName'] as const) {
+      const damaged: Record<string, unknown> = { ...ENTRY };
+      delete damaged[field];
+      expect(isScheduleEntries([damaged]), field).toBe(false);
+    }
+    expect(isScheduleEntries([{ ...ENTRY, rawDate: null }])).toBe(false);
+    expect(isHubDetail(DETAIL)).toBe(true);
+    for (const field of ['reportStatus', 'date', 'inspectorName', 'paymentStatus', 'paymentRequired', 'agreementSigned', 'publishBlockingCount'] as const) {
+      const damaged: Record<string, unknown> = { ...DETAIL };
+      delete damaged[field];
+      expect(isHubDetail(damaged), field).toBe(false);
+    }
+    expect(isHubDetail({ ...DETAIL, services: [{ id: 's1' }] })).toBe(false);
+    expect(isHubDetail({ ...DETAIL, reports: [{ id: 'r1', title: 'T', status: 'published' }] })).toBe(false);
+    expect(isHubDetail({ ...DETAIL, invoice: { id: 'inv-1' } })).toBe(false);
+    expect(isHubDetail({ ...DETAIL, invoice: { ...DETAIL.invoice, amountCents: '1000' } })).toBe(false);
+  });
+
   it('purgeLegacyHubCache removes older-build entries from the non-secret store only', async () => {
     const kv = createMemoryKeyValue({
       [scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26')]: '{}',

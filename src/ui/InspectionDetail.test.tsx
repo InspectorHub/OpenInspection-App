@@ -249,8 +249,47 @@ describe('InspectionDetail stale loads', () => {
     const { rerender } = render(view('insp-1'));
     rerender(view('insp-2'));
     expect(await screen.findByText('9 Pine St')).toBeInTheDocument();
+    if (resolveFirst === undefined) throw new Error('the first detail load never started');
     await act(async () => resolveFirst?.(detail()));
     expect(screen.getByText('9 Pine St')).toBeInTheDocument();
     expect(screen.queryByText('123 Main St')).toBeNull();
+  });
+
+  it('a send finishing after switching inspection shows no success on the new page', async () => {
+    const user = userEvent.setup();
+    let resolveSend: ((value: { sentTo: string[]; skipped: never[] }) => void) | undefined;
+    const api = fakeApi({
+      getDetail: vi.fn((inspectionId: string) =>
+        Promise.resolve(inspectionId === 'insp-1' ? detail() : detail({ id: 'insp-2', address: '9 Pine St' })),
+      ),
+      sendReport: vi.fn(
+        () =>
+          new Promise<{ sentTo: string[]; skipped: never[] }>((resolve) => {
+            resolveSend = resolve;
+          }),
+      ),
+    });
+    const view = (inspectionId: string) => (
+      <InspectionDetail
+        network={onlineNetwork}
+        api={api}
+        cache={createMemoryHubReadCache()}
+        origin={ORIGIN}
+        inspectionId={inspectionId}
+        role="inspector"
+        onBack={vi.fn()}
+        onOpenEditor={vi.fn()}
+      />
+    );
+    const { rerender } = render(view('insp-1'));
+    await user.click(await screen.findByRole('button', { name: 'Send report by email' }));
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(api.sendReport).toHaveBeenCalledTimes(1));
+    rerender(view('insp-2'));
+    expect(await screen.findByText('9 Pine St')).toBeInTheDocument();
+    if (resolveSend === undefined) throw new Error('the send never started');
+    await act(async () => resolveSend?.({ sentTo: ['jane@example.test'], skipped: [] }));
+    expect(screen.getByText('9 Pine St')).toBeInTheDocument();
+    expect(screen.queryByText('Sent to 1 recipient.')).toBeNull();
   });
 });

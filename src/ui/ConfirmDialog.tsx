@@ -119,14 +119,17 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
         {details}
         {error && <Notice tone="bad">{error}</Notice>}
         <div className="flex flex-col gap-3">
-          <Button ref={confirmRef} variant={destructive ? 'danger' : 'primary'} disabled={busy || confirmDisabled} onClick={() => {
+          <Button ref={confirmRef} variant={destructive ? 'danger' : 'primary'} busy={busy} disabled={confirmDisabled} onClick={() => {
               if (destructive) haptic('warning');
               onConfirm();
             }}
           >
             {confirmLabel}
           </Button>
-          <Button ref={cancelRef} variant="secondary" disabled={holding} onClick={onCancel}>
+          {/* While the action runs both buttons stay focusable (busy, clicks
+              dropped) instead of disabled: disabling the focused button drops
+              focus to the body and strands the keyboard outside the trap. */}
+          <Button ref={cancelRef} variant="secondary" busy={holding} onClick={onCancel}>
             {cancelLabel}
           </Button>
         </div>

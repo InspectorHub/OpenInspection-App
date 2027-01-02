@@ -300,8 +300,11 @@ describe('the iOS Maestro flows', () => {
   it('finds the iOS flows, and the published-report script runs the two G5 parts', () => {
     expect(names).toEqual(['g5-a-published-report.yaml', 'g5-b-republish-with-notice.yaml', 'sign-in.yaml']);
     const runner = readFileSync(join(ROOT, 'scripts', 'ios-simulator-published.sh'), 'utf8');
-    expect(runner).toContain('g5-a-published-report.yaml');
-    expect(runner).toContain('g5-b-republish-with-notice.yaml');
+    // The filenames also appear in the runner's comments, so match the
+    // actual run_maestro_flow invocations, in run order (part B continues
+    // from the screen part A left).
+    const invocations = [...runner.matchAll(/^run_maestro_flow\s+"([^"]+)"\s+"\$FLOWS\/([^"]+)"/gm)].map((match) => match[2]);
+    expect(invocations).toEqual(['g5-a-published-report.yaml', 'g5-b-republish-with-notice.yaml']);
     // Part A runs the sign-in flow by name; the file it names must be the one beside it.
     expect(flows.get('g5-a-published-report.yaml')).toContain('file: sign-in.yaml');
   });

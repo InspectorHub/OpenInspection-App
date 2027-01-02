@@ -570,19 +570,21 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
         const state = backupStateOf(oldDoc);
         // Counted before anything is torn down: the discard notice names how many findings the copy held.
         const itemCount = countFindings(oldDoc);
-        let savedVector: Uint8Array | null = null;
+        let savedState: Uint8Array | null = null;
+        let backupFailureReported = false;
         let backedUpAt = 0;
         if (state !== null) {
           backedUpAt = clock.now();
           try {
             await saveRestoreBackup(deps.db, docName, state, backedUpAt);
-            savedVector = Y.encodeStateVectorFromUpdate(state);
+            savedState = state;
           } catch (error) {
             // Reported, not hidden: the copy is lost, and the storage behind it is failing.
+            backupFailureReported = true;
             report(error);
           }
           // Only a copy that was actually saved raises a notice.
-          if (savedVector !== null && !destroyed) {
+          if (savedState !== null && !destroyed) {
             // #478 (field-ui 0.12): name the discarded copy on the handle BEFORE the stack notice goes out, so
             // the editor's recovery notice — and the app dialog's decision to stay quiet for it — both see it.
             const notice: DiscardedCopyNotice = { kind: 'restore', atMs: backedUpAt, itemCount, backedUp: true };
@@ -621,13 +623,16 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
         // write is not in the backup.
         if (!destroyed) {
           const lateState = backupStateOf(oldDoc);
-          const now = Y.encodeStateVector(oldDoc);
-          const differs = savedVector === null || now.length !== savedVector.length || now.some((b, i) => b !== savedVector[i]);
+          // The whole encoded state is compared, not the state vector: a deletion typed during teardown grows
+          // only the delete set, which no state vector carries, so a vector comparison would call the document
+          // unchanged and the backup would keep the deleted finding.
+          const differs =
+            savedState === null || lateState === null || lateState.length !== savedState.length || lateState.some((b, i) => b !== savedState?.[i]);
           if (lateState !== null && differs) {
             const at = backedUpAt === 0 ? clock.now() : backedUpAt;
             try {
               await saveRestoreBackup(deps.db, docName, lateState, at);
-              if (savedVector === null && !destroyed) {
+              if (savedState === null && !destroyed) {
                 // No copy was saved (or announced) before the teardown, so this one raises the notice itself.
                 const notice: DiscardedCopyNotice = { kind: 'restore', atMs: at, itemCount: countFindings(oldDoc), backedUp: true };
                 discarded = notice;
@@ -638,8 +643,12 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
                   // A failing listener must not change what the connection does.
                 }
               }
-            } catch {
-              // The first backup, if any, stands.
+            } catch (error) {
+              // The first backup, if any, stands. When there is none — the document was empty at the frame and
+              // this late write was the only copy — the failure is reported like the first write's, unless that
+              // failure was already reported: the old document is destroyed either way, with no backup and no
+              // notice, so silence would lose the edit without a word.
+              if (savedState === null && !backupFailureReported) report(error);
             }
           }
         }

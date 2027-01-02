@@ -12,5 +12,6 @@ describe('createDesktopKeyValue', () => {
     await kv.remove('theme');
     await expect(kv.keys()).resolves.toEqual(['theme']);
     expect(bridge.remove).toHaveBeenCalledWith('theme');
+    expect(bridge.keys).toHaveBeenCalledTimes(1);
   });
 });

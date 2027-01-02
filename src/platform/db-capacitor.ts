@@ -146,7 +146,11 @@ export function toDbPlatform(platform: string): DbPlatform {
 export function wrapConnection(conn: SqliteDbConnectionLike, platform: DbPlatform, options?: DbOptions): Db {
   const ops = (inTransaction: boolean): Pick<Db, 'execute' | 'query' | 'run'> => ({
     execute: async (sql) => {
-      await conn.execute(sql, inTransaction ? false : undefined);
+      // Never the plugin's implicit transaction: inside a manual transaction
+      // it would nest, and outside one it makes maintenance statements
+      // (PRAGMA, VACUUM during clear-local-data) fail. Callers that need
+      // atomicity use transaction(), whose BEGIN is already active here.
+      await conn.execute(sql, false);
     },
     query: async <T>(sql: string, params?: unknown[]) => {
       const res = await conn.query(sql, encodeParams(params, platform));

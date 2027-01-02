@@ -183,7 +183,7 @@ npm run dev:electron
 
 
 
-`npm run build -- electron` builds the main process and preload script to CommonJS with esbuild, then builds the renderer. `npm run typecheck` checks `src/`, `electron/` and the test/tooling TypeScript (`e2e/`, `e2e-electron/`, the script tests, the Electron builder test and `vite.electron.config.ts`, through `tsconfig.tools.json`) with separate tsconfigs, so Node and DOM types never mix.
+`npm run build -- electron` builds the main process and preload script to CommonJS with esbuild, then builds the renderer. `npm run typecheck` checks `src/`, `electron/` and the test/tooling TypeScript (`e2e/`, `e2e-electron/`, the script tests, the Electron builder test and `vite.electron.config.ts`, through `tsconfig.tools.json`) with separate tsconfigs. The Electron main config carries Node types and no DOM library, so main-process code cannot reach for `document`; the renderer and tooling configs carry both the DOM library and Node types, because the tests and build scripts they cover run under Node while exercising DOM code.
 
 
 

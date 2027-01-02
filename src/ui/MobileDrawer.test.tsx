@@ -77,4 +77,25 @@ describe('MobileDrawer focus trap', () => {
     await user.tab({ shift: true });
     expect(signOut).toHaveFocus();
   });
+
+  it('yields Tab and Escape to a modal stacked over the drawer', async () => {
+    const user = userEvent.setup();
+    const { props, rerender } = renderDrawer();
+    rerender(
+      <>
+        <MobileDrawer {...props} />
+        <div role="alertdialog" aria-modal="true" aria-label="Prompt">
+          <button type="button">Allow</button>
+          <button type="button">Not now</button>
+        </div>
+      </>,
+    );
+    const allow = screen.getByRole('button', { name: 'Allow' });
+    allow.focus();
+    await user.tab();
+    // Focus moves within the prompt, never pulled back into the drawer.
+    expect(screen.getByRole('button', { name: 'Not now' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
 });

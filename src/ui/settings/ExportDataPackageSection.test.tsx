@@ -3,10 +3,13 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryKeyValue } from '../../platform/kv';
+import { chooseLanguage, resetAppearanceForTests } from '../appearance';
+import { SHELL_STRINGS } from '../shell-strings';
 import { ExportDataPackageSection } from './ExportDataPackageSection';
 import type { DataPackageExportEvent } from '../../../electron/shared/ipc-contract.ts';
 
-afterEach(() => { cleanup(); delete window.oiDesktop; });
+afterEach(() => { cleanup(); delete window.oiDesktop; resetAppearanceForTests(); });
 
 interface Harness {
   emit(event: DataPackageExportEvent): void;
@@ -103,6 +106,15 @@ describe('ExportDataPackageSection', () => {
     act(() => { h.emit({ kind: 'error', code: 'step-up-failed' }); });
     expect(screen.getByRole('alert')).toHaveTextContent(/password was not accepted/i);
     expect(screen.getByRole('alert')).not.toHaveTextContent(/step-up-failed/);
+  });
+
+  it('the error sentence follows the shell language', async () => {
+    chooseLanguage(createMemoryKeyValue(), 'es');
+    const h = withBridge();
+    render(<ExportDataPackageSection {...props} />);
+    await new Promise((r) => setTimeout(r, 0));
+    act(() => { h.emit({ kind: 'error', code: 'export-failed' }); });
+    expect(screen.getByRole('alert')).toHaveTextContent(SHELL_STRINGS.es.packageExportFailed);
   });
 
   it('Enter in the password field submits the form', async () => {

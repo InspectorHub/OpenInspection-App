@@ -24,13 +24,24 @@ describe('refusalSentence', () => {
     expect(refusalSentence({ error: { code: 'RECALL_UNAVAILABLE' } }, 500, MESSAGES.requestFailed)).toBe(
       MESSAGES.recallUnavailable,
     );
-    expect(refusalSentence({ error: { code: 'NOT_FOUND' } }, 404, MESSAGES.requestFailed)).toBe(MESSAGES.unavailable);
     expect(refusalSentence({ error: { message: 'no' } }, 403, MESSAGES.requestFailed)).toBe(MESSAGES.forbidden);
+  });
+
+  it('a generic NOT_FOUND keeps the caller fallback: what was missing is the caller knowledge, not the code', () => {
+    const notFound = { error: { code: 'NOT_FOUND', message: 'gone' } };
+    expect(refusalSentence(notFound, 404, MESSAGES.aiUnavailable)).toBe(MESSAGES.aiUnavailable);
+    expect(refusalSentence(notFound, 404, MESSAGES.instanceNotRecorded)).toBe(MESSAGES.instanceNotRecorded);
+    expect(refusalSentence(notFound, 404, MESSAGES.requestFailed)).toBe(MESSAGES.requestFailed);
+    // A forbidden answer still wins over the fallback, whatever code rides with it.
+    expect(refusalSentence(notFound, 403, MESSAGES.aiUnavailable)).toBe(MESSAGES.forbidden);
   });
 
   it('plain carries the fixed fallback sentence, or a bare refusal without one', () => {
     const outcome = { kind: 'response', status: 422, json: { error: { message: 'No slot named g1.' } } } as const;
     expect(plain(outcome, MESSAGES.instanceNotRecorded)).toEqual({ ok: false, error: MESSAGES.instanceNotRecorded });
+    // The statutory-form 404 (no form on the inspection) reads as the instance sentence, not as a missing inspection.
+    const noForm = { kind: 'response', status: 404, json: { error: { code: 'NOT_FOUND', message: 'no form' } } } as const;
+    expect(plain(noForm, MESSAGES.instanceNotRecorded)).toEqual({ ok: false, error: MESSAGES.instanceNotRecorded });
     expect(plain(outcome)).toEqual({ ok: false });
     expect(plain({ kind: 'response', status: 403, json: {} })).toEqual({ ok: false, error: MESSAGES.forbidden });
   });

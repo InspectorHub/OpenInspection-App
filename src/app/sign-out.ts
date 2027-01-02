@@ -3,7 +3,7 @@ import { loadServerHistory } from '../auth/server-history';
 import { sweepStaleExports } from '../export/sweep';
 import { createHubApi } from '../hub/api';
 import { purgeLegacyHubCache } from '../hub/cache';
-import { clearLocalData, type ClearResult } from '../offline/clear-local-data';
+import { clearLocalData, ClearIncompleteError, type ClearResult } from '../offline/clear-local-data';
 
 export type PushUnregisterServices = Pick<AppServices, 'tokens'> &
   Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion'>>;
@@ -77,28 +77,59 @@ export async function signOutDevice(
 /**
  * Clear-local-data, whole: every store the wipe must reach, and every
  * sign-in it must end. Refresh tokens are kept per server and the server
- * history remembers up to five, so signing out only the current server
- * would leave other servers' grants alive — and undiscoverable once the
- * history itself is wiped. Every origin in the history (plus the ones the
- * caller names: the current server and the server the data came from) is
- * signed out here, which revokes and removes each grant. Push unregisters
- * first, while a sign-in can still prove itself.
+ * history remembers only the five most recent, so the origins signed out
+ * here are the caller's, the history's, and every `client_id:<origin>`
+ * registration row — one exists for every server this device ever signed
+ * in to, they are not capped, and they survive the wipe, so a retry after
+ * a failure can still enumerate them. Push unregisters first, while a
+ * sign-in can still prove itself.
+ *
+ * Fail-closed and complete: if the origins cannot be enumerated, nothing
+ * is wiped (the history itself would go, stranding other servers' grants
+ * undiscoverably). Once started, every part is attempted — a failed wipe
+ * still signs every origin out, a failed sign-out does not stop the rest —
+ * and any failure is thrown as `ClearIncompleteError` instead of a
+ * successful clear, so the caller offers a retry rather than proceeding
+ * as if no grant or data remained.
  */
 export async function clearDeviceData(
   services: Pick<AppServices, 'db' | 'files' | 'tokens' | 'clock'> &
     Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion' | 'kv' | 'gallerySetting' | 'clearDesktopData'>>,
   origins: readonly string[],
 ): Promise<ClearResult> {
-  const history = await loadServerHistory(services.db).catch(() => [] as string[]);
-  const everyOrigin = [...new Set([...origins, ...history])];
+  const history = await loadServerHistory(services.db);
+  const registrations = await services.db.query<{ key: string }>(
+    "SELECT key FROM device_state WHERE substr(key, 1, 10) = 'client_id:'",
+  );
+  const registered = registrations.map(({ key }) => key.slice('client_id:'.length)).filter((origin) => origin.length > 0);
+  const everyOrigin = [...new Set([...origins, ...history, ...registered])];
   await unregisterPushDevice(services, everyOrigin);
-  const result = await clearLocalData(services.db, services.files, services.clock.now(), {
-    kv: services.kv,
-    gallerySetting: services.gallerySetting,
-    clearDesktopData: services.clearDesktopData,
-  });
-  for (const origin of everyOrigin) {
-    await services.tokens.signOut(origin).catch(() => undefined);
+  let result: ClearResult | null = null;
+  let clearError: unknown = null;
+  try {
+    result = await clearLocalData(services.db, services.files, services.clock.now(), {
+      kv: services.kv,
+      gallerySetting: services.gallerySetting,
+      clearDesktopData: services.clearDesktopData,
+    });
+  } catch (error) {
+    clearError = error;
+    if (error instanceof ClearIncompleteError) result = error.result;
   }
-  return result;
+  const signOutFailures: string[] = [];
+  for (const origin of everyOrigin) {
+    try {
+      await services.tokens.signOut(origin);
+    } catch {
+      signOutFailures.push(origin);
+    }
+  }
+  if (clearError !== null || signOutFailures.length > 0) {
+    const incomplete = [
+      ...(clearError instanceof ClearIncompleteError ? clearError.incomplete : clearError !== null ? ['local-data'] : []),
+      ...(signOutFailures.length > 0 ? ['token-sign-out'] : []),
+    ];
+    throw new ClearIncompleteError(incomplete, result);
+  }
+  return result as ClearResult;
 }

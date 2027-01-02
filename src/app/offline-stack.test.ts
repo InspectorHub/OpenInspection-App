@@ -508,7 +508,9 @@ describe('media', () => {
     await stack.store.putVideo(videoRecord('v1', { inspectionId: 'insp-1' }));
     const row = await stack.store.getRow('v1');
     await stack.store.markState('v1', 'uploaded', { uploadedKey: 'tenant-1/inspections/insp-1/videos/v1.mp4' });
-    await stack.mediaReconciler.reconcileUploads();
+    stack.start();
+    await stack.settled();
+    await stack.mediaReconciler.idle();
     expect(await stack.store.getRow('v1')).not.toBeNull(); // control: unbound, the clip is kept
     // What EditorScreen + the local data source do: bind the adapter step that recognises the finalized clip.
     stack.resolveVideo?.bind((inspectionId, pendingId, ref) =>

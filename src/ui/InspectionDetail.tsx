@@ -256,9 +256,13 @@ export function InspectionDetail({ api, cache, origin, inspectionId, role, onBac
     });
     setBusy(kind);
     setSendError(undefined);
+    const forInspectionId = inspectionId;
     try {
       const outcome = kind === 'email' ? await api.sendReport(inspectionId, mapped) : await api.sendSms(inspectionId, mapped);
       if (outcome.sentTo.length > 0) void notifier?.notify(strings.notifySentTitle, strings.notifyGenericBody);
+      // The page may have switched inspections while the send ran: its
+      // success, dialog and reload must not land on the new page.
+      if (inspectionIdRef.current !== forInspectionId) return;
       setReloads((count) => count + 1);
       if (outcome.skipped.length === 0) {
         setSendKind(null);
@@ -271,9 +275,9 @@ export function InspectionDetail({ api, cache, origin, inspectionId, role, onBac
         setDelivery({ sent: outcome.sentTo.length, skipped: outcome.skipped });
       }
     } catch {
-      setSendError(strings.actionFailed);
+      if (inspectionIdRef.current === forInspectionId) setSendError(strings.actionFailed);
     } finally {
-      setBusy(null);
+      if (inspectionIdRef.current === forInspectionId) setBusy(null);
     }
   }
 

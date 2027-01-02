@@ -7,7 +7,7 @@ import { createSqlJsDb } from '../platform/db-sqljs';
 import { migrate } from '../platform/schema';
 import { createExecutor, type CommandDeps } from './commands';
 import { createAfterWrite } from './after-write';
-import { createEditorLoader } from './editor-data';
+import { createEditorLoader, EditorLoadError } from './editor-data';
 import { hasQueuedWrites } from './queued-writes';
 import { MESSAGES, isNeedsConnection } from './messages';
 import { ALL_COMMANDS, LOCAL_TYPES } from './test-support/all-commands';
@@ -180,6 +180,14 @@ describe('execute: load-scope and the pass-through of the idempotency key', () =
   it('a scope that cannot be read answers the loader sentence', async () => {
     const result = await run({ type: 'load-scope', scope: 'unit-1' }, 'nope');
     expect(result).toEqual({ ok: false, error: MESSAGES.unavailable });
+  });
+
+  it('the loader actionable failures keep their own sentence; an unexpected throw is generic and carries no text', async () => {
+    const failing = (error: unknown) => createExecutor(deps({ loadScope: () => Promise.reject(error) }))('i1', { type: 'load-scope', scope: 'unit-1' });
+    expect(await failing(new EditorLoadError('not_downloaded', MESSAGES.notDownloaded))).toEqual({ ok: false, error: MESSAGES.notDownloaded });
+    expect(await failing(new EditorLoadError('unreadable', MESSAGES.cacheUnreadable))).toEqual({ ok: false, error: MESSAGES.cacheUnreadable });
+    expect(await failing(new EditorLoadError('blocked', MESSAGES.blocked))).toEqual({ ok: false, error: MESSAGES.blocked });
+    expect(await failing(new Error('/data/user/0/secret blew up'))).toEqual({ ok: false, error: MESSAGES.unavailable });
   });
 
   it('the key given to execute reaches the request of a creating command, and only that one', async () => {

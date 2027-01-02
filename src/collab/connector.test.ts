@@ -969,6 +969,75 @@ describe('messages from the socket', () => {
     expect(world.errors).toHaveLength(1);
     handle.destroy();
   });
+
+  it('backs up a deletion typed during teardown: the copy does not keep the deleted finding', async () => {
+    const deleting = new Signals<() => void>();
+    world = await createWorld({}, (real) => ({
+      ...real,
+      run: async (sql, params) => {
+        if (sql.startsWith('DELETE FROM ydoc_updates')) {
+          await new Promise<void>((resolve) => {
+            deleting.push(resolve);
+          });
+        }
+        return real.run(sql, params);
+      },
+    }));
+    const handle = connect(world);
+    await handle.persistenceSynced;
+    await world.socketSignal.waitFor(1);
+    const socket = world.sockets[0] as FakeSocket;
+    socket.serverOpens();
+    handle.doc.getMap<unknown>('m').set('stale', 1);
+    handle.doc.getMap<unknown>('m').set('kept', 2);
+    await barrier(world.db);
+    const changesBefore = world.changes.items.length;
+
+    socket.serverSends(Uint8Array.from([MSG_RESTORE]));
+    await deleting.waitFor(1);
+    // A deletion grows only the delete set; the state vector does not move.
+    handle.doc.getMap<unknown>('m').delete('stale');
+    (deleting.items[0] as () => void)();
+    await world.changes.waitFor(changesBefore + 1);
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, (await readBackup(world.db, 'results-insp-1')) as Uint8Array);
+    expect(copy.getMap<unknown>('m').get('stale')).toBeUndefined();
+    expect(copy.getMap<unknown>('m').get('kept')).toBe(2);
+    handle.destroy();
+  });
+
+  it('reports the late backup failure when the document was empty at the frame, so that write was the only copy', async () => {
+    const deleting = new Signals<() => void>();
+    world = await createWorld({}, (real) => ({
+      ...real,
+      run: async (sql, params) => {
+        if (sql.includes('restore_backups')) throw new Error('injected write failure');
+        if (sql.startsWith('DELETE FROM ydoc_updates')) {
+          await new Promise<void>((resolve) => {
+            deleting.push(resolve);
+          });
+        }
+        return real.run(sql, params);
+      },
+    }));
+    const handle = connect(world);
+    await handle.persistenceSynced;
+    await world.socketSignal.waitFor(1);
+    const socket = world.sockets[0] as FakeSocket;
+    socket.serverOpens();
+    const changesBefore = world.changes.items.length;
+
+    socket.serverSends(Uint8Array.from([MSG_RESTORE]));
+    await deleting.waitFor(1);
+    handle.doc.getMap<unknown>('m').set('late', 1);
+    (deleting.items[0] as () => void)();
+    // The restore still goes on, but the lost copy is reported, not swallowed.
+    await world.changes.waitFor(changesBefore + 1);
+    expect(await backupRows(world.db, 'results-insp-1')).toBe(0);
+    expect(world.restoreNotices).toEqual([]);
+    expect(world.errors).toHaveLength(1);
+    handle.destroy();
+  });
 });
 
 describe('destroy and purge', () => {

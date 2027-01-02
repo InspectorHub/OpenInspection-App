@@ -58,7 +58,7 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     throw err;
   }
   const kv = createPreferencesKeyValue();
-  return composeWith({
+  const services = composeWith({
     db,
     files: createRealFiles(),
     store,
@@ -79,6 +79,10 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     photoGallery: createRealGallery() ?? undefined,
     closeDb: adapters.closeDb,
   });
+  // Boot waits for the legacy hub-cache purge: client data an older build
+  // left in the non-secret store is gone before the app proceeds.
+  await services.ready;
+  return services;
 }
 
 /** The Capacitor network and uploader plugins, the page's WebSocket and timers, behind the offline stack. */

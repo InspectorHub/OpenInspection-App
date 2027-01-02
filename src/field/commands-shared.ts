@@ -36,7 +36,9 @@ export function problemResult(problem: ApiProblem, unknownOutcome: string = MESS
  * The fixed sentence for a server refusal, chosen by its error code and
  * status only. Server-written message text never reaches the screen: it is
  * unbounded, unlocalized, and may carry detail the inspector must not see.
- * An unrecognised code or status gets the caller's fallback sentence.
+ * An unrecognised code or status gets the caller's fallback sentence. A generic code such as `NOT_FOUND` is
+ * unrecognised here on purpose: what was not found (an inspection, a statutory form, an AI call) is the caller's
+ * knowledge, so its fallback names the operation instead of guessing at the missing thing.
  */
 export function refusalSentence(json: unknown, status: number, fallback: string): string {
   const code = isRec(json) && isRec(json.error) && typeof json.error.code === 'string' ? json.error.code : null;
@@ -45,8 +47,6 @@ export function refusalSentence(json: unknown, status: number, fallback: string)
       return MESSAGES.reportPublished;
     case 'RECALL_UNAVAILABLE':
       return MESSAGES.recallUnavailable;
-    case 'NOT_FOUND':
-      return MESSAGES.unavailable;
     default:
       break;
   }

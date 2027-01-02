@@ -216,6 +216,29 @@ describe('the look at the contract does not hold the local sweeps back', () => {
     await stack.stop();
   });
 
+  it('an editor binding its video resolver while the look is waiting wakes no upload; startup then runs with it bound', async () => {
+    const w = await createStackWorld();
+    w.pkg.overrides.set('/api/inspections/insp-1/media/upload-url', () =>
+      jsonReply(200, { success: true, data: { url: '/api/public/uploads/photo?token=payload0001.signature0001', key: 'tenant-1/inspections/insp-1/photos/p1.jpg', expiresAt: 9_999_999_999_999 } }),
+    );
+    const seeding = createMediaStore({ db: w.replay.db, files: w.files, isBlocked: neverBlocked });
+    await seeding.put(photoRecord('p1', { inspectionId: 'insp-1' }));
+    let release: () => void = () => undefined;
+    const stack = w.make({ beforeLaunch: () => new Promise<void>((resolve) => (release = resolve)) });
+    stack.start();
+    await flush(800);
+    // The editor opens before launch finishes and binds the real document step.
+    stack.resolveVideo?.bind(() => Promise.resolve('resolved'));
+    await flush(800);
+    expect(w.plugin.starts).toEqual([]);
+    expect(paths(w).some((p) => p.endsWith('/media/upload-url'))).toBe(false);
+    release();
+    await stack.settled();
+    await stack.idle();
+    expect(paths(w).some((p) => p.endsWith('/media/upload-url'))).toBe(true);
+    await stack.stop();
+  });
+
   it('a stack stopped while the look is waiting starts nothing when the look ends', async () => {
     const w = await createStackWorld();
     await enqueue({ db: w.replay.db, clock: w.replay.clock }, 'inspection.create', CREATE, { account: ALICE });

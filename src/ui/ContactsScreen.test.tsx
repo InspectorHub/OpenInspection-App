@@ -147,6 +147,7 @@ describe('ContactsScreen stale loads', () => {
     await user.click(screen.getByRole('button', { name: /Back/ }));
     await user.click(await screen.findByRole('button', { name: 'Sam Agent' }));
     expect(await screen.findByRole('heading', { name: 'Sam Agent' })).toBeInTheDocument();
+    if (resolveFirst === undefined) throw new Error('the first detail load never started');
     await act(async () => resolveFirst?.(detailFor('c1', 'Jane Doe')));
     expect(screen.getByRole('heading', { name: 'Sam Agent' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Jane Doe' })).toBeNull();
@@ -168,6 +169,7 @@ describe('ContactsScreen stale loads', () => {
     render(<ContactsScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} onMessage={vi.fn()} />);
     await user.type(screen.getByLabelText('Search contacts'), 'sam');
     expect(await screen.findByRole('button', { name: 'Sam Agent' })).toBeInTheDocument();
+    if (resolveFirst === undefined) throw new Error('the initial empty-query search never started');
     await act(async () => resolveFirst?.([row('c1', 'Jane Doe')]));
     expect(screen.getByRole('button', { name: 'Sam Agent' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Jane Doe' })).toBeNull();

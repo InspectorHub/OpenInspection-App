@@ -69,20 +69,6 @@ interface State {
 
 type Verdict = 'sent' | 'refused' | 'later';
 
-/**
- * The status decides, and a 2xx must also carry a body the codec recognises as preferences: a captive portal (or any
- * other intermediary) answering 200 with a login page or an empty object is not the server accepting the change, so
- * the change stays pending instead of being cleared as sent. No server text is kept either way. 401 is the session,
- * not the change, so it waits like a lost answer.
- */
-function verdictOf(outcome: Awaited<ReturnType<Api['send']>>, codec: PrefsCodec): Verdict {
-  if (outcome.kind === 'problem') return 'later';
-  const { status } = outcome;
-  if (status >= 200 && status < 300) return codec.parse(outcome.json) === null ? 'later' : 'sent';
-  if (status === 401 || status === 408 || status === 425 || status === 429 || status >= 500) return 'later';
-  return 'refused';
-}
-
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 export function createPrefsStore(deps: PrefsStoreDeps, codec: PrefsCodec): PrefsStore {
@@ -106,6 +92,38 @@ export function createPrefsStore(deps: PrefsStoreDeps, codec: PrefsCodec): Prefs
       if (checked !== null && same(checked[field], delta[field])) Object.assign(kept, { [field]: checked[field] });
     }
     return kept;
+  }
+
+  /**
+   * The status decides, and a 2xx must also prove the change landed: every field that was sent must come back in
+   * the body, valid and holding the value that was sent. A captive portal (or any other intermediary) answering
+   * 200 with a login page, an empty object, or some other preference field is not the server accepting the change,
+   * and neither is an answer that omits the patched field or returns it unchanged; the change stays pending
+   * instead of being cleared as sent. No server text is kept either way. 401 is the session, not the change, so
+   * it waits like a lost answer.
+   */
+  function verdictOf(outcome: Awaited<ReturnType<Api['send']>>, sent: Partial<InspectionPrefs>): Verdict {
+    if (outcome.kind === 'problem') return 'later';
+    const { status } = outcome;
+    if (status >= 200 && status < 300) {
+      if (!isRec(outcome.json)) return 'later';
+      const answered = validDelta(outcome.json);
+      const proven = fields.every((field) => !(field in sent) || (field in answered && same(answered[field], sent[field])));
+      return proven ? 'sent' : 'later';
+    }
+    if (status === 401 || status === 408 || status === 425 || status === 429 || status >= 500) return 'later';
+    return 'refused';
+  }
+
+  /**
+   * The stored preferences with an answer laid over them, field by field: only a field the answer actually carries
+   * (and carries validly) replaces the stored one. A partial answer therefore cannot reset the fields it omits
+   * back to the defaults, which `codec.parse` alone would do.
+   */
+  function answeredOver(body: unknown, current: InspectionPrefs | null): InspectionPrefs {
+    const base = current ?? codec.defaults();
+    if (!isRec(body)) return codec.parse({ ...base }) ?? codec.defaults();
+    return codec.parse({ ...base, ...validDelta(body) }) ?? codec.defaults();
   }
 
   function parseState(value: string | undefined): State {
@@ -176,14 +194,16 @@ export function createPrefsStore(deps: PrefsStoreDeps, codec: PrefsCodec): Prefs
     let body: unknown;
     try {
       const outcome = await deps.api.send({ method: 'PATCH', path: PREFS_ROUTE, json: sent });
-      verdict = verdictOf(outcome, codec);
+      verdict = verdictOf(outcome, sent);
       body = outcome.kind === 'response' ? outcome.json : undefined;
     } catch {
       return 'later';
     }
     if (verdict === 'later') return verdict;
-    const answered = verdict === 'sent' ? codec.parse(body) : null;
-    await update((current) => ({ prefs: answered ?? current.prefs, pending: without(current.pending, sent) }), notify);
+    await update(
+      (current) => ({ prefs: verdict === 'sent' ? answeredOver(body, current.prefs) : current.prefs, pending: without(current.pending, sent) }),
+      notify,
+    );
     return verdict;
   }
 
@@ -200,7 +220,7 @@ export function createPrefsStore(deps: PrefsStoreDeps, codec: PrefsCodec): Prefs
         if (outcome.kind === 'response' && outcome.status >= 200 && outcome.status < 300) {
           const fresh = codec.parse(outcome.json);
           if (fresh !== null) {
-            const next = await update((current) => ({ prefs: fresh, pending: current.pending }), false);
+            const next = await update((current) => ({ prefs: answeredOver(outcome.json, current.prefs), pending: current.pending }), false);
             return { prefs: shown(next), pending: Object.keys(next.pending).length > 0 };
           }
         }
@@ -236,14 +256,18 @@ export function createPrefsStore(deps: PrefsStoreDeps, codec: PrefsCodec): Prefs
     } catch {
       return locally();
     }
-    const verdict = verdictOf(outcome, codec);
+    const verdict = verdictOf(outcome, change);
     if (verdict === 'later') return locally();
     if (verdict === 'refused') return writeFailure(outcome, MESSAGES.prefsNotSaved);
-    const answered = outcome.kind === 'response' ? codec.parse(outcome.json) : null;
+    const body = outcome.kind === 'response' ? outcome.json : undefined;
+    let answered: InspectionPrefs | null = null;
     try {
-      // The server now holds this value (its answer carried recognisable preferences), which is newer than anything
+      // The server now holds this value (its answer carried the sent fields back), which is newer than anything
       // waiting for the same field: an older waiting value must not be sent later over it.
-      const next = await update((current) => ({ prefs: answered ?? current.prefs, pending: omit(current.pending, change) }));
+      const next = await update((current) => {
+        answered = answeredOver(body, current.prefs);
+        return { prefs: answered, pending: omit(current.pending, change) };
+      });
       return { ok: true, data: shown(next) };
     } catch {
       return answered === null ? { ok: true } : { ok: true, data: answered };

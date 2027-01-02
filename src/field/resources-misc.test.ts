@@ -111,6 +111,15 @@ describe('AI assist', () => {
     expect(await ai.run({ intent: 'review', payload: { artifactId: 'a1', aiCallId: 'call-1' } })).toEqual({ ok: false, error: MESSAGES.aiUnavailable });
   });
 
+  it('a NOT_FOUND from either AI endpoint reads as AI unavailable, never as a missing inspection; a 403 still reads as forbidden', async () => {
+    const gone = reply(404, { error: { code: 'NOT_FOUND', message: 'no such call' } });
+    const w = await resourceWorld({ answers: [gone, gone, reply(403, { error: { code: 'NOT_FOUND' } })] });
+    const ai = createAiAssist(w.deps);
+    expect(await ai.run({ intent: 'assist', payload: { text: 'x' } })).toEqual({ ok: false, error: MESSAGES.aiUnavailable });
+    expect(await ai.run({ intent: 'review', payload: { artifactId: 'a1', aiCallId: 'call-1' } })).toEqual({ ok: false, error: MESSAGES.aiUnavailable });
+    expect(await ai.run({ intent: 'assist', payload: { text: 'x' } })).toEqual({ ok: false, error: MESSAGES.forbidden });
+  });
+
   it('an empty text or ids send nothing; offline says it needs a connection; an unreachable server is a sentence', async () => {
     const w = await resourceWorld({ answers: [{ kind: 'problem', problem: 'unknown' }] });
     const ai = createAiAssist(w.deps);

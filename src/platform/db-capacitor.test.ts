@@ -232,11 +232,14 @@ describe('wrapConnection', () => {
     expect(conn.calls).toEqual(['begin', 'run:INSERT 1:[1]:false', 'execute:DDL:false', 'commit']);
   });
 
-  it('uses the plugin default transaction handling outside a manual transaction', async () => {
+  it('uses the plugin default transaction handling for run outside a manual transaction, but never for execute', async () => {
     const conn = new FakeConn();
     const db = wrapConnection(conn, 'android');
     await db.run('INSERT 1', [1]);
-    expect(conn.calls).toEqual(['run:INSERT 1:[1]:undefined']);
+    // Maintenance statements (PRAGMA, VACUUM) must not run inside the
+    // plugin's implicit transaction, where SQLite refuses them.
+    await db.execute('VACUUM');
+    expect(conn.calls).toEqual(['run:INSERT 1:[1]:undefined', 'execute:VACUUM:false']);
   });
 
   it('rolls back explicitly and rethrows when a statement fails', async () => {

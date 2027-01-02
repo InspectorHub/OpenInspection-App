@@ -14,7 +14,7 @@ const files = readdirSync(dir, { recursive: true, encoding: 'utf-8' })
   .map((name) => name.replaceAll('\\', '/'))
   .filter((name) => (name.endsWith('.ts') || name.endsWith('.tsx')) && name !== 'cast-fakes.test.ts');
 
-const WIDE_CAST = /as unknown as (?:HubApi|OfflineStack|SettingsStack|SyncStack|RestoreBackupStack)\b/;
+const WIDE_CAST = /\bas\s+unknown\s+as\s+(?:HubApi|OfflineStack|SettingsStack|SyncStack|RestoreBackupStack)\b/;
 
 describe('UI cast fakes', () => {
   it('the scan sees what it is meant to see', () => {
@@ -22,6 +22,8 @@ describe('UI cast fakes', () => {
     expect(WIDE_CAST.test('const stack = {} as unknown as OfflineStack;')).toBe(true);
     expect(WIDE_CAST.test('const stack = {} as unknown as SettingsStack;')).toBe(true);
     expect(WIDE_CAST.test('const api: MessagesApi = fakeApi();')).toBe(false);
+    // Reformatting cannot hide the cast: extra spaces and line breaks still match.
+    expect(WIDE_CAST.test('const api = {} as  unknown\n  as\tHubApi;')).toBe(true);
     expect(files.length).toBeGreaterThan(50);
   });
 

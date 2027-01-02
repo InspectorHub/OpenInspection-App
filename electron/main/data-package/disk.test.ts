@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   CLIENT_VOLUME_BYTES,
@@ -69,14 +69,31 @@ describe('data-package disk: free-space check', () => {
 
 describe('clearDataPackageStaging', () => {
   it('removes shards, completed packages and the checkpoint, keeping the directory', async () => {
-    const removed: string[] = [];
+    const removed: [string, { recursive: boolean; force: boolean }][] = [];
     const fs = {
       readdir: async () => ['resume-state.json', 'package.zip', 'shards'],
-      rm: async (path: string) => { removed.push(path); },
+      rm: async (path: string, options: { recursive: boolean; force: boolean }) => { removed.push([path, options]); },
     };
     await clearDataPackageStaging(fs, '/userData/data-package');
-    expect(removed).toHaveLength(3);
-    expect(removed.every((path) => path.replaceAll('\\', '/').startsWith('/userData/data-package/'))).toBe(true);
+    expect(removed).toEqual(
+      ['resume-state.json', 'package.zip', 'shards'].map((name) => [
+        join('/userData/data-package', name),
+        { recursive: true, force: true },
+      ]),
+    );
+  });
+
+  it('one locked entry does not keep the rest, and the failure is thrown', async () => {
+    const removed: string[] = [];
+    const fs = {
+      readdir: async () => ['locked.zip', 'shards', 'resume-state.json'],
+      rm: async (path: string) => {
+        if (path.endsWith('locked.zip')) throw new Error('locked');
+        removed.push(path);
+      },
+    };
+    await expect(clearDataPackageStaging(fs, '/userData/data-package')).rejects.toThrow('locked');
+    expect(removed).toEqual(['shards', 'resume-state.json'].map((name) => join('/userData/data-package', name)));
   });
 
   it('a missing staging directory is already clear', async () => {

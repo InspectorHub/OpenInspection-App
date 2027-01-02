@@ -28,6 +28,26 @@ export interface ClearResult {
   filesRemoved: number;
   /** Stored paths of media files that could not be removed (or were already missing). Their rows are gone either way. */
   filesFailed: string[];
+  /** Parts of the wipe that failed and must be retried; empty when the clear is complete. */
+  incomplete: string[];
+}
+
+/**
+ * The clear ran to the end but part of it failed (desktop staging or
+ * migration backups, the gallery opt-in, database maintenance, or a token
+ * sign-out): reporting success would leave customer data or a live grant
+ * behind. Everything else was still attempted, and repeating the clear is
+ * harmless, so the caller shows its failure state and offers a retry.
+ */
+export class ClearIncompleteError extends Error {
+  readonly incomplete: string[];
+  readonly result: ClearResult | null;
+  constructor(incomplete: string[], result: ClearResult | null = null) {
+    super('clear-incomplete');
+    this.name = 'ClearIncompleteError';
+    this.incomplete = incomplete;
+    this.result = result;
+  }
 }
 
 /**
@@ -56,6 +76,22 @@ export async function clearLocalData(
   nowMs: number,
   extras: ClearExtras = {},
 ): Promise<ClearResult> {
+  const incomplete: string[] = [];
+  // Maintenance statements return rows (the PRAGMAs) or must run outside a
+  // transaction (VACUUM, which some adapters wrap implicitly): try the query
+  // path and the execute path, and record the part as incomplete only when
+  // both refuse, so deleted pages are never silently left in the file.
+  const maintenance = async (sql: string): Promise<void> => {
+    try {
+      await db.query(sql);
+      return;
+    } catch { /* fall through to execute */ }
+    try {
+      await db.execute(sql);
+    } catch {
+      if (!incomplete.includes('database-maintenance')) incomplete.push('database-maintenance');
+    }
+  };
   const media = await db.query<{ path: string }>('SELECT path FROM media');
   let filesRemoved = 0;
   const filesFailed: string[] = [];
@@ -102,7 +138,7 @@ export async function clearLocalData(
 
   // Deleted rows must not linger in the freelist or the write-ahead log:
   // secure_delete zeroes freed pages as the deletes below run.
-  await db.execute('PRAGMA secure_delete = ON').catch(() => undefined);
+  await maintenance('PRAGMA secure_delete = ON');
   for (const table of ['ydoc_updates', 'ydoc_sync', 'restore_backups', 'media', 'outbox', 'resource_cache', 'item_tags', 'photo_cache', 'work_package', 'lease'] as const) {
     await db.run(`DELETE FROM ${table}`);
   }
@@ -114,21 +150,35 @@ export async function clearLocalData(
   await db.run(`DELETE FROM device_state WHERE key NOT IN (${keep}) ${prefixTests}`, params);
 
   // Rebuild the file so no deleted page survives, and truncate the log.
-  await db.execute('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => undefined);
-  await db.execute('VACUUM').catch(() => undefined);
-  await db.execute('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => undefined);
+  await maintenance('PRAGMA wal_checkpoint(TRUNCATE)');
+  await maintenance('VACUUM');
+  await maintenance('PRAGMA wal_checkpoint(TRUNCATE)');
 
   // Stores the database wipe cannot reach: legacy hub-cache entries in the
   // non-secret store, the gallery-copy opt-in, and (desktop) the
   // data-package staging directory and migration backups.
   if (extras.kv !== undefined) await purgeLegacyHubCache(extras.kv);
-  await extras.gallerySetting?.reset().catch(() => undefined);
-  await extras.clearDesktopData?.().catch(() => undefined);
+  // A failed gallery reset leaves the previous account's opt-in for the next
+  // account, and a failed desktop cleanup leaves staging or a whole
+  // pre-clear database backup on disk: both are recorded, neither stops the
+  // rest of the wipe, and the clear does not report success.
+  try {
+    await extras.gallerySetting?.reset();
+  } catch {
+    incomplete.push('gallery-setting');
+  }
+  try {
+    await extras.clearDesktopData?.();
+  } catch {
+    incomplete.push('desktop-data');
+  }
 
   // An export archive holds customers' data in the clear: none stays after a clear, whatever its age.
   await sweepStaleExports(files, nowMs, 0);
   // The upload plugin's body copies hold photos in the clear too, and a force-stopped upload leaves one behind.
   await removeAllUploaderTempFiles(files);
 
-  return { filesRemoved, filesFailed };
+  const result: ClearResult = { filesRemoved, filesFailed, incomplete };
+  if (incomplete.length > 0) throw new ClearIncompleteError(incomplete, result);
+  return result;
 }

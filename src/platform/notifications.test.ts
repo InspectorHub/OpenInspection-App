@@ -100,8 +100,11 @@ describe('createLocalNotifier', () => {
 describe('local notification content', () => {
   it('the inspection screen confirms with a generic body, never the property address', () => {
     const source = readFileSync(new URL('../ui/InspectionDetail.tsx', import.meta.url), 'utf8');
-    const notifyCalls = source.match(/notifier\?\.notify\([^)]*\)/g) ?? [];
-    expect(notifyCalls.length).toBeGreaterThan(0); // positive control: the calls exist
+    // Every notification call in the screen, whatever receiver or helper a
+    // refactor routes it through: a scan that only matched one spelling
+    // could silently stop checking a path that reintroduced the address.
+    const notifyCalls = source.match(/[\w$?.]*notify\([^)]*\)/g) ?? [];
+    expect(notifyCalls.length).toBeGreaterThanOrEqual(2); // positive control: both publish and send confirm
     for (const call of notifyCalls) {
       expect(call).toContain('notifyGenericBody');
       expect(call).not.toContain('address');

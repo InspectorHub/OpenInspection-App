@@ -1,0 +1,39 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createDataPackageJobGate } from './job-gate';
+
+const deferred = () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => { resolve = r; });
+  return { promise, resolve };
+};
+
+describe('createDataPackageJobGate', () => {
+  it('clear cancels and awaits the active job before wiping, and holds new jobs out', async () => {
+    const gate = createDataPackageJobGate();
+    const job = deferred();
+    const order: string[] = [];
+    const running = gate.run(async () => { await job.promise; order.push('job-settled'); });
+    const clearing = gate.clear(
+      () => order.push('cancel'),
+      async () => { order.push('wipe'); },
+    );
+    await expect(gate.run(async () => {})).rejects.toThrow('data-package-clearing');
+    job.resolve();
+    await Promise.all([running, clearing]);
+    expect(order).toEqual(['cancel', 'job-settled', 'wipe']);
+    await expect(gate.run(async () => 'after')).resolves.toBe('after');
+  });
+
+  it('a failed job does not block the wipe, and jobs do not overlap', async () => {
+    const gate = createDataPackageJobGate();
+    const job = deferred();
+    const running = gate.run(async () => { await job.promise; throw new Error('export failed'); });
+    await expect(gate.run(async () => {})).rejects.toThrow('data-package-busy');
+    const wipe = vi.fn(async () => {});
+    const clearing = gate.clear(() => {}, wipe);
+    job.resolve();
+    await expect(running).rejects.toThrow('export failed');
+    await clearing;
+    expect(wipe).toHaveBeenCalledTimes(1);
+  });
+});

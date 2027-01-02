@@ -97,7 +97,15 @@ export async function clearDataPackageStaging(fs: ClearStagingFsLike, directory:
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return;
     throw error;
   }
+  // One locked entry must not keep the rest: attempt every entry, then
+  // throw the first failure so the clear reports itself incomplete.
+  let failure: unknown = null;
   for (const name of names) {
-    await fs.rm(join(directory, name), { recursive: true, force: true });
+    try {
+      await fs.rm(join(directory, name), { recursive: true, force: true });
+    } catch (error) {
+      failure ??= error;
+    }
   }
+  if (failure !== null) throw failure;
 }

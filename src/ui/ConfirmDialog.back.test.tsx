@@ -77,14 +77,18 @@ describe('a dialog whose action never settles', () => {
     render(<ConfirmDialog {...base} busy timers={timers} onCancel={onCancel} />);
     expect(timers.delays()).toEqual([BUSY_WATCHDOG_MS]);
     expect(BUSY_WATCHDOG_MS).toBe(30_000);
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    // Busy, not disabled: the button stays focusable so the keyboard is
+    // not stranded, but its click is dropped (checked via onCancel below).
+    expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true');
     act(() => pressBack(createBackRegistry(), { exitApp: exit, escapeTarget: window }));
     expect(exit).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();
 
     act(() => timers.fireNext());
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Go' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('button', { name: 'Go' })).toHaveAttribute('aria-disabled', 'true');
     act(() => pressBack(createBackRegistry(), { exitApp: exit, escapeTarget: window }));
     expect(exit).toHaveBeenCalledTimes(1);
   });
@@ -105,7 +109,7 @@ describe('a dialog whose action never settles', () => {
     expect(timers.pending()).toBe(0);
     view.rerender(<ConfirmDialog {...base} busy timers={timers} />);
     expect(timers.pending()).toBe(1);
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('removes its timer when it goes away', () => {

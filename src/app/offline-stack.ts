@@ -321,6 +321,13 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
   let launched = false;
   /** Set right after `reconcile.start()`. Before it no trigger may reach the reconciler: its first flow must follow the first replay. */
   let reconcileStarted = false;
+  /**
+   * Set right after `media.start()`, which launch holds back until the contract look and the sweeps are done.
+   * Before it no wake may reach the media reconciler either: its `trigger` does not check whether it has
+   * started, so an early wake (an editor opening, a photo stored, a backup restored) would start pending
+   * uploads before the server is known to be new enough and before the temp sweep has run. Nothing is lost by
+   * holding a wake back: `media.start()` itself runs the reconciler, with every resolver bound by then.
+   */
   let mediaStarted = false;
   let painted = false;
   let markPainted: () => void = () => undefined;
@@ -460,7 +467,7 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
     files,
     isBlocked,
     onStored: () => {
-      mediaReconciler?.recheckMissing();
+      if (mediaStarted) mediaReconciler?.recheckMissing();
     },
   });
   const uploader = createNativeUploader({
@@ -477,7 +484,7 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
     ...random,
     video: createVideoStrategy(),
     onRetry: () => {
-      mediaReconciler?.trigger();
+      if (mediaStarted) mediaReconciler?.trigger();
     },
     onError: report('uploader_error'),
     isBlocked,
@@ -611,7 +618,7 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
     onQuarantined: (inspectionId: string): void => emitEditor({ kind: 'quarantined', inspectionId }),
     onUnquarantined: (inspectionId: string): void => {
       emitEditor({ kind: 'unquarantined', inspectionId });
-      media.trigger();
+      if (mediaStarted) media.trigger();
       replay.trigger();
     },
     ...lease,
@@ -1142,7 +1149,7 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
       // The slot is already deleted; the live discard, if any, stays until the next open.
     }
     // The pending photo entries are back in the document: the uploads the reconciler kept waiting can attach now.
-    media.recheckMissing();
+    if (mediaStarted) media.recheckMissing();
     return { ok: true };
   }
 
@@ -1196,11 +1203,14 @@ export function createOfflineStack(deps: OfflineStackDeps): OfflineStack {
   }
 
   // Binding the real document step (the editor opening) also wakes the reconciler: a clip that answered `missing`
-  // while unbound is in a growing backoff, and without this its cleanup would wait that out for no reason.
+  // while unbound is in a growing backoff, and without this its cleanup would wait that out for no reason. The
+  // resolver always binds; the wake waits for media startup (see `mediaStarted`), whose own first run then uses
+  // the bound resolver.
   const editorResolveVideo: DeferredResolveVideo = {
     resolveVideo: deferredResolveVideo.resolveVideo,
     bind: (resolve) => {
       deferredResolveVideo.bind(resolve);
+      if (!mediaStarted) return;
       media.recheckMissing();
       media.trigger();
     },

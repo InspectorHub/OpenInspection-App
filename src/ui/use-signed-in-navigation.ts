@@ -63,7 +63,9 @@ export function useSignedInNavigation() {
       case 'messages':
         setDetailId(null);
         setMoreSurface(null);
-        if (route.contactId !== null) setMessageContactId(route.contactId);
+        // Always the route's own contact (null = the inbox): keeping the
+        // previous one would reopen a stale conversation.
+        setMessageContactId(route.contactId);
         setTab('messages');
         break;
       case 'invoices':

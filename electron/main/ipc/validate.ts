@@ -87,7 +87,7 @@ function checkedHeaders(value: unknown): Record<string, string> {
 }
 
 /** Renderer → main export request. Credentials are bounded and never logged here. */
-function startExportOptions(value: unknown): StartDataPackageExportRequest {
+function startExportOptions(value: unknown, allowInsecureHttp: boolean): StartDataPackageExportRequest {
   if (!isRecord(value)) return fail();
   keysOnly(value, ['serverUrl', 'bearer', 'stepUpPassword', 'stepUpCode', 'deviceLabel', 'clientKind']);
   const serverUrl = nonEmptyText(URL_MAX)(value.serverUrl);
@@ -96,7 +96,7 @@ function startExportOptions(value: unknown): StartDataPackageExportRequest {
   // Strict bare-origin only: no path/query/fragment/credentials, and the
   // canonical origin must equal the submitted value (minus a single trailing
   // slash) — so a renderer cannot smuggle a different host past the guard.
-  if (!isHttpsOrLoopback(parsed) || parsed.username || parsed.password
+  if (!isHttpsOrLoopback(parsed, allowInsecureHttp) || parsed.username || parsed.password
       || parsed.hash || parsed.search || parsed.pathname !== '/' || parsed.origin !== serverUrl.replace(/\/$/, '')) return fail();
   return {
     serverUrl,
@@ -108,13 +108,13 @@ function startExportOptions(value: unknown): StartDataPackageExportRequest {
   };
 }
 
-function startImportOptions(value: unknown): StartDataPackageImportRequest {
+function startImportOptions(value: unknown, allowInsecureHttp: boolean): StartDataPackageImportRequest {
     if (!isRecord(value)) return fail();
     keysOnly(value, ['serverUrl', 'bearer', 'stepUpPassword', 'stepUpCode', 'deviceLabel', 'clientKind', 'packagePath']);
     const serverUrl = nonEmptyText(URL_MAX)(value.serverUrl);
     let parsed: URL;
     try { parsed = new URL(serverUrl); } catch { return fail(); }
-    if (!isHttpsOrLoopback(parsed) || parsed.username || parsed.password
+    if (!isHttpsOrLoopback(parsed, allowInsecureHttp) || parsed.username || parsed.password
         || parsed.hash || parsed.search || parsed.pathname !== '/' || parsed.origin !== serverUrl.replace(/\/$/, '')) return fail();
     return {
         serverUrl,
@@ -127,7 +127,7 @@ function startImportOptions(value: unknown): StartDataPackageImportRequest {
     };
 }
 
-function uploadOptions(value: unknown): UploaderStartOptions {
+function uploadOptions(value: unknown, allowInsecureHttp: boolean): UploaderStartOptions {
   if (!isRecord(value)) return fail();
   keysOnly(value, ['filePath', 'serverUrl', 'method', 'uploadType', 'fileField', 'mimeType', 'maxRetries', 'headers', 'notificationTitle']);
   const headers = checkedHeaders(value.headers);
@@ -141,7 +141,7 @@ function uploadOptions(value: unknown): UploaderStartOptions {
   if (typeof value.serverUrl !== 'string' || CONTROL_CHARACTERS.test(value.serverUrl)) return fail();
   let serverUrl: URL;
   try { serverUrl = new URL(value.serverUrl); } catch { return fail(); }
-  if (!isHttpsOrLoopback(serverUrl) || serverUrl.username || serverUrl.password || serverUrl.hash) return fail();
+  if (!isHttpsOrLoopback(serverUrl, allowInsecureHttp) || serverUrl.username || serverUrl.password || serverUrl.hash) return fail();
   // A Stream direct-upload url is a third-party host: it carries no client headers. Every other destination is the engine's.
   if (isStreamUploadUrl(serverUrl)) {
     if (Object.keys(headers).length > 0) return fail();
@@ -197,10 +197,17 @@ const secretKey = (value: unknown): string => {
   return RESERVED_SECRET_KEYS.includes(candidate) || !RENDERER_SECRET_KEY.test(candidate) ? fail() : candidate;
 };
 
-/** Credential-bearing calls go to https, or to a loopback dev server — never plain http to a remote host. */
-function isHttpsOrLoopback(url: URL): boolean {
+/**
+ * Credential-bearing calls go to https, or to a loopback dev server — never
+ * plain http to a remote host. The one exception is the renderer's explicit
+ * development mode (`allowInsecureHttp`, dev builds only, where a LAN or
+ * emulator server is plain http): the main process carries that trusted,
+ * unpackaged-only flag in, never anything the renderer sends.
+ */
+function isHttpsOrLoopback(url: URL, allowInsecureHttp: boolean): boolean {
   if (url.protocol === 'https:') return true;
-  return url.protocol === 'http:' && ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'http:') return false;
+  return allowInsecureHttp || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
 }
 const sql = nonEmptyText(SQL_MAX);
 const utf8Text = (maxBytes: number) => (value: unknown): string => {
@@ -208,7 +215,9 @@ const utf8Text = (maxBytes: number) => (value: unknown): string => {
   return value;
 };
 
-export const validators = {
+export function createValidators(options: { allowInsecureHttp?: boolean } = {}) {
+  const allowInsecureHttp = options.allowInsecureHttp === true;
+  return {
   db: {
     open: none,
     execute: one(sql),
@@ -249,7 +258,7 @@ export const validators = {
     streamFinish: (raw: unknown[]): [string, 'commit' | 'abort'] => typed<[string, 'commit' | 'abort']>(raw, [key, oneOf('commit', 'abort')]),
   },
   uploader: {
-    start: (raw: unknown[]): [UploaderStartOptions] => typed<[UploaderStartOptions]>(raw, [uploadOptions]),
+    start: (raw: unknown[]): [UploaderStartOptions] => typed<[UploaderStartOptions]>(raw, [(value) => uploadOptions(value, allowInsecureHttp)]),
     remove: one(key),
   },
   shell: {
@@ -279,11 +288,15 @@ export const validators = {
     clearStaging: none,
     diskSpace: none,
     setPowerSave: (raw: unknown[]): [boolean] => typed<[boolean]>(raw, [bool]),
-    startExport: (raw: unknown[]): [StartDataPackageExportRequest] => typed<[StartDataPackageExportRequest]>(raw, [startExportOptions]),
-    startImport: (raw: unknown[]): [StartDataPackageImportRequest] => typed<[StartDataPackageImportRequest]>(raw, [startImportOptions]),
-    revertImport: (raw: unknown[]): [StartDataPackageImportRequest] => typed<[StartDataPackageImportRequest]>(raw, [startImportOptions]),
+    startExport: (raw: unknown[]): [StartDataPackageExportRequest] => typed<[StartDataPackageExportRequest]>(raw, [(value) => startExportOptions(value, allowInsecureHttp)]),
+    startImport: (raw: unknown[]): [StartDataPackageImportRequest] => typed<[StartDataPackageImportRequest]>(raw, [(value) => startImportOptions(value, allowInsecureHttp)]),
+    revertImport: (raw: unknown[]): [StartDataPackageImportRequest] => typed<[StartDataPackageImportRequest]>(raw, [(value) => startImportOptions(value, allowInsecureHttp)]),
     cancelExport: none,
     pauseExport: none,
     resumeExport: none,
   },
-};
+  };
+}
+
+/** The packaged-build validators: no plain http beyond loopback. */
+export const validators = createValidators();

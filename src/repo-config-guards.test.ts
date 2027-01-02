@@ -21,11 +21,22 @@ function trackedFiles(): string[] {
     .filter(Boolean);
 }
 
-/** The include patterns of a tsconfig, made repository-relative. Comments are stripped first: the configs carry them. */
-function tsconfigIncludes(file: string, base: string): string[] {
+interface TsconfigPatterns { include: string[]; exclude: string[] }
+
+/** The include/exclude patterns of a tsconfig, made repository-relative. Comments are stripped first: the configs carry them. */
+function tsconfigPatterns(file: string, base: string): TsconfigPatterns {
   const text = read(file).replace(/^\s*\/\/.*$/gm, '');
-  const parsed = JSON.parse(text) as { include?: string[] };
-  return (parsed.include ?? []).map((pattern) => (base === '' ? pattern : `${base}/${pattern}`));
+  const parsed = JSON.parse(text) as { include?: string[]; exclude?: string[] };
+  const relativize = (patterns: string[] | undefined): string[] =>
+    (patterns ?? []).map((pattern) => (base === '' ? pattern : `${base}/${pattern}`));
+  return { include: relativize(parsed.include), exclude: relativize(parsed.exclude) };
+}
+
+/** A config covers a file only when an include matches and no exclude does: tsc drops excluded files from the program. */
+function coveredBy(configs: TsconfigPatterns[], file: string): boolean {
+  return configs.some(
+    (config) => config.include.some((pattern) => covers(pattern, file)) && !config.exclude.some((pattern) => covers(pattern, file)),
+  );
 }
 
 /** Does an include pattern (a directory, an exact file, or a `**` glob) cover a repository-relative path? */
@@ -37,21 +48,25 @@ function covers(pattern: string, file: string): boolean {
 
 describe('typecheck and lint cover the whole tree', () => {
   it('every tracked TypeScript file is included by some tsconfig (control: the known trees are found)', () => {
-    const patterns = [
-      ...tsconfigIncludes('tsconfig.json', ''),
-      ...tsconfigIncludes('electron/tsconfig.json', 'electron'),
-      ...tsconfigIncludes('tsconfig.tools.json', ''),
+    const configs = [
+      tsconfigPatterns('tsconfig.json', ''),
+      tsconfigPatterns('electron/tsconfig.json', 'electron'),
+      tsconfigPatterns('tsconfig.tools.json', ''),
     ];
     const tsFiles = trackedFiles().filter((file) => /\.tsx?$/.test(file));
     expect(tsFiles.length).toBeGreaterThan(500);
     for (const known of ['src/main.tsx', 'electron/main/index.ts', 'e2e-electron/playwright.config.ts', 'vite.electron.config.ts', 'electron/builder/config-factory.test.ts']) {
       expect(tsFiles, known).toContain(known);
     }
-    const uncovered = tsFiles.filter((file) => !patterns.some((pattern) => covers(pattern, file)));
+    const uncovered = tsFiles.filter((file) => !coveredBy(configs, file));
     expect(uncovered).toEqual([]);
-    // Control: a pattern really can fail to cover, so the empty list above is not vacuous.
+    // Controls: a pattern really can fail to cover, and an exclude really
+    // removes coverage, so the empty list above is not vacuous.
     expect(covers('src', 'e2e-electron/playwright.config.ts')).toBe(false);
     expect(covers('scripts/**/*.test.ts', 'scripts/lib/doc-claims.mjs')).toBe(false);
+    const excluding: TsconfigPatterns[] = [{ include: ['scripts/**/*.test.ts'], exclude: ['scripts/check.test.ts'] }];
+    expect(coveredBy(excluding, 'scripts/other.test.ts')).toBe(true);
+    expect(coveredBy(excluding, 'scripts/check.test.ts')).toBe(false);
   });
 
   it('the typecheck script runs all three configs and lint runs over the whole tree', () => {
@@ -91,8 +106,12 @@ describe('Dependabot and workflow pins name only what exists', () => {
   it('a workflow pinned to windows-2025 does not describe itself as windows-latest', () => {
     for (const file of trackedFiles().filter((name) => name.startsWith('.github/workflows/') && name.endsWith('.yml'))) {
       const text = read(file);
-      if (/runs-on:\s*windows-2025/.test(text) && !/runs-on:\s*windows-latest/.test(text)) {
-        expect(text, file).not.toContain('windows-latest');
+      if (/runs-on:\s*windows-2025/.test(text)) {
+        // A windows-latest mention is only honest on its own runs-on line
+        // (a second job really on that runner); anywhere else it describes
+        // the pinned job as something it is not.
+        const mentions = text.split('\n').filter((line) => line.includes('windows-latest') && !/^\s*runs-on:\s*windows-latest\s*$/.test(line));
+        expect(mentions, file).toEqual([]);
       }
     }
     // Control: the visual-baselines workflow is the pinned one this guards.

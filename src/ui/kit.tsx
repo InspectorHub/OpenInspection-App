@@ -119,7 +119,10 @@ export function Button({
       aria-busy={busy || undefined}
       onClick={(event) => {
         if (busy) {
+          // Dropped whole: the click must not bubble to an ancestor handler
+          // and trigger the parent action the busy state is holding off.
           event.preventDefault();
+          event.stopPropagation();
           return;
         }
         onClick?.(event);

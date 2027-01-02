@@ -14,7 +14,7 @@ import { realFetch, composeWith, type AppServices } from '../app/compose';
 export async function composeDesktop(bridge: DesktopBridge): Promise<AppServices> {
   const db = createDesktopDb(bridge);
   const decodeHeic = bridge.media.decodeHeic;
-  return composeWith({
+  const services = composeWith({
     db,
     files: createDesktopFiles(bridge),
     store: createDesktopSecureStore(bridge),
@@ -30,9 +30,24 @@ export async function composeDesktop(bridge: DesktopBridge): Promise<AppServices
     sharer: createDesktopSharer(bridge),
     photoGallery: createDesktopGallery(bridge),
     closeDb: () => bridge.db.close(),
+    // Both copies go independently: a staging failure must not leave the
+    // migration backups (whole pre-clear databases) behind, or vice versa.
+    // Any failure is thrown after both were attempted.
     clearDesktopData: async () => {
-      await bridge.dataPackage.clearStaging();
-      await bridge.db.deleteBackups();
+      const failures: unknown[] = [];
+      try {
+        await bridge.dataPackage.clearStaging();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        await bridge.db.deleteBackups();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length > 0) throw failures[0];
     },
   });
+  await services.ready;
+  return services;
 }

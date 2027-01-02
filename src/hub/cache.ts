@@ -54,6 +54,9 @@ export function stripPayUrl(detail: HubDetail): HubDetail {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isStringOrNull = (value: unknown): boolean => typeof value === 'string' || value === null;
+const isNumberOrNull = (value: unknown): boolean =>
+  (typeof value === 'number' && Number.isFinite(value)) || value === null;
+const isFiniteNumber = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value);
 
 /** A stored schedule answer is only shown when every entry still has the shape the screen renders. */
 export function isScheduleEntries(value: unknown): value is ScheduleEntry[] {
@@ -67,12 +70,16 @@ export function isScheduleEntries(value: unknown): value is ScheduleEntry[] {
         isStringOrNull(entry.clientName) &&
         typeof entry.status === 'string' &&
         typeof entry.date === 'string' &&
-        isStringOrNull(entry.rawDate),
+        isNumberOrNull(entry.publishedVersionNumber) &&
+        isNumberOrNull(entry.startMs) &&
+        typeof entry.rawDate === 'string' &&
+        isStringOrNull(entry.inspectorId) &&
+        isStringOrNull(entry.inspectorName),
     )
   );
 }
 
-/** A stored detail answer is only shown when it still has the shape the screen renders. */
+/** A stored detail answer is only shown when it still has the complete shape the screen renders. */
 export function isHubDetail(value: unknown): value is HubDetail {
   return (
     isRecord(value) &&
@@ -82,9 +89,38 @@ export function isHubDetail(value: unknown): value is HubDetail {
     isStringOrNull(value.clientEmail) &&
     isStringOrNull(value.clientPhone) &&
     typeof value.status === 'string' &&
+    typeof value.reportStatus === 'string' &&
+    isStringOrNull(value.date) &&
+    isStringOrNull(value.inspectorName) &&
+    isStringOrNull(value.inspectorId) &&
+    (value.invoice === null ||
+      (isRecord(value.invoice) &&
+        typeof value.invoice.id === 'string' &&
+        typeof value.invoice.status === 'string' &&
+        isFiniteNumber(value.invoice.amountCents) &&
+        isNumberOrNull(value.invoice.amountPaidCents) &&
+        typeof value.invoice.currency === 'string' &&
+        isStringOrNull(value.invoice.payUrl) &&
+        isStringOrNull(value.invoice.payUrlUnavailable))) &&
     Array.isArray(value.services) &&
+    value.services.every(
+      (service) => isRecord(service) && typeof service.id === 'string' && typeof service.name === 'string',
+    ) &&
+    typeof value.paymentStatus === 'string' &&
+    typeof value.paymentRequired === 'boolean' &&
+    typeof value.agreementRequired === 'boolean' &&
+    (typeof value.agreementSigned === 'boolean' || value.agreementSigned === null) &&
+    typeof value.publishReady === 'boolean' &&
+    isFiniteNumber(value.publishBlockingCount) &&
     Array.isArray(value.reports) &&
-    (value.invoice === null || isRecord(value.invoice))
+    value.reports.every(
+      (report) =>
+        isRecord(report) &&
+        typeof report.id === 'string' &&
+        typeof report.title === 'string' &&
+        typeof report.status === 'string' &&
+        isStringOrNull(report.publishedAt),
+    )
   );
 }
 
@@ -100,12 +136,34 @@ export async function writeCache<T>(cache: HubReadCache, key: string, value: T, 
   await cache.write(key, value, now);
 }
 
+/**
+ * The origin as one dot-free key segment. A raw origin contains dots, so a
+ * prefix test on it also matches a longer origin (`https://a.co` inside
+ * `https://a.co.uk`); encoded, the segment compares exactly.
+ */
+const encodeOrigin = (origin: string): string => encodeURIComponent(origin).replaceAll('.', '%2E');
+
 export function scheduleCacheKey(origin: string, dateFrom: string, dateTo: string): string {
-  return `hub.schedule.${origin}.${dateFrom}.${dateTo}`;
+  return `hub.schedule.${encodeOrigin(origin)}.${dateFrom}.${dateTo}`;
 }
 
 export function detailCacheKey(origin: string, inspectionId: string): string {
-  return `hub.detail.${origin}.${inspectionId}`;
+  return `hub.detail.${encodeOrigin(origin)}.${inspectionId}`;
+}
+
+/**
+ * Whether a stored key (scoped or bare, current or legacy raw-origin form)
+ * belongs to exactly `origin`. Legacy schedule keys end in two dates, which
+ * bounds the raw origin; a legacy detail key's remainder must be a single
+ * dot-free id, so a longer origin is never mistaken for this one.
+ */
+function keyBelongsToOrigin(key: string, origin: string): boolean {
+  const encoded = `.${encodeOrigin(origin)}.`;
+  if (key.includes(`hub.schedule${encoded}`) || key.includes(`hub.detail${encoded}`)) return true;
+  const schedule = key.match(/hub\.schedule\.(.+)\.(\d{4}-\d{2}-\d{2})\.(\d{4}-\d{2}-\d{2})$/);
+  if (schedule !== null) return schedule[1] === origin;
+  const detail = key.match(/hub\.detail\.(.+)\.([^.]+)$/);
+  return detail !== null && detail[1] === origin;
 }
 
 /**
@@ -148,8 +206,8 @@ export function createHubReadCache(db: Db): HubReadCache {
           [PREFIX.length, PREFIX],
         );
         for (const { key } of rows) {
-          // The scoped key is hub_cache:<account>:hub.<kind>.<origin>.<rest>.
-          if (key.includes(`.${origin}.`)) await db.run('DELETE FROM device_state WHERE key = ?', [key]);
+          // The scoped key is hub_cache:<account>:hub.<kind>.<encoded origin>.<rest>.
+          if (keyBelongsToOrigin(key, origin)) await db.run('DELETE FROM device_state WHERE key = ?', [key]);
         }
       } catch {
         // Best-effort: the rows stay account-keyed and unreadable to anyone else.
@@ -169,7 +227,7 @@ export function createMemoryHubReadCache(): HubReadCache & { entries(): Record<s
       return Promise.resolve();
     },
     clearForOrigin: (origin) => {
-      for (const key of [...map.keys()]) if (key.includes(`.${origin}.`)) map.delete(key);
+      for (const key of [...map.keys()]) if (keyBelongsToOrigin(key, origin)) map.delete(key);
       return Promise.resolve();
     },
     entries: () => Object.fromEntries(map),

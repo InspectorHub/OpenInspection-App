@@ -16,6 +16,7 @@ import type {
 } from '../../../electron/shared/ipc-contract.ts';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Button, INPUT_CLASSES } from '../kit';
+import { useShellStrings, type ShellStrings } from '../shell-strings';
 
 export interface ImportDataPackageSectionProps {
   readonly origin: string;
@@ -43,24 +44,25 @@ function countsOf(result: DataPackageImportResultView | null): string {
 }
 
 /** A main-process or server error code is never shown as written; each known code gets its fixed sentence. */
-function importErrorText(code: string): string {
+function importErrorText(code: string, strings: ShellStrings): string {
   switch (code) {
     case 'step-up-failed':
-      return 'That password was not accepted. Check it and try again.';
+      return strings.packagePasswordNotAccepted;
     case 'no-file':
-      return 'Choose a package file first.';
+      return strings.packageImportNoFile;
     case 'could-not-pick-file':
-      return 'The file could not be chosen. Try again.';
+      return strings.packageImportCouldNotPickFile;
     case 'not-signed-in':
-      return 'Sign in again, then try the import again.';
+      return strings.packageImportSignInRequired;
     case 'revert-failed':
-      return 'The import could not be undone. Try again.';
+      return strings.packageImportRevertFailed;
     default:
-      return 'The import could not be completed. Try again.';
+      return strings.packageImportFailed;
   }
 }
 
 export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
+  const strings = useShellStrings();
   const [phase, setPhase] = useState<Phase>('idle');
   const [filePath, setFilePath] = useState<string | null>(null);
   const [password, setPassword] = useState('');
@@ -80,7 +82,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
         if (!alive.current) return;
         if (event.kind === 'progress') setProgress(event.progress);
         else if (event.kind === 'done') { setResult(event.result); setPhase('done'); }
-        else if (event.kind === 'error') { setError(importErrorText(event.code)); setPhase('error'); }
+        else if (event.kind === 'error') { setError(importErrorText(event.code, strings)); setPhase('error'); }
         else if (event.kind === 'reverted') {
           setRevertBusy(false); setRevertOpen(false); setResult(null);
           setFilePath(null); setPassword(''); setProgress(null); setPhase('idle');
@@ -90,21 +92,21 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       // Not inside the desktop client; section is inert.
     }
     return () => { alive.current = false; unsubscribe?.(); };
-  }, []);
+  }, [strings]);
 
   const chooseFile = async (): Promise<void> => {
     try {
       const picked = await getDesktopBridge().dialogs.pickPackage();
       if (picked) { setFilePath(picked); setError(''); }
     } catch {
-      setError(importErrorText('could-not-pick-file'));
+      setError(importErrorText('could-not-pick-file', strings));
     }
   };
 
   const submit = async (): Promise<void> => {
-    if (!filePath) { setError(importErrorText('no-file')); setPhase('error'); return; }
+    if (!filePath) { setError(importErrorText('no-file', strings)); setPhase('error'); return; }
     const bearer = await props.getBearer();
-    if (!bearer) { setError(importErrorText('not-signed-in')); setPhase('error'); return; }
+    if (!bearer) { setError(importErrorText('not-signed-in', strings)); setPhase('error'); return; }
     setPhase('running');
     setProgress(null);
     try {
@@ -115,14 +117,14 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       // Keep the password in memory (the input is already unmounted by the
       // phase change) so a subsequent revert can mint its own step-up token.
     } catch {
-      setError(importErrorText('import-failed'));
+      setError(importErrorText('import-failed', strings));
       setPhase('error');
     }
   };
 
   const confirmRevert = async (): Promise<void> => {
     const bearer = await props.getBearer();
-    if (!bearer) { setRevertError(importErrorText('not-signed-in')); return; }
+    if (!bearer) { setRevertError(importErrorText('not-signed-in', strings)); return; }
     setRevertBusy(true);
     setRevertError(null);
     try {
@@ -134,7 +136,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
       // The 'reverted' event closes the dialog and resets the panel.
     } catch {
       setRevertBusy(false);
-      setRevertError(importErrorText('revert-failed'));
+      setRevertError(importErrorText('revert-failed', strings));
     }
   };
 

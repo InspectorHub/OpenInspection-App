@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANNELS } from '../../shared/ipc-contract.ts';
-import { InvalidArgumentError, validators } from './validate.ts';
+import { createValidators, InvalidArgumentError, validators } from './validate.ts';
 
 type Validator = (raw: unknown[]) => unknown[];
 
@@ -186,6 +186,14 @@ describe('credential-bearing destinations are https or loopback only', () => {
     expect(() => validators.dataPackage.startExport([{ ...exportRequest, serverUrl: 'https://engine.test' }])).not.toThrow();
     expect(() => validators.dataPackage.startExport([{ ...exportRequest, serverUrl: 'http://127.0.0.1:8787' }])).not.toThrow();
     expect(() => validators.dataPackage.startExport([{ ...exportRequest, serverUrl: 'http://localhost:8787' }])).not.toThrow();
+  });
+  it('development mode (allowInsecureHttp) accepts a LAN http server, packaged validators do not', () => {
+    const dev = createValidators({ allowInsecureHttp: true });
+    expect(() => dev.uploader.start([{ ...uploadOptions, serverUrl: 'http://192.168.1.10:8787/upload' }])).not.toThrow();
+    expect(() => dev.dataPackage.startExport([{ ...exportRequest, serverUrl: 'http://192.168.1.10:8787' }])).not.toThrow();
+    expect(() => validators.uploader.start([{ ...uploadOptions, serverUrl: 'http://192.168.1.10:8787/upload' }])).toThrow(InvalidArgumentError);
+    // Dev mode never widens beyond http: other schemes stay refused.
+    expect(() => dev.uploader.start([{ ...uploadOptions, serverUrl: 'ftp://192.168.1.10/upload' }])).toThrow(InvalidArgumentError);
   });
   it('refuses a plain-http uploader destination on a remote host', () => {
     expect(() => validators.uploader.start([{ ...uploadOptions, serverUrl: 'http://engine.example/upload' }])).toThrow(InvalidArgumentError);

@@ -114,13 +114,16 @@ jobs:
           found=0
           while IFS= read -r file; do
             [ -n "$file" ] && [ -f "$file" ] || continue
-            LC_ALL=C.UTF-8 grep -nP '[\x{3000}-\x{30ff}\x{3400}-\x{4dbf}\x{4e00}-\x{9fff}\x{f900}-\x{faff}\x{ff00}-\x{ffef}\x{ac00}-\x{d7af}]' -- "$file"
-            status=$?
-            if [ "$status" -eq 0 ]; then
+            # grep in an if condition: a standalone grep returning 1 (no
+            # CJK found) would trip the step's errexit before status=$?.
+            if LC_ALL=C.UTF-8 grep -nP '[\x{3000}-\x{30ff}\x{3400}-\x{4dbf}\x{4e00}-\x{9fff}\x{f900}-\x{faff}\x{ff00}-\x{ffef}\x{ac00}-\x{d7af}]' -- "$file"; then
               found=1
-            elif [ "$status" -ne 1 ]; then
-              echo "grep failed on $file with status $status"
-              exit "$status"
+            else
+              status=$?
+              if [ "$status" -ne 1 ]; then
+                echo "grep failed on $file with status $status"
+                exit "$status"
+              fi
             fi
           done <<< "$files"
           if [ "$found" -eq 1 ]; then

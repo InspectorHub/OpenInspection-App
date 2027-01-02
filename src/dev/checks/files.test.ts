@@ -96,6 +96,20 @@ describe('sanitizeMessage', () => {
     expect(sanitizeMessage('missing C:\\Users\\chan\\AppData\\diag-missing.jpg')).toBe('missing <path>');
   });
 
+  it('strips Windows and UNC paths whose segments contain spaces, whole', () => {
+    expect(sanitizeMessage('missing C:\\Users\\Jane Doe\\AppData\\Local\\diag-missing.jpg')).toBe('missing <path>');
+    expect(sanitizeMessage('missing C:\\Users\\Jane Doe\\diag-missing.jpg (code 2)')).toBe('missing <path> (code 2)');
+    expect(sanitizeMessage('missing C:/Users/Jane Doe/diag-missing.jpg')).toBe('missing <path>');
+    expect(sanitizeMessage('missing \\\\file server\\team share\\diag-missing.jpg')).toBe('missing <path>');
+    expect(sanitizeMessage('missing \\\\?\\C:\\Users\\Jane Doe\\diag-missing.jpg')).toBe('missing <path>');
+    expect(sanitizeMessage('missing file:///C:/Users/Jane Doe/diag-missing.jpg')).toBe('missing <path>');
+    expect(sanitizeMessage('File does not exist: media\\diag-missing.jpg')).toBe('File does not exist: <path>');
+    // Control: no segment of any of those paths survives.
+    for (const leaked of ['Jane', 'Doe', 'team share', 'file server']) {
+      expect(sanitizeMessage(`missing C:\\Users\\Jane Doe\\diag.jpg and \\\\file server\\team share\\diag.jpg`)).not.toContain(leaked);
+    }
+  });
+
   it('control: a longer message is cut at the limit, and non-printable characters become ?', () => {
     expect(sanitizeMessage('y'.repeat(500))).toHaveLength(200);
     expect(sanitizeMessage('a\u00e9b')).toBe('a?b');

@@ -58,6 +58,23 @@ describe('useNativeTabBar', () => {
     await waitFor(() => expect(plugin.hide).toHaveBeenCalled());
   });
 
+  it('falls back to the web bar when a setTabs/show synchronization fails', async () => {
+    const plugin: NativeTabBarPluginLike = {
+      setTabs: vi.fn(() => {
+        throw new Error('native side gone');
+      }),
+      show: vi.fn(),
+      hide: vi.fn(),
+      selectTabById: vi.fn(),
+      addListener: vi.fn(() => ({ remove: () => undefined })),
+    };
+    const { result } = renderHook(() =>
+      useNativeTabBar({ enabled: true, visible: true, current: 'work', labels, onSelect: vi.fn(), load: async () => plugin }),
+    );
+    await waitFor(() => expect(plugin.setTabs).toHaveBeenCalled());
+    await waitFor(() => expect(result.current).toBe(false));
+  });
+
   it('falls back to the web bar when the plugin fails', async () => {
     const { result } = renderHook(() =>
       useNativeTabBar({

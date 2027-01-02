@@ -40,6 +40,21 @@ describe('kit Button busy state', () => {
     expect(button).toHaveFocus();
   });
 
+  it('a busy click does not bubble to an ancestor handler', async () => {
+    const parent = vi.fn();
+    const own = vi.fn();
+    render(
+      <div onClick={parent}>
+        <Button busy onClick={own}>
+          Save
+        </Button>
+      </div>,
+    );
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Save' }));
+    expect(own).not.toHaveBeenCalled();
+    expect(parent).not.toHaveBeenCalled();
+  });
+
   it('a genuinely disabled button is still disabled (control)', () => {
     render(<Button disabled>Save</Button>);
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();

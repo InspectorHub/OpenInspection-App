@@ -25,7 +25,7 @@ import { createSystemCommandRunner } from './data/system-tools.ts';
 import { createSddlReader, secureSecretsAcl, type SecurityCommand } from './data/windows-security.ts';
 import { AUTH_CALLBACK_READY_CHANNEL, EVENT_CHANNELS, IpcError } from '../shared/ipc-contract.ts';
 import { registerHandler } from './ipc/register.ts';
-import { validators } from './ipc/validate.ts';
+import { createValidators } from './ipc/validate.ts';
 import { createLogger } from './logger.ts';
 import { resolveStartupPaths } from './paths.ts';
 import { applyNavigationRequestPolicy, applyPermissionPolicy } from './security.ts';
@@ -43,6 +43,8 @@ import { shutdownDesktop } from './lifecycle/shutdown.ts';
 import { createUpdaterHost, readBuildMeta, type AutoUpdaterLike } from './updater.ts';
 import { createDataPackageStateHost } from './data-package/state.ts';
 import { clearDataPackageStaging, dataPackageDir, freeSpaceBytes, type StatFsLike } from './data-package/disk.ts';
+import { createDataPackageJobGate } from './data-package/job-gate.ts';
+import { dataPackageErrorCode } from './data-package/error-code.ts';
 import { createDataPackagePowerGuard } from './data-package/power.ts';
 import { startExportFromRenderer } from './data-package/host.ts';
 import { startImportFromRenderer, revertImportFromRenderer } from './data-package/importer-host.ts';
@@ -183,6 +185,10 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
       },
     });
     const registerDeps = { ipcMain, log };
+    // The renderer allows plain http to a LAN/emulator server only in dev
+    // builds; mirror that here from the trusted packaged flag, so a dev
+    // upload is not refused while a packaged build stays https/loopback.
+    const validators = createValidators({ allowInsecureHttp: !app.isPackaged });
     const heicRunner = createHeicHelperRunner({
       exePath: createHeicHelperPathResolver({
         packaged: app.isPackaged,
@@ -324,7 +330,17 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
     const dpStatFs: StatFsLike = { statfs: (path) => fs.statfs(path) };
     registerHandler(registerDeps, 'data-package:resume-state', validators.dataPackage.resumeState, async () => dpState.load());
     registerHandler(registerDeps, 'data-package:clear-state', validators.dataPackage.clearState, async () => dpState.clear());
-    registerHandler(registerDeps, 'data-package:clear-staging', validators.dataPackage.clearStaging, async () => clearDataPackageStaging(fs, dpDir));
+    let dpCancelRequested = false;
+    let dpPaused = false;
+    const dpGate = createDataPackageJobGate();
+    // Clearing staging cancels and awaits any active job first, and holds
+    // new jobs out, so a job cannot recreate plaintext package files after
+    // clear-local-data has returned.
+    registerHandler(registerDeps, 'data-package:clear-staging', validators.dataPackage.clearStaging, async () =>
+      dpGate.clear(
+        () => { dpCancelRequested = true; dpPaused = false; },
+        () => clearDataPackageStaging(fs, dpDir),
+      ));
     registerHandler(registerDeps, 'data-package:disk-space', validators.dataPackage.diskSpace, async () => freeSpaceBytes(dpStatFs, dpDir));
     registerHandler(registerDeps, 'data-package:set-power-save', validators.dataPackage.setPowerSave, async (active) => {
       // Idempotent set: renderer re-mounts/reconnects may call true repeatedly;
@@ -333,15 +349,13 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
       dpPowerActive = active;
       if (active) dpPower?.acquire(); else dpPower?.release();
     });
-    let dpCancelRequested = false;
-    let dpPaused = false;
     registerHandler(registerDeps, 'data-package:cancel-export', validators.dataPackage.cancelExport, async () => {
       dpCancelRequested = true;
       dpPaused = false;
     });
     registerHandler(registerDeps, 'data-package:pause-export', validators.dataPackage.pauseExport, async () => { dpPaused = true; });
     registerHandler(registerDeps, 'data-package:resume-export', validators.dataPackage.resumeExport, async () => { dpPaused = false; });
-    registerHandler(registerDeps, 'data-package:start-export', validators.dataPackage.startExport, async (request) => {
+    registerHandler(registerDeps, 'data-package:start-export', validators.dataPackage.startExport, async (request) => dpGate.run(async () => {
       dpCancelRequested = false;
       dpPaused = false;
       const emit = (event: unknown): void => {
@@ -371,10 +385,10 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
         }, request);
         emit({ kind: 'done', result });
       } catch (error) {
-        emit({ kind: 'error', code: dpCancelRequested ? 'cancelled' : 'export-failed' });
+        emit({ kind: 'error', code: dataPackageErrorCode(error, dpCancelRequested, 'export-failed') });
         throw error;
       }
-    });
+    }));
     const dpRedact = (line: string): string => line
       .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
       .replace(/(x-data-job|x-step-up-token)\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]')
@@ -396,7 +410,7 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
       log: () => {}, redact: dpRedact,
       power: dpPower ? { acquire: () => ({ release: () => dpPower!.release() }) } : undefined,
     });
-    registerHandler(registerDeps, 'data-package:start-import', validators.dataPackage.startImport, async (request) => {
+    registerHandler(registerDeps, 'data-package:start-import', validators.dataPackage.startImport, async (request) => dpGate.run(async () => {
       dpCancelRequested = false; dpPaused = false;
       try {
         const result = await startImportFromRenderer(importHostBase(), request);
@@ -407,20 +421,20 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
           archiveOk: result.archiveOk, counts: result.preview.counts, excluded: result.preview.excluded,
         } });
       } catch (error) {
-        emitImport({ kind: 'error', code: dpCancelRequested ? 'cancelled' : 'import-failed' });
+        emitImport({ kind: 'error', code: dataPackageErrorCode(error, dpCancelRequested, 'import-failed') });
         throw error;
       }
-    });
-    registerHandler(registerDeps, 'data-package:revert-import', validators.dataPackage.revertImport, async (request) => {
+    }));
+    registerHandler(registerDeps, 'data-package:revert-import', validators.dataPackage.revertImport, async (request) => dpGate.run(async () => {
       dpCancelRequested = false; dpPaused = false;
       try {
         await revertImportFromRenderer(importHostBase(), request);
         emitImport({ kind: 'reverted', done: true, processed: 0 });
       } catch (error) {
-        emitImport({ kind: 'error', code: dpCancelRequested ? 'cancelled' : 'revert-failed' });
+        emitImport({ kind: 'error', code: dataPackageErrorCode(error, dpCancelRequested, 'revert-failed') });
         throw error;
       }
-    });
+    }));
     const openDb = async () => {
       dbOpening ??= openDesktopDb({ dbDir: join(paths.userData, 'db'), secrets, fs, open: openNativeSqlite, now: Date.now, log });
       const result = await dbOpening;

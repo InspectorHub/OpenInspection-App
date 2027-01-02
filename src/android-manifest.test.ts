@@ -110,7 +110,12 @@ describe('the Android SDK levels', () => {
 
   it('minSdk is exactly 26, matching the README minimum', () => {
     expect(level('minSdkVersion')).toBe(26);
-    expect(readFileSync(join(process.cwd(), 'README.md'), 'utf8')).toContain('Android API 26');
+    // The Android platform row's minimum cell, not any stray mention: the
+    // row is what a reader installs against.
+    const readme = readFileSync(join(process.cwd(), 'README.md'), 'utf8');
+    const row = readme.split('\n').find((line) => /^\|\s*Android\s*\|/.test(line));
+    expect(row).toBeDefined();
+    expect(row).toMatch(/\|\s*Android API 26\s*\|\s*$/);
   });
 
   it('compileSdk and targetSdk are exactly 37', () => {

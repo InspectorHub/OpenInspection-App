@@ -61,6 +61,11 @@ export function MobileDrawer({
     returnRef.current = document.activeElement;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
+      // Another modal stacked over the drawer (the notification prompt, a
+      // confirm) owns the keyboard while it is up: trapping Tab here would
+      // pull focus behind it, and Escape is that layer's to answer.
+      const stacked = [...document.querySelectorAll('[aria-modal="true"]')].some((element) => element !== drawerRef.current);
+      if (stacked) return;
       if (event.key === 'Escape') onClose();
       else trapTabKey(drawerRef.current, event);
     };

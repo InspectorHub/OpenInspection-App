@@ -207,6 +207,7 @@ describe('CalendarScreen stale loads', () => {
     render(<CalendarScreen network={onlineNetwork} api={api} cache={createMemoryHubReadCache()} origin={ORIGIN} onOpenDetail={vi.fn()} now={() => NOW} />);
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByRole('button', { name: 'Details: 2 Oak Ave' })).toBeInTheDocument();
+    if (resolveFirst === undefined) throw new Error('the initial range load never started');
     await act(async () => resolveFirst?.([entry('a', '1 Main St', '2026-12-17')]));
     expect(screen.getByRole('button', { name: 'Details: 2 Oak Ave' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Details: 1 Main St' })).toBeNull();

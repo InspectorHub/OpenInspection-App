@@ -216,7 +216,17 @@ export async function deleteMigrationBackups(fs: DeleteBackupsFsLike, dbDir: str
     if (isMissing(error)) return;
     throw error;
   }
-  for (const name of names) await fs.unlink(join(backupsDir, name));
+  // One locked backup must not keep the later ones: attempt every backup
+  // (a vanished one is already clear), then throw the first failure.
+  let failure: unknown = null;
+  for (const name of names) {
+    try {
+      await fs.unlink(join(backupsDir, name));
+    } catch (error) {
+      if (!isMissing(error)) failure ??= error;
+    }
+  }
+  if (failure !== null) throw failure;
 }
 
 function isMissing(error: unknown): boolean {

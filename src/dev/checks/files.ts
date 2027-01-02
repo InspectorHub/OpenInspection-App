@@ -29,8 +29,14 @@ export const STAT_MESSAGE_LIMIT = 200;
  */
 export function sanitizeMessage(message: string): string {
   return message
-    .replace(/file:\/\/[^\s"']+/g, '<path>')
-    .replace(/[A-Za-z]:\\[^\s"']+/g, '<path>')
+    // A path may contain spaces (a Windows profile or share name usually does), so a matcher that stops at the
+    // first space leaks the rest of it. These run to a quote, a parenthetical, a semicolon or the end of the
+    // message instead: words after a path may be swallowed with it, which is the safe side for a diagnostic
+    // detail whose contract is fixed words and numbers.
+    .replace(/file:\/\/[^"'\n]*?(?=\s\(|\s\[|;|$)/g, '<path>')
+    .replace(/(?:[A-Za-z]:[\\/]|\\\\[?.]\\)[^"'\n]*?(?=\s\(|\s\[|;|$)/g, '<path>')
+    .replace(/\\\\[^"'\n]*?(?=\s\(|\s\[|;|$)/g, '<path>')
+    .replace(/(?:[\w .-]+\\)*media\\diag-[A-Za-z0-9._-]+/g, '<path>')
     .replace(/\/?(?:[A-Za-z0-9._~%+-]+\/)*media\/diag-[A-Za-z0-9._-]+/g, '<path>')
     .replace(/(?:\/[A-Za-z0-9._~%+-]+)+\/?/g, '<path>')
     .replace(/[^\x20-\x7e]/g, '?')

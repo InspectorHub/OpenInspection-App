@@ -4,6 +4,7 @@ import { OutboxError } from '../offline/outbox';
 import { PCA_NARRATIVE_KEYS, PROPERTY_FACTS_FIELD_NAMES, RegistryError, STATUTORY_DETAILS_FIELD_NAMES, UPDATE_FIELD_NAMES, isLocalId } from '../offline/registry';
 import type { Api } from './api-client';
 import { executeOnline, saveSettingsOnline } from './commands-online';
+import { EditorLoadError } from './editor-data';
 import { MESSAGES, blockedResult, failure, needsConnectionResult } from './messages';
 import type { UnsentPhotos } from './queued-writes';
 import { sanitizeSettingsPatch } from './settings-patch';
@@ -116,7 +117,22 @@ async function loadScope(deps: CommandDeps, inspectionId: string, scope: string)
   if (scope === '') return { ok: false };
   try {
     return { ok: true, data: { scope, results: await deps.loadScope(inspectionId, scope) } };
-  } catch {
+  } catch (error) {
+    // The loader's own failures carry the actionable sentence (not downloaded yet, cache unreadable, blocked):
+    // keep it, chosen by its code so no error text of any kind reaches the screen. Anything unexpected is the
+    // generic unavailable sentence.
+    if (error instanceof EditorLoadError) {
+      switch (error.code) {
+        case 'not_downloaded':
+          return failure(MESSAGES.notDownloaded);
+        case 'unreadable':
+          return failure(MESSAGES.cacheUnreadable);
+        case 'blocked':
+          return failure(MESSAGES.blocked);
+        default:
+          return failure(MESSAGES.unavailable);
+      }
+    }
     return failure(MESSAGES.unavailable);
   }
 }
