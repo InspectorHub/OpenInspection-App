@@ -17,7 +17,11 @@ export const IOS_TARGETS = {
   'release-preflight': 'scripts/ios-release-preflight.mjs',
 };
 
-/** The argv to run for a target, or null for an unknown target. */
+/** The argv to run for a target, or null for an unknown target.
+ * @param {string} target
+ * @param {string[]} [rest]
+ * @returns {string[] | null}
+ */
 export function iosPlan(target, rest = []) {
   const script = IOS_TARGETS[target];
   if (script === undefined) return null;

@@ -24,7 +24,7 @@ const step = (name: string): Step => {
 };
 
 describe('the visual-baselines workflow', () => {
-  it('runs on windows-latest, by hand and on pull requests that touch what the screens are made of, with read-only permissions and no secret', () => {
+  it('runs on windows-2025, by hand and on pull requests that touch what the screens are made of, with read-only permissions and no secret', () => {
     expect(workflow.jobs.visual?.['runs-on']).toBe('windows-2025'); // pinned: a new runner image can change font rendering, which means regenerating every baseline
     expect(workflow.on.workflow_dispatch).toBeDefined();
     const paths = workflow.on.pull_request?.paths ?? [];
@@ -58,10 +58,9 @@ describe('the visual-baselines workflow', () => {
     expect(upload?.with?.['if-no-files-found']).toBe('error');
     const diff = steps.find((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'visual-diff-context');
     expect(diff?.if).toBe('failure()');
-    // The Playwright output folder is hidden (.superpowers/...), and upload-artifact skips hidden paths unless told not to.
-    expect(diff?.with?.['include-hidden-files']).toBe(true);
-    expect(read('e2e-electron', 'playwright.config.ts')).toContain(String(diff?.with?.path).replace('.superpowers/', '../.superpowers/').replace(/\/$/, ''));
-    expect(String(diff?.with?.path)).toContain('test-results');
+    // The diff images are the Playwright output folder (test-results/, gitignored), named the same in both places.
+    expect(diff?.with?.path).toBe('test-results/');
+    expect(read('e2e-electron', 'playwright.config.ts')).toContain("outputDir: '../test-results'");
     expect(step('Say what to do with the new baselines').run).toContain('::warning::');
     expect(step('Say what to do with the new baselines').if).toBe("steps.baselines.outputs.present == 'false' && github.event_name == 'workflow_dispatch'");
   });

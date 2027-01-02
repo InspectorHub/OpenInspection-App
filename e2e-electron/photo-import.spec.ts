@@ -71,7 +71,7 @@ test.beforeEach(async () => {
   environment.OI_USER_DATA_DIR = userData;
   environment.OI_RENDERER_ROOT = DEV_RENDERER;
   environment.OI_E2E_DISABLE_PROTOCOL_REGISTRATION = '1';
-  environment.OI_E2E_HEIC_HELPER = resolve('.superpowers/sdd/plan-d2-windows-electron/helper-codec-missing.exe');
+  environment.OI_E2E_HEIC_HELPER = resolve('test-results/helper-codec-missing.exe');
   electronApp = await _electron.launch({ args: ['dist-electron/main/index.cjs'], env: environment });
   page = await electronApp.firstWindow();
   await expect(page.getByRole('heading', { name: 'Choose your server' })).toBeVisible();
@@ -128,7 +128,7 @@ async function seedEditorPackage(): Promise<void> {
 }
 
 async function mediaRows(): Promise<Array<{ pending_id: string; path: string; content_type: string }>> {
-  return page.evaluate(() => window.oiDesktop.db.query('SELECT pending_id, path, content_type FROM media ORDER BY pending_id'));
+  return page.evaluate(() => window.oiDesktop.db.query('SELECT pending_id, path, content_type FROM media ORDER BY pending_id')) as Promise<Array<{ pending_id: string; path: string; content_type: string }>>;
 }
 
 async function openLibrary(): Promise<FileChooser> {
@@ -181,17 +181,17 @@ test('imports valid photos and reports an unsupported neighbor in the same libra
   await expect(page.getByText('2 photos', { exact: true })).toBeVisible();
   await expect.poll(() => engine.requests.filter((request) => request === 'POST /api/public/uploads/photo')).toHaveLength(2);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.screenshot({ path: '.superpowers/sdd/plan-d2-windows-electron/photo-import-refusal-light-1280.png', animations: 'disabled' });
+  await page.screenshot({ path: 'test-results/photo-import-refusal-light-1280.png', animations: 'disabled' });
   await electronApp.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark'; });
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme)).toBe('dark');
-  await page.screenshot({ path: '.superpowers/sdd/plan-d2-windows-electron/photo-import-refusal-dark-1280.png', animations: 'disabled' });
+  await page.screenshot({ path: 'test-results/photo-import-refusal-dark-1280.png', animations: 'disabled' });
   await expect(page.getByText('2 of 3 photos uploaded — 1 failed.', { exact: true })).toBeHidden({ timeout: 10_000 });
   for (const theme of ['light', 'dark'] as const) {
     await electronApp.evaluate(({ nativeTheme }, selected) => { nativeTheme.themeSource = selected; }, theme);
     await page.emulateMedia({ colorScheme: theme });
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme)).toBe(theme);
-    await page.screenshot({ path: `.superpowers/sdd/plan-d2-windows-electron/photo-import-success-${theme}-1280.png`, animations: 'disabled' });
+    await page.screenshot({ path: `test-results/photo-import-success-${theme}-1280.png`, animations: 'disabled' });
   }
   await page.setViewportSize({ width: 600, height: 800 });
   // field-ui 0.14 remembers the last photo source in sessionStorage and skips the chooser on the next add
@@ -203,7 +203,7 @@ test('imports valid photos and reports an unsupported neighbor in the same libra
     await electronApp.evaluate(({ nativeTheme }, selected) => { nativeTheme.themeSource = selected; }, theme);
     await page.emulateMedia({ colorScheme: theme });
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme)).toBe(theme);
-    await page.screenshot({ path: `.superpowers/sdd/plan-d2-windows-electron/photo-import-chooser-${theme}-600.png`, animations: 'disabled' });
+    await page.screenshot({ path: `test-results/photo-import-chooser-${theme}-600.png`, animations: 'disabled' });
   }
   const narrowPicker = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Add from library' }).click();
@@ -282,10 +282,10 @@ test('offline import explains an unsupported file and still stores its valid nei
   await page.getByRole('textbox', { name: 'Notes' }).fill('offline import readiness');
   // The fake engine closes without a first sync; field-ui's 10s backstop then flushes the queued note locally.
   await expect.poll(() => page.evaluate(async () => {
-    const rows = await window.oiDesktop.db.query<{ n: number }>(
+    const rows = await window.oiDesktop.db.query(
       'SELECT COUNT(*) AS n FROM ydoc_updates WHERE doc_name = ?',
       ['results-insp-7'],
-    );
+    ) as Array<{ n: number }>;
     return rows[0]?.n ?? 0;
   }), { timeout: 20_000 }).toBeGreaterThan(0);
   await page.context().setOffline(true);
@@ -298,7 +298,7 @@ test('offline import explains an unsupported file and still stores its valid nei
   expect(await page.evaluate(() => window.__oiE2EEditorState?.readOnly)).toBe(false);
   // The registry handle is set inside useResultsDoc's effect immediately before its React state update commits.
   // Let that update render before capturing the file-input handler, which closes over the field-ui write document.
-  await page.evaluate(() => new Promise<void>((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame))));
+  await page.evaluate(() => new Promise<void>((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))));
   const jpeg = await readFile(resolve('e2e-electron/fixtures/photo-import.jpg'));
   const input = page.locator('input[type=file][multiple]');
   await expect(input).toHaveCount(1);
@@ -347,7 +347,7 @@ test('offline import explains an unsupported file and still stores its valid nei
     await page.emulateMedia({ colorScheme: theme });
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme)).toBe(theme);
     await expect(refusalLocator).toBeVisible();
-    await page.screenshot({ path: `.superpowers/sdd/plan-d2-windows-electron/offline-photo-refusal-${theme}-1280.png`, animations: 'disabled' });
+    await page.screenshot({ path: `test-results/offline-photo-refusal-${theme}-1280.png`, animations: 'disabled' });
   }
   await expect.poll(async () => mediaRows()).toHaveLength(1);
   expect((await mediaRows())[0]?.content_type).toBe('image/jpeg');

@@ -43,10 +43,10 @@ test('an uploaded photo keeps a real thumbnail, and a server-only photo is fetch
 
   // The device has nothing of this photo but the server's copy: no file in media, no cached copy.
   await page.evaluate(async () => {
-    const rows = await window.oiDesktop.db.query<{ path: string }>('SELECT path FROM media');
+    const rows = await window.oiDesktop.db.query('SELECT path FROM media') as Array<{ path: string }>;
     for (const row of rows) await window.oiDesktop.files.remove(row.path);
     await window.oiDesktop.db.run('DELETE FROM media');
-    const cached = await window.oiDesktop.db.query<{ path: string }>('SELECT path FROM photo_cache');
+    const cached = await window.oiDesktop.db.query('SELECT path FROM photo_cache') as Array<{ path: string }>;
     for (const row of cached) await window.oiDesktop.files.remove(row.path);
     await window.oiDesktop.db.run('DELETE FROM photo_cache');
   });

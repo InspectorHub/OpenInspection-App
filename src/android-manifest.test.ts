@@ -97,3 +97,27 @@ describe('the Android manifest permissions', () => {
     expect(colors).toMatch(/<color name="notification_color">#[0-9A-Fa-f]{6}<\/color>/);
   });
 });
+
+describe('the Android SDK levels', () => {
+  // README.md is the single source for the platform minimum (Android API 26);
+  // variables.gradle is where the build reads it. Pin both, and the compile/target
+  // levels beside them, so a bump is a deliberate change in both places.
+  const variables = readFileSync(join(process.cwd(), 'android', 'variables.gradle'), 'utf8');
+  const level = (name: string): number | undefined => {
+    const match = new RegExp(`^\\s*${name} = (\\d+)\\s*$`, 'm').exec(variables);
+    return match === null ? undefined : Number(match[1]);
+  };
+
+  it('minSdk is exactly 26, matching the README minimum', () => {
+    expect(level('minSdkVersion')).toBe(26);
+    expect(readFileSync(join(process.cwd(), 'README.md'), 'utf8')).toContain('Android API 26');
+  });
+
+  it('compileSdk and targetSdk are exactly 37', () => {
+    expect(level('compileSdkVersion')).toBe(37);
+    expect(level('targetSdkVersion')).toBe(37);
+    // Control: the reader finds real values, not a vacuous undefined.
+    expect(level('minSdkVersion')).toBeGreaterThan(0);
+    expect(level('noSuchSdkVersion')).toBeUndefined();
+  });
+});

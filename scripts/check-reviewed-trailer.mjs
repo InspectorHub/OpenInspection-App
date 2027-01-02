@@ -167,7 +167,9 @@ export function parseMessage(message) {
     return { reviews, malformed, allows, badAllows };
 }
 
-/** @returns {{ok: boolean, exempt: string|null, kind: string|null, counts: object, problems: string[]}} */
+/** @param {{ entries: Array<string | { path: string, gitlink?: boolean, symlink?: boolean }>, message: string,
+ *   merge?: boolean, revert?: boolean, cherryPick?: boolean, gatedSubmodules?: string[] }} input
+ * @returns {{ok: boolean, exempt: string|null, kind: string|null, counts: object, problems: string[]}} */
 export function evaluate({ entries, message, merge = false, revert = false, cherryPick = false, gatedSubmodules = [] }) {
     const parsed = parseMessage(message);
     const docsOnly = entries.length > 0 && isDocsOnly(entries, gatedSubmodules);

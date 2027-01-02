@@ -9,7 +9,7 @@ if (-not (Test-Path -LiteralPath $vcvars)) { throw 'vcvars64.bat was not found.'
 
 $appRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $sourceFile = Join-Path $appRoot 'e2e-electron\fixtures\heic-codec-missing.cpp'
-$outputDirectory = Join-Path $appRoot '.superpowers\sdd\plan-d2-windows-electron'
+$outputDirectory = Join-Path $appRoot 'test-results'
 $outputFile = Join-Path $outputDirectory 'helper-codec-missing.exe'
 $objectFile = Join-Path $outputDirectory 'helper-codec-missing.obj'
 New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null

@@ -22,7 +22,7 @@ test.beforeEach(async () => {
   environment.OI_USER_DATA_DIR = userData;
   environment.OI_RENDERER_ROOT = resolve('dist-electron/renderer');
   environment.OI_E2E_DISABLE_PROTOCOL_REGISTRATION = '1';
-  environment.OI_E2E_HEIC_HELPER = resolve('.superpowers/sdd/plan-d2-windows-electron/helper-codec-missing.exe');
+  environment.OI_E2E_HEIC_HELPER = resolve('test-results/helper-codec-missing.exe');
   electronApp = await _electron.launch({ args: ['dist-electron/main/index.cjs'], env: environment });
   page = await electronApp.firstWindow();
   await electronApp.evaluate(({ shell }) => { shell.openExternal = async (url) => { Reflect.set(globalThis, 'rendererExternalUrl', url); }; });
@@ -159,7 +159,7 @@ test('editor reports a missing Windows codec and keeps supported photos from the
   const chooser = await picker;
   const [heic, jpeg, png] = await Promise.all([
     readFile(resolve('src/media/heic/fixtures/fixture-64x48.heic')),
-    readFile(resolve('.superpowers/sdd/plan-d2-windows-electron/helper-output.jpg')),
+    readFile(resolve('test-results/helper-output.jpg')),
     readFile(resolve('android/app/src/main/res/drawable/splash.png')),
   ]);
   await chooser.setFiles([
@@ -176,7 +176,7 @@ test('editor reports a missing Windows codec and keeps supported photos from the
     await electronApp.evaluate(({ nativeTheme }, selected) => { nativeTheme.themeSource = selected; }, theme);
     await page.emulateMedia({ colorScheme: theme });
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme)).toBe(theme);
-    await page.screenshot({ path: `.superpowers/sdd/plan-d2-windows-electron/heic-codec-missing-batch-${theme}.png`, animations: 'disabled' });
+    await page.screenshot({ path: `test-results/heic-codec-missing-batch-${theme}.png`, animations: 'disabled' });
   }
 });
 
@@ -251,7 +251,7 @@ test('an over-10-MiB HEIC is converted and stored as JPEG with original quality 
   await expect.poll(async () => page.evaluate(() => window.oiDesktop.db.query('SELECT pending_id, path, content_type FROM media')), { timeout: 45_000 }).toEqual([
     expect.objectContaining({ content_type: 'image/jpeg' }),
   ]);
-  const [{ path: mediaPath }] = await page.evaluate(() => window.oiDesktop.db.query('SELECT path FROM media')) as Array<{ path: string }>;
+  const mediaPath = ((await page.evaluate(() => window.oiDesktop.db.query('SELECT path FROM media'))) as Array<{ path: string }>)[0]!.path;
   const relativeMediaPath = mediaPath.replace(/^media[\\/]/, '');
   const jpeg = await readFile(join(userData, 'media', relativeMediaPath));
   expect([...jpeg.slice(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
@@ -313,7 +313,7 @@ test('real Electron HEIC import applies all irot quarter-turns before persisting
     for (let offset = 2; offset + 9 < jpeg.length;) {
       if (jpeg[offset] !== 0xff) { offset++; continue; }
       const marker = jpeg[offset + 1];
-      if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
+      if (marker !== undefined && [0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
         return [jpeg.readUInt16BE(offset + 7), jpeg.readUInt16BE(offset + 5)];
       }
       const segmentLength = jpeg.readUInt16BE(offset + 2);
@@ -349,7 +349,7 @@ test('real Electron HEIC import applies all irot quarter-turns before persisting
         else { targetX = baseline.height - 1 - y; targetY = x; }
         const targetOffset = (targetY * rotated.width + targetX) * 4;
         for (let channel = 0; channel < 3; channel++) {
-          error += Math.abs(baseline.pixels[sourceOffset + channel] - rotated.pixels[targetOffset + channel]);
+          error += Math.abs((baseline.pixels[sourceOffset + channel] ?? 0) - (rotated.pixels[targetOffset + channel] ?? 0));
           channels++;
         }
       }
@@ -364,7 +364,7 @@ test('real Electron HEIC import applies all irot quarter-turns before persisting
     await expect.poll(() => electronApp.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)).toBe(theme === 'dark');
     await page.emulateMedia({ colorScheme: theme });
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme)).toBe(theme);
-    await page.screenshot({ path: `.superpowers/sdd/plan-d2-windows-electron/heic-rotation-editor-${theme}.png`, animations: 'disabled' });
+    await page.screenshot({ path: `test-results/heic-rotation-editor-${theme}.png`, animations: 'disabled' });
   }
   expect(engine.requests.filter((request) => request === 'POST /api/public/uploads/photo')).toHaveLength(0);
 });
@@ -387,7 +387,7 @@ test('real Electron editor stores a Display P3 HEIC as an sRGB JPEG', async () =
   await expect.poll(() => page.evaluate(() => window.oiDesktop.db.query('SELECT path, content_type FROM media'))).toEqual([
     expect.objectContaining({ content_type: 'image/jpeg' }),
   ]);
-  const [{ path: mediaPath }] = await page.evaluate(() => window.oiDesktop.db.query('SELECT path FROM media')) as Array<{ path: string }>;
+  const mediaPath = ((await page.evaluate(() => window.oiDesktop.db.query('SELECT path FROM media'))) as Array<{ path: string }>)[0]!.path;
   const jpeg = await readFile(join(userData, 'media', mediaPath.replace(/^media[\\/]/, '')));
   const actual = await page.evaluate(async (encoded) => {
     const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
@@ -415,7 +415,7 @@ test('real Electron editor stores a Display P3 HEIC as an sRGB JPEG', async () =
     await electronApp.evaluate(({ nativeTheme }, selectedTheme) => { nativeTheme.themeSource = selectedTheme; }, theme);
     await page.emulateMedia({ colorScheme: theme });
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme)).toBe(theme);
-    await page.screenshot({ path: `.superpowers/sdd/plan-d2-windows-electron/heic-p3-editor-${theme}.png`, animations: 'disabled' });
+    await page.screenshot({ path: `test-results/heic-p3-editor-${theme}.png`, animations: 'disabled' });
   }
   expect(engine.requests.filter((request) => request === 'POST /api/public/uploads/photo')).toHaveLength(0);
 });
@@ -438,7 +438,7 @@ test('real Electron editor strips EXIF from a GPS-tagged HEIC import', async () 
   await expect.poll(() => page.evaluate(() => window.oiDesktop.db.query('SELECT path, content_type FROM media'))).toEqual([
     expect.objectContaining({ content_type: 'image/jpeg' }),
   ]);
-  const [{ path: mediaPath }] = await page.evaluate(() => window.oiDesktop.db.query('SELECT path FROM media')) as Array<{ path: string }>;
+  const mediaPath = ((await page.evaluate(() => window.oiDesktop.db.query('SELECT path FROM media'))) as Array<{ path: string }>)[0]!.path;
   const jpeg = await readFile(join(userData, 'media', mediaPath.replace(/^media[\\/]/, '')));
   expect([...jpeg.slice(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
   expect(jpegHasApp1Segment(jpeg)).toBe(false);
@@ -464,7 +464,7 @@ test('real Electron editor imports every tile of a grid HEIC', async () => {
   await expect.poll(() => page.evaluate(() => window.oiDesktop.db.query('SELECT path, content_type FROM media'))).toEqual([
     expect.objectContaining({ content_type: 'image/jpeg' }),
   ]);
-  const [{ path: mediaPath }] = await page.evaluate(() => window.oiDesktop.db.query('SELECT path FROM media')) as Array<{ path: string }>;
+  const mediaPath = ((await page.evaluate(() => window.oiDesktop.db.query('SELECT path FROM media'))) as Array<{ path: string }>)[0]!.path;
   const jpeg = await readFile(join(userData, 'media', mediaPath.replace(/^media[\\/]/, '')));
   const sampled = await page.evaluate(async (encoded) => {
     const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
@@ -494,7 +494,7 @@ test('real Electron editor imports every tile of a grid HEIC', async () => {
     await electronApp.evaluate(({ nativeTheme }, selectedTheme) => { nativeTheme.themeSource = selectedTheme; }, theme);
     await page.emulateMedia({ colorScheme: theme });
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.colorScheme)).toBe(theme);
-    await page.screenshot({ path: `.superpowers/sdd/plan-d2-windows-electron/heic-grid-editor-${theme}.png`, animations: 'disabled' });
+    await page.screenshot({ path: `test-results/heic-grid-editor-${theme}.png`, animations: 'disabled' });
   }
   expect(engine.requests.filter((request) => request === 'POST /api/public/uploads/photo')).toHaveLength(0);
 });
@@ -510,7 +510,7 @@ test('a HEIC with an oversized primary ispe is rejected and the batch continues'
   await page.getByRole('button', { name: 'Add from library' }).click();
   await (await chooserPromise).setFiles([
     { name: 'too-many-pixels.heic', mimeType: 'image/heic', buffer: await readFile(resolve('src/media/heic/fixtures/fixture-bomb-ispe.heic')) },
-    { name: 'valid.jpg', mimeType: 'image/jpeg', buffer: await readFile(resolve('.superpowers/sdd/plan-d2-windows-electron/helper-output.jpg')) },
+    { name: 'valid.jpg', mimeType: 'image/jpeg', buffer: await readFile(resolve('test-results/helper-output.jpg')) },
   ]);
 
   await expect(page.getByText(/A photo could not be converted and was skipped\. This HEIC photo has more pixels than Windows can decode\./)).toBeVisible({ timeout: 20_000 });
@@ -529,7 +529,7 @@ test('a corrupt HEIC is skipped with a visible batch result and the next photo i
   await page.getByRole('button', { name: 'Add from library' }).click();
   await (await chooserPromise).setFiles([
     { name: 'corrupt.heic', mimeType: 'image/heic', buffer: await readFile(resolve('src/media/heic/fixtures/corrupt.heic')) },
-    { name: 'valid.jpg', mimeType: 'image/jpeg', buffer: await readFile(resolve('.superpowers/sdd/plan-d2-windows-electron/helper-output.jpg')) },
+    { name: 'valid.jpg', mimeType: 'image/jpeg', buffer: await readFile(resolve('test-results/helper-output.jpg')) },
   ]);
 
   await expect(page.getByText(/A photo could not be converted and was skipped\. This HEIC photo is damaged or could not be decoded\./)).toBeVisible({ timeout: 20_000 });

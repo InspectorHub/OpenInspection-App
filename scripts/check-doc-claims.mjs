@@ -12,6 +12,13 @@ function trackedFiles() {
     return execFileSync('git', ['-C', ROOT, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 }
 
+function packageDeps() {
+    try {
+        const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+        return new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]);
+    } catch { return new Set(); }
+}
+
 function packageScripts(dir) {
     const file = join(dir, 'package.json');
     if (!existsSync(file)) return null;
@@ -47,6 +54,7 @@ function main() {
             repoRoot: ROOT,
             docFile: absolute,
             packageScripts,
+            packageDeps: packageDeps(),
             suffixSet,
         })) {
             if (!result.ok) dead.push({ file, ...result.claim });

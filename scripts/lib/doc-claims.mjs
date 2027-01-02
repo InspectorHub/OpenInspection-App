@@ -1,8 +1,14 @@
 /**
- * Extract and resolve repository path and npm script claims from Markdown.
- * Keep this small repository-local copy in sync with the InspectorHub
- * superproject's documentation claim checker. Public documentation resolves
- * against this repository only.
+ * Extract and resolve repository path, npm script and package claims from
+ * Markdown. Keep this small repository-local copy in sync with the
+ * InspectorHub superproject's documentation claim checker. Public
+ * documentation resolves against this repository only.
+ *
+ * Claims come from backticked tokens and Markdown link targets in prose, and
+ * from the commands inside fenced blocks: a fenced `npm run` names a script
+ * that must exist, and a scoped package name (`@scope/name`) anywhere must be
+ * a dependency in package.json. Other fenced text is not checked: shell
+ * examples carry placeholders and paths outside this repository.
  */
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -12,6 +18,10 @@ const HAS_EXT = /\.[A-Za-z0-9]{1,8}$/;
 const PATHISH = /^[\w.@/-]+$/;
 const UNTRACKED_ROOTS = /^(?:node_modules|dist(?:-[^/]+)?|build|coverage|test-results|playwright-report|\.wrangler|\.types)\//;
 const NPM = /^npm\s+(?:--prefix[ =](\S+)\s+)?run\s+([A-Za-z0-9:_.-]+)/;
+const NPM_ANYWHERE = /\bnpm\s+(?:--prefix[ =](\S+)\s+)?run\s+([A-Za-z0-9:_.-]+)/g;
+const SCOPED_PACKAGE = /^@([a-z0-9][a-z0-9._-]*)\/([a-z0-9][a-z0-9._-]*)(?:\/.*)?$/;
+const SCOPED_PACKAGE_ANYWHERE = /@([a-z0-9][a-z0-9._-]*)\/([a-z0-9][a-z0-9._-]*)/g;
+const MARKDOWN_LINK = /!?\[[^\]]*\]\((<[^>\s]+>|[^)\s]+)(?:\s+"[^"]*")?\)/g;
 
 function canonicalizeWithMissingPath(candidate) {
     let probe = resolve(candidate);
@@ -43,12 +53,30 @@ export function extractClaims(text) {
     let inFence = false;
     lines.forEach((line, i) => {
         if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; return; }
-        if (inFence) return;
+        if (inFence) {
+            for (const match of line.matchAll(NPM_ANYWHERE)) {
+                claims.push({ kind: 'npm-script', value: match[2], prefix: match[1] ?? null, line: i + 1 });
+            }
+            for (const match of line.matchAll(SCOPED_PACKAGE_ANYWHERE)) {
+                claims.push({ kind: 'package', value: `@${match[1]}/${match[2]}`, prefix: null, line: i + 1 });
+            }
+            return;
+        }
+        for (const match of line.matchAll(MARKDOWN_LINK)) {
+            const target = match[1].replace(/^<|>$/g, '').split('#')[0].split('?')[0];
+            if (target === '' || /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//')) continue;
+            claims.push({ kind: 'path', value: target, prefix: null, line: i + 1 });
+        }
         for (const match of line.matchAll(/`([^`\n]+)`/g)) {
             const token = match[1].trim();
             const npm = token.match(NPM);
             if (npm) {
                 claims.push({ kind: 'npm-script', value: npm[2], prefix: npm[1] ?? null, line: i + 1 });
+                continue;
+            }
+            const scoped = token.match(SCOPED_PACKAGE);
+            if (scoped) {
+                claims.push({ kind: 'package', value: `@${scoped[1]}/${scoped[2]}`, prefix: null, line: i + 1 });
                 continue;
             }
             if (token.includes('://') || token.startsWith('/') || token.startsWith('~') || token.startsWith('@')) continue;
@@ -75,7 +103,7 @@ export function buildSuffixSet(trackedFiles) {
     return set;
 }
 
-export function resolveClaims(claims, { repoRoot, docFile, packageScripts, suffixSet, exists = existsSync, canonicalize = canonicalizeWithMissingPath }) {
+export function resolveClaims(claims, { repoRoot, docFile, packageScripts, packageDeps = null, suffixSet, exists = existsSync, canonicalize = canonicalizeWithMissingPath }) {
     return claims.map((claim) => {
         if (claim.kind === 'path') {
             const insideRepo = (base) => {
@@ -84,6 +112,9 @@ export function resolveClaims(claims, { repoRoot, docFile, packageScripts, suffi
             };
             const ok = insideRepo(repoRoot) || insideRepo(resolve(docFile, '..')) || suffixSet.has(claim.value);
             return { claim, ok };
+        }
+        if (claim.kind === 'package') {
+            return { claim, ok: packageDeps?.has(claim.value) ?? false };
         }
         const packageRoot = claim.prefix ? resolve(repoRoot, claim.prefix) : repoRoot;
         if (!isInsideRepo(repoRoot, packageRoot, canonicalize)) {

@@ -56,7 +56,8 @@ function expectDelivered(zip: Uint8Array): void {
   expect(desktop.engine.errors).toEqual([]);
   // The check can fail: one flipped byte gives a different digest, so an equal digest above is not vacuous.
   const flipped = zip.slice();
-  flipped[Math.floor(flipped.length / 2)] ^= 0xff;
+  const middle = Math.floor(flipped.length / 2);
+  flipped[middle] = (flipped[middle] ?? 0) ^ 0xff;
   expect(sha256(flipped)).not.toBe(got!.sha256);
 }
 

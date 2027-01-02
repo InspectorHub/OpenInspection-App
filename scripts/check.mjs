@@ -19,7 +19,11 @@ export const CHECK_TARGETS = {
   'electron-package': 'scripts/check-electron-package.mjs',
 };
 
-/** The argv to run for a target, or null for an unknown target. */
+/** The argv to run for a target, or null for an unknown target.
+ * @param {string} target
+ * @param {string[]} [rest]
+ * @returns {string[] | null}
+ */
 export function checkPlan(target, rest = []) {
   const script = CHECK_TARGETS[target];
   if (script === undefined) return null;

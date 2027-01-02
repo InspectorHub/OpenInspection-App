@@ -12,7 +12,7 @@ declare global { interface Window { oiDesktop: DesktopBridge; } }
 
 const execFileAsync = promisify(execFile);
 const DEV_RENDERER = 'dist-electron/renderer-development';
-export const TASK16_SCREENSHOT_ROOT = '.superpowers/sdd/2026-10-27-native-client-plan-d2-windows-electron/screenshots/task-16';
+export const TASK16_SCREENSHOT_ROOT = 'test-results/screenshots/task-16';
 
 export async function prepareDesktopRenderer(): Promise<void> {
   const originalNodeEnv = process.env.NODE_ENV;

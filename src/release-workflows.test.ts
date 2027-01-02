@@ -1,3 +1,22 @@
+/**
+ * The workflow guards: the release workflows (Android, iOS, Windows) and the CI
+ * jobs around them, read as YAML and checked structurally, with mutated copies
+ * as positive controls. This file is large because the checkers at the top are
+ * shared by every describe below; the sections run in this order:
+ *
+ *   1. the checkers (injection, secret use, checkout, wrappers) and their fixtures
+ *   2. every release workflow: triggers, permissions, runners, action pins
+ *   3. per-platform release specifics (Windows, Android, iOS) and signing jobs
+ *   4. CI: simulator jobs, parallelism, documentation-only and Dependabot states
+ *   5. emulator, golden-flow, registry-smoke and evidence-upload jobs
+ *
+ * Guards over repository configuration that are not workflow-shaped (tsconfig
+ * coverage, Dependabot ignores, lockfile hosts, internal paths) live in
+ * src/repo-config-guards.test.ts, so this file does not grow with them. The
+ * guard tests stay in src/ because the Vitest include list in vite.config.ts
+ * names src/, electron/, scripts/ and e2e/; moving them would need that list
+ * changed first.
+ */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

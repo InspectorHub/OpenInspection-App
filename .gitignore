@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-electron/
+test-results/
 release-win/
 .env*
 scripts/dev-env.local.ps1

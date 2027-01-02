@@ -5,7 +5,7 @@ This repository contains the native client for Android, iOS, and Windows: an off
 ## Commands
 
 - `npm ci` installs the locked dependencies.
-- `npm run typecheck` checks the renderer and Electron main process separately.
+- `npm run typecheck` checks the renderer, the Electron main process, and the test/tooling TypeScript (e2e specs, script tests, the Electron builder test and Vite config) with separate tsconfigs.
 - `npm test` runs the Vitest suite.
 - `npm run build` type-checks and builds the web client.
 - `npm run check -- bundle` checks the release bundle for development-only UI.

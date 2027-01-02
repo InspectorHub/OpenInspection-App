@@ -40,11 +40,6 @@ updates:
       # Remove this ignore once typescript-eslint releases TS 7 support.
       - dependency-name: typescript
         versions: ["7.x"]
-      # wrangler 4.172.x has a regression in wrangler-module-collector that
-      # re-bundles wasm payloads incorrectly and inflates the Worker bundle.
-      # Remove once Cloudflare fixes it.
-      - dependency-name: wrangler
-        versions: ["4.172.x", ">4.172.x"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

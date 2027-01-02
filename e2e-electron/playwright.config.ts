@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   reporter: 'list',
-  outputDir: '../.superpowers/sdd/plan-d2-windows-electron/test-results',
+  outputDir: '../test-results',
   projects: [
     // The visual baselines are made and compared on one runner only (the visual-baselines workflow), so the sharded `ci` run skips them.
     { name: 'ci', testIgnore: ['**/*.local.spec.ts', '**/*.visual.spec.ts'] },

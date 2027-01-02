@@ -21,15 +21,54 @@ function fixtureRepo(markdown = null, baseline = null) {
     return root;
 }
 
-test('extracts repository paths and npm scripts but ignores prose, URLs and fenced examples', () => {
+test('extracts repository paths and npm scripts but ignores prose and URLs', () => {
     const text = [
         'See `docs/development.md` and run `npm run test`.',
         '`https://example.com/docs/a.md` `client/server`',
-        '```\n`docs/missing.md`\n```',
     ].join('\n');
     assert.deepEqual(extractClaims(text).map(({ kind, value }) => `${kind}:${value}`), [
         'path:docs/development.md', 'npm-script:test',
     ]);
+});
+
+test('fenced command blocks are checked for npm scripts and package names, not for shell paths', () => {
+    const text = [
+        '```',
+        'npm ci',
+        'npm run build; npm run missing-task',
+        'npm install @scope/real-package',
+        'cp ../outside/secret.md docs/missing.md',
+        '```',
+    ].join('\n');
+    assert.deepEqual(extractClaims(text).map(({ kind, value, line }) => `${kind}:${value}@${line}`), [
+        'npm-script:build@3', 'npm-script:missing-task@3', 'package:@scope/real-package@4',
+    ]);
+});
+
+test('extracts Markdown link targets and backticked scoped packages, ignoring external links and anchors', () => {
+    const text = [
+        'See [the guide](docs/guides/development.md#setup), [the licence](LICENSE) and [outside](https://example.com/x.md).',
+        'The bar is `@capacitor/native-tabs`; a subpath still names its package: `@inspectorhub/field-ui/dist/index.js`.',
+        'A same-page [anchor](#setup) and a [mail link](mailto:a@example.com) claim nothing.',
+    ].join('\n');
+    assert.deepEqual(extractClaims(text).map(({ kind, value }) => `${kind}:${value}`), [
+        'path:docs/guides/development.md', 'path:LICENSE',
+        'package:@capacitor/native-tabs', 'package:@inspectorhub/field-ui',
+    ]);
+});
+
+test('resolves package claims against the dependency set and link claims against the document directory', () => {
+    const claims = extractClaims('`@scope/real` `@scope/missing` [up](../README.md) [gone](missing.md)');
+    const results = resolveClaims(claims, {
+        repoRoot: 'C:/repo',
+        docFile: 'C:/repo/docs/guide.md',
+        packageScripts: () => new Set(),
+        packageDeps: new Set(['@scope/real']),
+        suffixSet: buildSuffixSet(['README.md']),
+        exists: (path) => path.replaceAll('\\', '/').endsWith('/README.md'),
+        canonicalize: (path) => resolve(path),
+    });
+    assert.deepEqual(results.map(({ ok }) => ok), [true, false, true, false]);
 });
 
 test('records source line and npm prefix', () => {
@@ -129,6 +168,13 @@ test('the numeric baseline fails when dead claims rise above its ceiling', () =>
     const result = spawnSync(process.execPath, [join(root, 'scripts', 'check-doc-claims.mjs'), '--baseline'], { encoding: 'utf8' });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /dead claims 1 exceed ceiling 0/);
+});
+
+test('the checker reports a documented package that is not a dependency', () => {
+    const root = fixtureRepo('The bar is `@capawesome/capacitor-tab-bar`.\n', { maxDead: 0 });
+    const result = spawnSync(process.execPath, [join(root, 'scripts', 'check-doc-claims.mjs'), '--baseline'], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /package\t@capawesome\/capacitor-tab-bar/);
 });
 
 test('the checker rejects a numeric baseline raised above the base revision', () => {

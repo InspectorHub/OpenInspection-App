@@ -14,7 +14,7 @@ The real engine's contract is the [native contract file](https://github.com/Insp
 
 | Layer | Where | What it catches | When |
 |---|---|---|---|
-| Generated types | `src/api/schema.d.ts`, `npm run api:types -- --check` | The app's own client code against a changed contract | CI `verify`, against the engine's `main` |
+| Generated types | `src/api/schema.d.ts`, `npm run api:types -- --check` | That the committed types still match the contract. Production client code does not import them; only the fake engine does (next rows), so this catches a stale type file, not a production call site drifting | CI `verify`, against the engine's `main` |
 | Offline command snapshot | `src/offline/test-support/native-contract.snapshot.json`, `src/offline/registry.test.ts` | A registered offline command whose method, route or payload no longer matches (8 commands over 7 routes) | unit tests |
 | Fake engine, compile time | `contract<'/path', 'get'>()` in `e2e/fake-engine/engine.ts` | The SHAPE of a fake answer against the contract's response type for 21 routes: a field added, renamed or made required fails `npm run typecheck` | typecheck |
 | Fake engine, run time | `e2e/fake-engine/contract.test.ts` | The VALUES: the fake is started, 18 routes are asked, and each answer is validated with Ajv against the contract's own JSON schema | CI `verify` (required), or by hand |

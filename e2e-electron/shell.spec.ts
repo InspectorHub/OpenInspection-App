@@ -47,7 +47,7 @@ test('isolated fixed-origin shell, strict headers and navigation guards', async 
     worker.onmessage = ({ data }) => { worker.terminate(); resolve(data); };
     worker.onerror = reject;
   }))).toBe('worker-ready');
-  await page.screenshot({ path: '.superpowers/sdd/plan-d2-windows-electron/task-4-shell.png' });
+  await page.screenshot({ path: 'test-results/task-4-shell.png' });
   await page.goto('https://example.com').catch(() => {});
   expect(page.url()).toBe(APP_ORIGIN + '/');
   await page.evaluate(() => window.open('https://example.com'));
