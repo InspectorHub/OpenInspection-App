@@ -319,6 +319,7 @@ export interface ShellStrings {
   packageImportSignInRequired: string;
   packageImportRevertFailed: string;
   packageImportFailed: string;
+  packageJobBusy: string;
 }
 
 const EN: ShellStrings = {
@@ -630,6 +631,7 @@ const EN: ShellStrings = {
   packageImportSignInRequired: 'Sign in again, then try the import again.',
   packageImportRevertFailed: 'The import could not be undone. Try again.',
   packageImportFailed: 'The import could not be completed. Try again.',
+  packageJobBusy: 'Another data package operation is already in progress. Wait for it to finish, then try again.',
 };
 
 const ES: ShellStrings = {
@@ -941,6 +943,7 @@ const ES: ShellStrings = {
   packageImportSignInRequired: 'Inicie sesión de nuevo y vuelva a intentar la importación.',
   packageImportRevertFailed: 'No se pudo deshacer la importación. Inténtelo de nuevo.',
   packageImportFailed: 'No se pudo completar la importación. Inténtelo de nuevo.',
+  packageJobBusy: 'Otra operación de paquete de datos ya está en curso. Espere a que termine e inténtelo de nuevo.',
 };
 
 export const SHELL_STRINGS: Record<AppLanguage, ShellStrings> = { en: EN, es: ES };

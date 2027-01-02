@@ -56,9 +56,19 @@ function importErrorText(code: string, strings: ShellStrings): string {
       return strings.packageImportSignInRequired;
     case 'revert-failed':
       return strings.packageImportRevertFailed;
+    case 'busy':
+      return strings.packageJobBusy;
     default:
       return strings.packageImportFailed;
   }
+}
+
+/** The closed IPC code a bridge rejection carries, when it carries one. */
+function rejectionCode(error: unknown): string | undefined {
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? (error as { code: unknown }).code
+    : undefined;
+  return typeof code === 'string' ? code : undefined;
 }
 
 export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
@@ -69,6 +79,7 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
   const [progress, setProgress] = useState<DataPackageProgressView | null>(null);
   const [result, setResult] = useState<DataPackageImportResultView | null>(null);
   const [error, setError] = useState('');
+  const [starting, setStarting] = useState(false);
   const [revertOpen, setRevertOpen] = useState(false);
   const [revertBusy, setRevertBusy] = useState(false);
   const [revertError, setRevertError] = useState<string | null>(null);
@@ -84,26 +95,51 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
    * emission order, so the next error event after a stale entry is that
    * earlier operation's: it is drained (shown only if nothing newer is
    * running) instead of being consumed by the retry.
+   *
+   * Not every rejection has an event behind it: the job gate refusing a
+   * second job rejects as `busy` before the handler runs, and a refused
+   * call (validation, sender check) likewise emits nothing. Only a job
+   * failure — `internal`, or a rejection carrying no closed code — has
+   * its error event in flight, so only that queues a stale entry.
    */
   const opSeq = useRef(0);
   const activeOp = useRef<{ id: number; kind: 'import' | 'revert' } | null>(null);
   const staleErrors = useRef<Array<'import' | 'revert'>>([]);
-  /** Starts an operation and answers whether it is still the active one. */
-  const beginOp = (kind: 'import' | 'revert'): (() => boolean) => {
+  /**
+   * Starts an operation and answers whether it is still the active one,
+   * or null when one is already in flight: a repeated Confirm (or a
+   * dialog re-enabled by its busy watchdog) must not start a competing
+   * operation or overwrite the ownership of the one running, including
+   * while its bearer lookup is still pending.
+   */
+  const beginOp = (kind: 'import' | 'revert'): (() => boolean) | null => {
+    if (activeOp.current !== null) return null;
     opSeq.current += 1;
     const id = opSeq.current;
     activeOp.current = { id, kind };
     return () => activeOp.current?.id === id;
   };
   /**
-   * The operation's call rejected. If its error event was already consumed
-   * there is nothing to record; otherwise the event may still arrive, so
-   * queue it as stale for the handler above to drain.
+   * The operation's call rejected. `null`: its error event was already
+   * consumed (or a retry owns the panel now) — touch nothing. `busy`: the
+   * job gate refused it and no event follows — show the busy sentence.
+   * `no-event`: refused before the handler ran — the generic sentence is
+   * final. `awaiting-event`: a job failure whose specific error event may
+   * still arrive — queue it as stale for the handler above to drain, and
+   * show the generic sentence until it lands.
    */
-  const rejectOp = (isActive: () => boolean, kind: 'import' | 'revert'): void => {
-    if (!isActive()) return;
+  const rejectOp = (
+    isActive: () => boolean,
+    kind: 'import' | 'revert',
+    error: unknown,
+  ): 'busy' | 'no-event' | 'awaiting-event' | null => {
+    if (!isActive()) return null;
     activeOp.current = null;
+    const code = rejectionCode(error);
+    if (code === 'busy') return 'busy';
+    if (code !== undefined && code !== 'internal') return 'no-event';
     staleErrors.current.push(kind);
+    return 'awaiting-event';
   };
   /** A success event proves any queued stale error of its kind never left main (it would have arrived first). */
   const dropStale = (kind: 'import' | 'revert'): void => {
@@ -168,29 +204,54 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
 
   const submit = async (): Promise<void> => {
     if (!filePath) { setError(importErrorText('no-file', strings)); setPhase('error'); return; }
+    // Registered (and busy) before the bearer lookup, so a repeated
+    // Confirm or Enter while it is pending cannot start a second import.
     const isActive = beginOp('import');
-    const bearer = await props.getBearer();
+    if (isActive === null) return;
+    const secret = password;
+    setStarting(true);
+    let bearer: string | null;
+    try {
+      bearer = await props.getBearer();
+    } catch {
+      if (isActive()) {
+        activeOp.current = null;
+        setStarting(false);
+        setError(importErrorText('import-failed', strings));
+        setPhase('error');
+      }
+      return;
+    }
+    // An error event consumed during the lookup already settled the panel.
+    if (!isActive()) { setStarting(false); return; }
     if (!bearer) {
-      if (isActive()) activeOp.current = null;
+      activeOp.current = null;
+      setStarting(false);
       setError(importErrorText('not-signed-in', strings)); setPhase('error'); return;
     }
+    setStarting(false);
     setPhase('running');
     setProgress(null);
     setError('');
     try {
       await getDesktopBridge().dataPackage.startImport({
-        serverUrl: props.origin, bearer, stepUpPassword: password,
+        serverUrl: props.origin, bearer, stepUpPassword: secret,
         deviceLabel: props.deviceLabel, clientKind: props.clientKind, packagePath: filePath,
       });
       // Keep the password in memory (the input is already unmounted by the
       // phase change) so a subsequent revert can mint its own step-up token.
-    } catch {
-      rejectOp(isActive, 'import');
-      // Main emits the specific error event before rethrowing; only fall
-      // back to the generic sentence when no specific one was shown. If
-      // the event is still in flight it replaces the generic sentence
-      // when it lands (see the stale-error drain above).
-      setError((current) => (current !== '' ? current : importErrorText('import-failed', strings)));
+    } catch (error) {
+      const outcome = rejectOp(isActive, 'import', error);
+      // Null: the specific error event already showed its sentence.
+      if (outcome === null) return;
+      // Busy: the job gate refused the import and no event follows.
+      // Otherwise main emits the specific error event before rethrowing;
+      // only fall back to the generic sentence when no specific one was
+      // shown. If the event is still in flight it replaces the generic
+      // sentence when it lands (see the stale-error drain above).
+      setError((current) => (outcome === 'busy'
+        ? importErrorText('busy', strings)
+        : current !== '' ? current : importErrorText('import-failed', strings)));
       setPhase('error');
     }
   };
@@ -199,29 +260,51 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
     // Registered (and busy) before the bearer read, so a second confirm
     // cannot start a competing operation while the first is starting.
     const isActive = beginOp('revert');
+    if (isActive === null) return;
+    const secret = password;
     setRevertBusy(true);
     setRevertError(null);
-    const bearer = await props.getBearer();
+    let bearer: string | null;
+    try {
+      bearer = await props.getBearer();
+    } catch {
+      // A rejected lookup must not leave the dialog busy with no way back.
+      if (isActive()) {
+        activeOp.current = null;
+        setRevertBusy(false);
+        setRevertError(importErrorText('revert-failed', strings));
+      }
+      return;
+    }
+    // An error event consumed during the lookup already settled the dialog.
+    if (!isActive()) return;
     if (!bearer) {
-      if (isActive()) activeOp.current = null;
+      activeOp.current = null;
       setRevertBusy(false);
       setRevertError(importErrorText('not-signed-in', strings));
       return;
     }
     try {
       await getDesktopBridge().dataPackage.revertImport({
-        serverUrl: props.origin, bearer, stepUpPassword: password,
+        serverUrl: props.origin, bearer, stepUpPassword: secret,
         deviceLabel: props.deviceLabel, clientKind: props.clientKind,
         packagePath: filePath ?? '',
       });
       // The 'reverted' event closes the dialog and resets the panel.
-    } catch {
-      rejectOp(isActive, 'revert');
+    } catch (error) {
+      const outcome = rejectOp(isActive, 'revert', error);
+      // Null: the specific error event already settled the dialog (or a
+      // retry owns it now) — its busy state is not this call's to clear.
+      if (outcome === null) return;
       setRevertBusy(false);
-      // As in submit: keep the specific error event's sentence if one came;
-      // if it is still in flight it lands in the dialog when it arrives,
-      // unless a retry has started, in which case it is drained as stale.
-      setRevertError((current) => current ?? importErrorText('revert-failed', strings));
+      // Busy: the job gate refused the revert and no event follows.
+      // Otherwise, as in submit: keep the specific error event's sentence
+      // if one came; if it is still in flight it lands in the dialog when
+      // it arrives, unless a retry has started, in which case it is
+      // drained as stale.
+      setRevertError((current) => (outcome === 'busy'
+        ? importErrorText('busy', strings)
+        : current ?? importErrorText('revert-failed', strings)));
     }
   };
 
@@ -251,12 +334,12 @@ export function ImportDataPackageSection(props: ImportDataPackageSectionProps) {
           <label htmlFor="import-step-up" className="text-sm text-ih-fg-2">Re-enter your password to confirm</label>
           <input
             id="import-step-up" type="password" autoComplete="current-password"
-            className={INPUT_CLASSES} value={password}
+            className={INPUT_CLASSES} value={password} disabled={starting}
             onChange={(e) => setPassword(e.target.value)}
           />
           <div className="flex gap-2">
-            <Button type="submit">Confirm</Button>
-            <Button variant="secondary" onClick={() => { setPhase('idle'); setPassword(''); }}>Cancel</Button>
+            <Button type="submit" busy={starting}>Confirm</Button>
+            <Button variant="secondary" busy={starting} onClick={() => { setPhase('idle'); setPassword(''); }}>Cancel</Button>
           </div>
         </form>
       )}

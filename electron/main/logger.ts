@@ -8,6 +8,7 @@ const EVENTS = [
   'helper-hash-mismatch', 'helper-crash', 'system-tool-unresolved',
   'updater-listener-failed', 'updater-network', 'updater-verify', 'updater-other',
   'data-package-suspend', 'data-package-resume',
+  'data-package-export-checkpoint-clear-failed', 'data-package-import-checkpoint-clear-failed',
 ] as const;
 /**
  * What may follow `internal` on a request channel: a SQLite result class from a closed list and nothing else. It exists so a

@@ -3,6 +3,7 @@ import {
   classifyRetry,
   createDataPackageHttp,
   DataPackageHttpError,
+  isDefinitiveJobRefusal,
   MAX_ATTEMPTS,
   type RawResponse,
   type RequestLike,
@@ -90,6 +91,29 @@ describe('data-package http: request wrapper', () => {
     const http2 = createDataPackageHttp({ request: always.fn, timers: noTimers, redact: (s) => s, random: () => 0.5 });
     await expect(http2.request({ url: URL_OK, method: 'GET' })).rejects.toBeInstanceOf(DataPackageHttpError);
     expect(always.calls).toBe(MAX_ATTEMPTS);
+  });
+
+  it('carries the status and engine error code, and classifies definitive job refusals', async () => {
+    const refusal = (status: number, code: string) => createDataPackageHttp({
+      request: request(() => response({
+        status,
+        body: new TextEncoder().encode(JSON.stringify({ success: false, error: { code, message: 'x' } })).buffer,
+      })).fn,
+      timers: noTimers, redact: (s) => s,
+    }).request({ url: URL_OK, method: 'POST' });
+    // Gone / terminal / too old: resuming can never succeed.
+    await expect(refusal(404, 'NOT_FOUND')).rejects.toMatchObject({ status: 404, serverCode: 'NOT_FOUND' });
+    const terminal = await refusal(409, 'JOB_LEASE_EXPIRED').catch((e: unknown) => e);
+    expect(isDefinitiveJobRefusal(terminal)).toBe(true);
+    expect(isDefinitiveJobRefusal(new DataPackageHttpError('server', { status: 404 }))).toBe(true);
+    // Lease held by another device, auth and transport failures are
+    // transient: the checkpoint must survive them.
+    const held = await refusal(409, 'JOB_LEASE_HELD').catch((e: unknown) => e);
+    expect(held).toMatchObject({ status: 409, serverCode: 'JOB_LEASE_HELD' });
+    expect(isDefinitiveJobRefusal(held)).toBe(false);
+    expect(isDefinitiveJobRefusal(new DataPackageHttpError('auth', { status: 401 }))).toBe(false);
+    expect(isDefinitiveJobRefusal(new DataPackageHttpError('network'))).toBe(false);
+    expect(isDefinitiveJobRefusal(new Error('resume-failed'))).toBe(false);
   });
 
   it('rejects a non-http url and an oversized body', async () => {

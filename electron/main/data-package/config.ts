@@ -33,6 +33,8 @@ function assertOrigin(origin: string): void {
 }
 
 export interface DataPackageEndpoints {
+  /** The verified server origin every endpoint is built under; checkpoints bind to it. */
+  readonly origin: string;
   readonly jobs: string;
   job(id: string): string;
   heartbeat(id: string): string;
@@ -58,6 +60,7 @@ export function dataPackageEndpoints(origin: string): DataPackageEndpoints {
   const base = `${origin}${DATA_PACKAGE_BASE_PATH}`;
   const job = (id: string): string => `${base}/jobs/${segment(id, 'job id')}`;
   return {
+    origin,
     jobs: `${base}/jobs`,
     job,
     heartbeat: (id) => `${job(id)}/heartbeat`,

@@ -7,7 +7,7 @@ import {
 import { runImport, runRevert, type ImportRunnerDeps } from './importer';
 import { dataPackageEndpoints } from './config';
 import type { DataPackageStateHost, JobCheckpoint } from './state';
-import type { DataPackageHttp, DataPackageResponse } from './http';
+import { DataPackageHttpError, type DataPackageHttp, type DataPackageResponse } from './http';
 
 const ORIGIN = 'https://engine.test';
 const EP = dataPackageEndpoints(ORIGIN);
@@ -39,12 +39,12 @@ async function makePackage(): Promise<Uint8Array> {
     });
 }
 
-function memState(initial: JobCheckpoint | null = null): DataPackageStateHost & { saved: JobCheckpoint[]; cleared: boolean } {
+function memState(initial: JobCheckpoint | null = null): DataPackageStateHost & { saved: JobCheckpoint[]; cleared: boolean; clearCalls: number } {
     return {
-        saved: [], cleared: false,
+        saved: [], cleared: false, clearCalls: 0,
         async load() { return initial; },
         async save(checkpoint) { this.saved.push(checkpoint); },
-        async clear() { this.cleared = true; },
+        async clear() { this.clearCalls++; this.cleared = true; },
     };
 }
 
@@ -64,6 +64,7 @@ function fakeHttp(log: string[]): DataPackageHttp {
             }
             if (p.endsWith('/import/archive')) return ok({ success: true, data: { ok: true, verdict: { problems: [] } } });
             if (p.endsWith('/complete')) return ok({ success: true, data: {} });
+            if (p.endsWith('/abort')) return ok({ success: true, data: {} });
             if (p.endsWith('/resume')) return ok({ success: true, data: { jobToken: 'tok-2' } });
             if (p.endsWith('/revert/step')) {
                 const n = log.filter((l) => l.includes('/revert/step')).length;
@@ -133,7 +134,7 @@ describe('runImport', () => {
     it('resumes an existing import job via the resume endpoint', async () => {
         const existing: JobCheckpoint = {
             jobId: 'job-old', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
-            deviceLabel: 'desk-1', snapshotAt: 0,
+            serverOrigin: ORIGIN, deviceLabel: 'desk-1', snapshotAt: 0,
             stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
             meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 0,
         };
@@ -159,8 +160,10 @@ describe('runImport', () => {
         expect(result.jobId).toBe('job-1'); // newly created, not job-old
         expect(log.some((l) => l.includes('/resume'))).toBe(false);
         expect(log.some((l) => l === 'POST /api/admin/data-package/jobs')).toBe(true);
-        // The replacement checkpoint records this package's identity.
-        expect(state.saved[0]).toMatchObject({ jobId: 'job-1', packageId: '123e4567-e89b-12d3-a456-426614174000' });
+        // The replacement checkpoint records this package's and server's identity.
+        expect(state.saved[0]).toMatchObject({
+            jobId: 'job-1', packageId: '123e4567-e89b-12d3-a456-426614174000', serverOrigin: ORIGIN,
+        });
     });
 
     it('creates a fresh job for a legacy checkpoint with no package identity', async () => {
@@ -195,15 +198,133 @@ describe('runImport', () => {
 
     it('a checkpoint-clear failure after completion does not fail the import', async () => {
         const state = memState();
+        let clearCalled = false;
         const d = await deps({
             state: {
                 load: () => state.load(),
                 save: (c) => state.save(c),
-                clear: async () => { throw new Error('locked'); },
+                clear: async () => { clearCalled = true; throw new Error('locked'); },
             },
         }, []);
         const result = await runImport(d, { deviceLabel: 'desk-1', clientKind: 'windows' });
         expect(result.applied.contacts).toBe(1);
+        // The clear really was attempted (and its failure swallowed), not
+        // silently skipped on the completion path.
+        expect(clearCalled).toBe(true);
+    });
+
+    it('aborts a just-created job when its checkpoint cannot be written', async () => {
+        const log: string[] = [];
+        const state = memState();
+        const d = await deps({
+            state: {
+                load: () => state.load(),
+                save: async () => { throw new Error('disk full'); },
+                clear: () => state.clear(),
+            },
+        }, log);
+        await expect(runImport(d, { deviceLabel: 'desk-1', clientKind: 'windows' })).rejects.toThrow('disk full');
+        // The server job was created but nothing persisted its identity:
+        // it is aborted instead of stranding its lease, and no row applied.
+        expect(log).toContain('POST /api/admin/data-package/jobs/job-1/abort');
+        expect(log.some((l) => l.includes('/import/batches'))).toBe(false);
+    });
+
+    it('does not abort a resumed job when the checkpoint rewrite fails', async () => {
+        const existing: JobCheckpoint = {
+            jobId: 'job-old', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
+            serverOrigin: ORIGIN, deviceLabel: 'desk-1', snapshotAt: 0,
+            stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+            meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 0,
+        };
+        const log: string[] = [];
+        const state = memState(existing);
+        const d = await deps({
+            state: {
+                load: () => state.load(),
+                save: async () => { throw new Error('disk full'); },
+                clear: () => state.clear(),
+            },
+        }, log);
+        await expect(runImport(d, { deviceLabel: 'desk-1', clientKind: 'windows' })).rejects.toThrow('disk full');
+        // The previous checkpoint still names this job, so it stays
+        // resumable/revertible: no abort, no clear.
+        expect(log.some((l) => l.includes('/abort'))).toBe(false);
+        expect(state.clearCalls).toBe(0);
+    });
+
+    it('creates a fresh job instead of resuming a checkpoint bound to another server', async () => {
+        const existing: JobCheckpoint = {
+            jobId: 'job-old', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
+            serverOrigin: 'https://other.test', deviceLabel: 'desk-1', snapshotAt: 0,
+            stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+            meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 0,
+        };
+        const log: string[] = [];
+        const state = memState(existing);
+        const result = await runImport(await deps({ state }, log), { deviceLabel: 'desk-1', clientKind: 'windows' });
+        expect(result.jobId).toBe('job-1');
+        expect(log.some((l) => l.includes('/resume'))).toBe(false);
+        expect(state.saved[0]).toMatchObject({ jobId: 'job-1', serverOrigin: ORIGIN });
+    });
+
+    it('clears the checkpoint on a definitive resume refusal so retry creates a fresh job', async () => {
+        const existing: JobCheckpoint = {
+            jobId: 'job-old', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
+            serverOrigin: ORIGIN, deviceLabel: 'desk-1', snapshotAt: 0,
+            stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+            meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 0,
+        };
+        for (const refusal of [
+            new DataPackageHttpError('server', { status: 404, serverCode: 'NOT_FOUND' }),
+            new DataPackageHttpError('server', { status: 409, serverCode: 'JOB_LEASE_EXPIRED' }),
+        ]) {
+            const state = memState(existing);
+            const inner = fakeHttp([]);
+            const d = await deps({
+                state,
+                http: {
+                    async request(req) {
+                        if (new URL(req.url).pathname.endsWith('/resume')) throw refusal;
+                        return inner.request(req);
+                    },
+                },
+            }, []);
+            await expect(runImport(d, { deviceLabel: 'desk-1', clientKind: 'windows' })).rejects.toBe(refusal);
+            expect(state.clearCalls).toBe(1);
+            expect(state.cleared).toBe(true);
+        }
+    });
+
+    it('keeps the checkpoint on a transient resume refusal', async () => {
+        const existing: JobCheckpoint = {
+            jobId: 'job-old', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
+            serverOrigin: ORIGIN, deviceLabel: 'desk-1', snapshotAt: 0,
+            stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+            meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 0,
+        };
+        for (const refusal of [
+            new DataPackageHttpError('server', { status: 409, serverCode: 'JOB_LEASE_HELD' }),
+            new DataPackageHttpError('auth', { status: 401 }),
+            new DataPackageHttpError('network'),
+        ]) {
+            const state = memState(existing);
+            const inner = fakeHttp([]);
+            const d = await deps({
+                state,
+                http: {
+                    async request(req) {
+                        if (new URL(req.url).pathname.endsWith('/resume')) throw refusal;
+                        return inner.request(req);
+                    },
+                },
+            }, []);
+            await expect(runImport(d, { deviceLabel: 'desk-1', clientKind: 'windows' })).rejects.toBe(refusal);
+            // Lease held elsewhere / auth / network may succeed later: the
+            // partial import stays resumable.
+            expect(state.clearCalls).toBe(0);
+            expect(state.cleared).toBe(false);
+        }
     });
 });
 

@@ -8,7 +8,7 @@
  * authority decision is re-scoped by the engine from the job token. The client
  * only ever sends data the engine validates again.
  */
-import type { DataPackageHttp } from './http';
+import { abortJobBestEffort, isDefinitiveJobRefusal, type DataPackageHttp } from './http';
 import type { DataPackageEndpoints } from './config';
 import type { DataPackageStateHost, JobCheckpoint } from './state';
 import { verifyPackage, type LocalPreview, type VerifyResult } from './preflight';
@@ -88,21 +88,33 @@ function dataOf(res: { status: number; json: unknown }, code: string): Record<st
 
 async function createOrResumeJob(
   deps: ImportRunnerDeps, opts: StartImportOptions, existing: JobCheckpoint | null, packageId: string,
-): Promise<{ jobId: string; jobToken: string }> {
-  // Resume only the job created for THIS package. A checkpoint naming a
-  // different package (or a legacy one with no package identity) is stale
-  // for this start: reusing its job would apply this package under the
-  // previous package's job, mixing their rows, counts and revert scope.
-  // Create a fresh job instead; the checkpoint save below replaces it.
-  if (existing && existing.kind === 'import' && existing.packageId === packageId) {
-    const res = await deps.http.request({
-      url: deps.endpoints.resume(existing.jobId), method: 'POST',
-      headers: { Authorization: `Bearer ${deps.bearer}`, 'X-Data-Device-Label': opts.deviceLabel },
-    });
+): Promise<{ jobId: string; jobToken: string; resumed: boolean }> {
+  // Resume only the job created for THIS package on THIS server. A
+  // checkpoint naming a different package or server (or a legacy one with
+  // no recorded identity) is stale for this start: reusing its job would
+  // apply this package under the previous job, mixing their rows, counts
+  // and revert scope. Create a fresh job instead; the checkpoint save
+  // below replaces it.
+  if (existing && existing.kind === 'import' && existing.packageId === packageId
+      && existing.serverOrigin === deps.endpoints.origin) {
+    let res;
+    try {
+      res = await deps.http.request({
+        url: deps.endpoints.resume(existing.jobId), method: 'POST',
+        headers: { Authorization: `Bearer ${deps.bearer}`, 'X-Data-Device-Label': opts.deviceLabel },
+      });
+    } catch (error) {
+      // A definitive refusal (job gone, terminal or too old) can never
+      // succeed on retry: clear the checkpoint so the next start creates a
+      // fresh job instead of repeating this refusal forever. Transient
+      // refusals (lease held elsewhere, auth, throttling, network) keep it.
+      if (isDefinitiveJobRefusal(error)) await deps.state.clear().catch(() => {});
+      throw error;
+    }
     const data = dataOf(res, 'resume-failed');
     const jobToken = String(data.jobToken ?? '');
     if (!jobToken) throw new Error('resume-token');
-    return { jobId: existing.jobId, jobToken };
+    return { jobId: existing.jobId, jobToken, resumed: true };
   }
   const res = await deps.http.request({
     url: deps.endpoints.jobs, method: 'POST',
@@ -113,7 +125,7 @@ async function createOrResumeJob(
   const jobId = String(data.jobId ?? '');
   const jobToken = String(data.jobToken ?? '');
   if (!jobId || !jobToken) throw new Error('create-response');
-  return { jobId, jobToken };
+  return { jobId, jobToken, resumed: false };
 }
 
 interface Tier { readonly index: number; readonly tables: readonly string[] }
@@ -193,7 +205,7 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   // recoverable job. Starting here would overwrite it, stranding that job.
   // Refuse before creating a job or saving anything.
   if (existing && existing.kind !== 'import') throw new Error('checkpoint-kind-mismatch');
-  const { jobId, jobToken } = await createOrResumeJob(deps, opts, existing, preview.manifest.packageId);
+  const { jobId, jobToken, resumed } = await createOrResumeJob(deps, opts, existing, preview.manifest.packageId);
   // Persist the job identity before any row is applied. Cancellation (or a
   // crash) after batches land must leave the partial import recoverable:
   // the checkpoint lets a later run resume this job (already-applied rows
@@ -201,12 +213,22 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   // rows behind a job id and token that existed only in memory. It is
   // cleared only on completion, never on cancellation — reverting is an
   // explicit, warned owner action, not a side effect of cancelling.
-  await deps.state.save({
-    jobId, kind: 'import', packageId: preview.manifest.packageId,
-    deviceLabel: opts.deviceLabel, snapshotAt: deps.now(),
-    stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
-    meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: deps.now(),
-  });
+  try {
+    await deps.state.save({
+      jobId, kind: 'import', packageId: preview.manifest.packageId,
+      serverOrigin: deps.endpoints.origin,
+      deviceLabel: opts.deviceLabel, snapshotAt: deps.now(),
+      stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+      meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: deps.now(),
+    });
+  } catch (error) {
+    // A just-created job whose checkpoint could not be written exists only
+    // in memory: nothing can resume, revert or release it later, so abort
+    // it now (best effort) instead of stranding its lease until TTL. A
+    // resumed job keeps its previous checkpoint and stays recoverable.
+    if (!resumed) await abortJobBestEffort(deps.http, deps.endpoints.abort(jobId), headers(deps, jobToken));
+    throw error;
+  }
 
   // 2. Preflight (read-only; no step-up).
   const preRes = await deps.http.request({
@@ -331,7 +353,7 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
     try {
       await deps.state.clear();
     } catch {
-      deps.log('import complete but checkpoint clear failed');
+      deps.log('data-package-import-checkpoint-clear-failed');
     }
   }
 

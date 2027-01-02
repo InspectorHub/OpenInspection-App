@@ -47,6 +47,12 @@ export interface JobCheckpoint {
    *  Absent on export checkpoints and on import checkpoints written before
    *  this field existed (unknown identity: never resumed). */
   readonly packageId?: string;
+  /** Origin of the server the job was created on. A job id only names a job
+   *  on that server: resuming it against another origin could mix this
+   *  checkpoint's progress into an unrelated job, and a definitive refusal
+   *  from the wrong server must not clear it. Absent on checkpoints written
+   *  before this field existed (unknown identity: never resumed). */
+  readonly serverOrigin?: string;
   readonly deviceLabel: string;
   readonly snapshotAt: number;
   readonly stage: JobStage;
@@ -76,6 +82,15 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const nonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const timestamp = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 
+/** A bare http(s) origin exactly as `new URL(...).origin` renders it: no path, query, fragment or credentials. */
+function isOrigin(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 256) return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value;
+  } catch { return false; }
+}
+
 function keysExactly(value: Record<string, unknown>, allowed: readonly string[]): boolean {
   const set = new Set(allowed);
   return Object.keys(value).every((k) => set.has(k));
@@ -83,12 +98,13 @@ function keysExactly(value: Record<string, unknown>, allowed: readonly string[])
 
 /** Strict validation of an untrusted on-disk checkpoint; returns a typed value or null. */
 function parseCheckpoint(value: unknown): JobCheckpoint | null {
-  if (!isObject(value) || !keysExactly(value, ['jobId', 'kind', 'packageId', 'deviceLabel', 'snapshotAt', 'stage', 'tables', 'counts', 'bytes', 'meta', 'updatedAt'])) return null;
+  if (!isObject(value) || !keysExactly(value, ['jobId', 'kind', 'packageId', 'serverOrigin', 'deviceLabel', 'snapshotAt', 'stage', 'tables', 'counts', 'bytes', 'meta', 'updatedAt'])) return null;
   if (typeof value.jobId !== 'string' || !JOB_ID.test(value.jobId)) return null;
   if (value.kind !== 'export' && value.kind !== 'import') return null;
   if (value.packageId !== undefined
       && (typeof value.packageId !== 'string'
         || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.packageId))) return null;
+  if (value.serverOrigin !== undefined && !isOrigin(value.serverOrigin)) return null;
   if (typeof value.deviceLabel !== 'string' || value.deviceLabel.length === 0 || value.deviceLabel.length > DEVICE_LABEL_MAX) return null;
   if (!timestamp(value.snapshotAt) || !timestamp(value.updatedAt)) return null;
   if (typeof value.stage !== 'string' || !(JOB_STAGES as readonly string[]).includes(value.stage)) return null;
@@ -112,6 +128,7 @@ function parseCheckpoint(value: unknown): JobCheckpoint | null {
   return {
     jobId: value.jobId, kind: value.kind,
     ...(value.packageId !== undefined ? { packageId: value.packageId as string } : {}),
+    ...(value.serverOrigin !== undefined ? { serverOrigin: value.serverOrigin as string } : {}),
     deviceLabel: value.deviceLabel,
     snapshotAt: value.snapshotAt, stage: value.stage as JobStage,
     tables, counts: { rows: value.counts.rows, media: value.counts.media },

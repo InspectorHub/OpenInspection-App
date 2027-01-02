@@ -54,6 +54,7 @@ function fakeHttp(over: Partial<Record<string, (url: URL, method: string) => Dat
         return ok({ success: true, data: { objects: [{ key: 'media/a.jpg', size: 3, etag: 'e', uploaded: 1, contentType: 'image/jpeg', kind: 'image' }], cursor: null, truncated: false } });
       }
       if (p.endsWith('/complete')) return ok({ success: true });
+      if (p.endsWith('/abort')) return ok({ success: true });
       if (p.endsWith('/heartbeat')) return ok({ success: true, data: { jobToken: 'tok-hb', leaseExpiresAt: '2026-11-18T01:00:00Z' } });
       if (p.endsWith('/resume')) return ok({ success: true, data: { jobToken: 'tok-2', leaseExpiresAt: '2026-11-18T01:00:00Z' } });
       for (const [key, fn] of Object.entries(over)) if (p.includes(key) && fn) return fn(url, req.method);
@@ -104,7 +105,7 @@ describe('runExport', () => {
 
   it('resumes an existing job, refreshing the job token', async () => {
     const existing: JobCheckpoint = {
-      jobId: 'job-123', kind: 'export', deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+      jobId: 'job-123', kind: 'export', serverOrigin: ORIGIN, deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
       stage: 'rows', tables: { inspections: { cursor: 'cur-2', rows: 0, bytes: 0, shards: [], shardRows: [] } },
       counts: { rows: 0, media: 0 }, bytes: 0,
       meta: { schemaFingerprint: 'a'.repeat(64), serverVersion: '2.6.0' }, updatedAt: 1700000000000,
@@ -137,6 +138,48 @@ describe('runExport', () => {
     // partial import stays resumable/revertible.
     expect(requests).toBe(0);
     expect(state.saves).toEqual([]);
+    expect(state.cleared).toBe(false);
+  });
+
+  it('creates a fresh job instead of resuming a checkpoint bound to another server or none', async () => {
+    for (const serverOrigin of ['https://other.test', undefined] as const) {
+      const existing: JobCheckpoint = {
+        jobId: 'job-old', kind: 'export', ...(serverOrigin ? { serverOrigin } : {}),
+        deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+        stage: 'rows', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+        meta: { schemaFingerprint: 'a'.repeat(64), serverVersion: '2.6.0' }, updatedAt: 1700000000000,
+      };
+      const paths: string[] = [];
+      const inner = fakeHttp();
+      const state = memState(existing);
+      const d = deps({
+        state,
+        http: { async request(req) { paths.push(new URL(req.url).pathname); return inner.request(req); } },
+      });
+      const result = await runExport(d, opts);
+      expect(result.jobId).toBe('job-123'); // newly created, not job-old
+      expect(paths.some((p) => p.endsWith('/resume'))).toBe(false);
+      expect(state.saves[0]).toMatchObject({ jobId: 'job-123', serverOrigin: ORIGIN });
+    }
+  });
+
+  it('aborts a just-created job and drops its token when its checkpoint cannot be written', async () => {
+    const paths: string[] = [];
+    const inner = fakeHttp();
+    const state = memState();
+    const d = deps({
+      state: {
+        load: () => state.load(),
+        save: async () => { throw new Error('disk full'); },
+        clear: () => state.clear(),
+      },
+      http: { async request(req) { paths.push(new URL(req.url).pathname); return inner.request(req); } },
+    });
+    await expect(runExport(d, opts)).rejects.toThrow('disk full');
+    expect(paths).toContain('/api/admin/data-package/jobs/job-123/abort');
+    // Token dropped so host cleanup cannot pair it with a previous
+    // checkpoint's job id.
+    expect(d.credentials.jobToken).toBe('');
     expect(state.cleared).toBe(false);
   });
 
@@ -177,7 +220,7 @@ describe('runExport resume of completed tables', () => {
     let rowsCalls = 0;
     const http = fakeHttp({ rows: () => { rowsCalls++; throw new Error('rows endpoint must not be called for a completed table'); } });
     const checkpoint: JobCheckpoint = {
-      jobId: 'job-123', kind: 'export', deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+      jobId: 'job-123', kind: 'export', serverOrigin: ORIGIN, deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
       stage: 'media',
       tables: { inspections: {
         cursor: null, rows: 2, bytes: 18,

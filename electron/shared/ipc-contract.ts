@@ -325,8 +325,14 @@ export const EVENT_CHANNELS = {
 /** Preload tells main that its appUrlOpen listener is ready to receive callbacks. */
 export const AUTH_CALLBACK_READY_CHANNEL = 'auth:ready';
 
-/** The only error codes that cross the boundary. A message, a stack or a path never does. */
-export const IPC_ERROR_CODES = ['invalid-argument', 'untrusted-sender', 'not-found', 'disk-full', 'unavailable', 'internal'] as const;
+/**
+ * The only error codes that cross the boundary. A message, a stack or a path never does.
+ * `busy` is the data-package job gate refusing a second job (or a job during
+ * clear-local-data): the handler never ran, so no progress/error event
+ * follows the rejection — unlike a job failure, which emits its error event
+ * and then rejects as `internal`.
+ */
+export const IPC_ERROR_CODES = ['invalid-argument', 'untrusted-sender', 'not-found', 'disk-full', 'unavailable', 'busy', 'internal'] as const;
 export type IpcErrorCode = (typeof IPC_ERROR_CODES)[number];
 
 /** What a handler throws to report one of the closed codes; any other error reaches the renderer as `internal`. */

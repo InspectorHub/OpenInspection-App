@@ -198,6 +198,43 @@ describe('clearDeviceData', () => {
     await writeCache(hubCache, scheduleCacheKey('https://a.test', '2026-12-20', '2026-12-26'), [], 1000, scope);
     expect(await db.query("SELECT key FROM device_state WHERE substr(key, 1, 10) = 'hub_cache:'")).toEqual([]);
   });
+
+  it('scans the saved workbench answers once, however many servers are remembered', async () => {
+    const db = await createSqlJsDb();
+    await migrate(db, 0);
+    await db.run("INSERT INTO device_state (key, value) VALUES ('user_id', 'alice')");
+    await db.run("INSERT INTO device_state (key, value) VALUES ('tenant_id', 'tenant-1')");
+    await db.run("INSERT INTO device_state (key, value) VALUES ('role', 'owner')");
+    // Registrations are uncapped: one row per server ever signed in to.
+    const origins = ['https://a.test', 'https://b.test', 'https://c.test', 'https://d.test', 'https://e.test'];
+    for (const origin of origins) {
+      await db.run('INSERT INTO device_state (key, value) VALUES (?, ?)', [`client_id:${origin}`, 'client-1']);
+    }
+    let scans = 0;
+    const countingDb: typeof db = {
+      ...db,
+      query: (sql, params) => {
+        if (sql.startsWith('SELECT key FROM device_state WHERE substr(key, 1, ?)')) scans += 1;
+        return db.query(sql, params);
+      },
+    };
+    const hubCache = createHubReadCache(countingDb);
+    for (const origin of origins) {
+      await writeCache(hubCache, scheduleCacheKey(origin, '2026-12-20', '2026-12-26'), [], 1000, await hubCache.scope(origin));
+    }
+    await clearDeviceData(
+      {
+        db: countingDb,
+        files: createMemoryFiles(),
+        tokens: { getAccessToken: () => Promise.resolve('access-token'), signOut: () => Promise.resolve() } as never,
+        clock: { now: () => 0 } as never,
+        hubCache,
+      },
+      ['https://a.test'],
+    );
+    expect(scans).toBe(1);
+    expect(await db.query("SELECT key FROM device_state WHERE substr(key, 1, 10) = 'hub_cache:'")).toEqual([]);
+  });
 });
 
 describe('clearDeviceData failures', () => {

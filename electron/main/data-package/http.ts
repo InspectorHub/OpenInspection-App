@@ -25,11 +25,48 @@ export type DataPackageHttpCode = 'invalid_url' | 'network' | 'timeout' | 'redir
 
 export class DataPackageHttpError extends Error {
   readonly code: DataPackageHttpCode;
-  constructor(code: DataPackageHttpCode) {
+  /** HTTP status when the engine answered; absent for transport failures. */
+  readonly status?: number;
+  /** The engine's machine-readable error code (`error.code`), when it sent one. */
+  readonly serverCode?: string;
+  constructor(code: DataPackageHttpCode, detail: { status?: number; serverCode?: string } = {}) {
     super(code);
     this.name = 'DataPackageHttpError';
     this.code = code;
+    if (detail.status !== undefined) this.status = detail.status;
+    if (detail.serverCode !== undefined) this.serverCode = detail.serverCode;
   }
+}
+
+/**
+ * Whether a resume refusal is definitive — the saved job can never be
+ * resumed, so keeping its checkpoint only blocks every retry. The engine
+ * answers a tenant-scoped 404 for a job that is gone (or not this tenant's)
+ * and 409 JOB_LEASE_EXPIRED for a terminal or too-old job. Everything else
+ * is transient or recoverable and must preserve the checkpoint: 409
+ * JOB_LEASE_HELD (another device holds the lease until its TTL), auth
+ * failures (re-login may fix them), throttling, 5xx and transport errors.
+ */
+export function isDefinitiveJobRefusal(error: unknown): boolean {
+  return error instanceof DataPackageHttpError
+    && (error.status === 404 || (error.status === 409 && error.serverCode === 'JOB_LEASE_EXPIRED'));
+}
+
+/**
+ * Best-effort abort of a just-created job whose checkpoint could not be
+ * persisted: without the checkpoint nothing can ever resume or release it,
+ * so release the lease now instead of stranding it until TTL. Bounded by a
+ * race because the retrying client may otherwise park in a long
+ * Retry-After sleep; the underlying request is left to settle on its own
+ * (aborting that job late is harmless). Never throws.
+ */
+export async function abortJobBestEffort(
+  http: DataPackageHttp, url: string, headers: Record<string, string>,
+): Promise<void> {
+  const attempt = http.request({ url, method: 'POST', headers, timeoutMs: 10_000 }).catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const bound = new Promise<void>((resolve) => { timer = setTimeout(resolve, 15_000); });
+  try { await Promise.race([attempt, bound]); } finally { clearTimeout(timer); }
 }
 
 export interface RawResponse {
@@ -261,11 +298,19 @@ export function createDataPackageHttp(deps: DataPackageHttpDeps): { request(req:
           await sleepUnlessCancelled(decision.delayMs);
           continue;
         }
-        if (decision.reason === 'relogin') throw new DataPackageHttpError('auth');
-        if (decision.reason === 'fatal') throw new DataPackageHttpError('server');
+        const decoded = decode(raw.body);
+        if (decision.reason !== 'ok') {
+          // Carry the status and the engine's own error code so callers can
+          // tell a definitive job refusal (404, JOB_LEASE_EXPIRED) from a
+          // transient one (JOB_LEASE_HELD, throttling) without reading prose.
+          const carried = (decoded.json as { error?: { code?: unknown } } | undefined)?.error?.code;
+          const serverCode = typeof carried === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(carried) ? carried : undefined;
+          throw new DataPackageHttpError(decision.reason === 'relogin' ? 'auth' : 'server',
+            { status: raw.status, ...(serverCode ? { serverCode } : {}) });
+        }
         return {
           status: raw.status,
-          ...decode(raw.body),
+          ...decoded,
           budget: parseBudgetHeader(raw.headers.get('x-dp-budget')),
           retryAfterMs,
         };

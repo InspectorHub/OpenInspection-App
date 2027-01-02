@@ -45,6 +45,12 @@ export interface HubCacheScope {
 export interface HubReadCache {
   /** The signed-in account's scope for `origin`, or null when nobody is signed in. Never rejects. */
   scope(origin: string): Promise<HubCacheScope | null>;
+  /**
+   * The saved answer under `scope`, or null. A scope retired by a clear of
+   * its origin reads as null even when the read started before the clear:
+   * the generation is checked again after the stored row is fetched, so a
+   * sign-out that lands mid-read cannot hand the cleared answer back.
+   */
   read<T>(key: string, validate: (value: unknown) => value is T, scope: HubCacheScope | null): Promise<CachedRead<T> | null>;
   /**
    * Saves an answer under `scope`. Writes run one at a time in call order,
@@ -61,6 +67,13 @@ export interface HubReadCache {
    * before the queued deletion runs. Best-effort.
    */
   clearForOrigin(origin: string): Promise<void>;
+  /**
+   * The same for several servers at once (clear-local-data, where the
+   * remembered registrations are uncapped): every origin's scopes are
+   * retired when the clear starts, and the stored rows are scanned once
+   * for the whole set instead of once per origin. Best-effort.
+   */
+  clearForOrigins(origins: readonly string[]): Promise<void>;
 }
 
 const PREFIX = 'hub_cache:';
@@ -254,6 +267,34 @@ export function createHubReadCache(db: Db): HubReadCache {
   const queue = new SerialQueue();
   const tracker = createGenerationTracker();
   const scopedKey = (key: string, scope: HubCacheScope): string => `${PREFIX}${scope.account}:${key}`;
+  const clearForOrigins = (origins: readonly string[]): Promise<void> => {
+    // Retire captured scopes now, not when the queued deletion runs: a
+    // write queued ahead of the deletion is then dropped at run time,
+    // and a load that only finishes after the clear is dropped too. A
+    // write already running finishes first (same queue), and the
+    // deletion behind it removes its row.
+    const unique = [...new Set(origins)];
+    for (const origin of unique) tracker.invalidate(origin);
+    return queue.run(async () => {
+      try {
+        // One scan for the whole set: the remembered registrations a
+        // clear enumerates are uncapped, so scanning per origin would
+        // repeat this full listing for every server ever signed in to.
+        const rows = await db.query<{ key: string }>(
+          'SELECT key FROM device_state WHERE substr(key, 1, ?) = ?',
+          [PREFIX.length, PREFIX],
+        );
+        for (const { key } of rows) {
+          // The scoped key is hub_cache:<account>:hub.<kind>.<encoded origin>.<rest>.
+          if (unique.some((origin) => keyBelongsToOrigin(key, origin))) {
+            await db.run('DELETE FROM device_state WHERE key = ?', [key]);
+          }
+        }
+      } catch {
+        // Best-effort: the rows stay account-keyed and unreadable to anyone else.
+      }
+    });
+  };
   return {
     async scope(origin) {
       // Capture the generation before the identity read: a clear that
@@ -265,8 +306,11 @@ export function createHubReadCache(db: Db): HubReadCache {
     },
     async read(key, validate, scope) {
       try {
-        if (scope === null) return null;
+        if (scope === null || !tracker.isCurrent(scope) || !keyBelongsToOrigin(key, scope.origin)) return null;
         const rows = await db.query<{ value: string }>('SELECT value FROM device_state WHERE key = ?', [scopedKey(key, scope)]);
+        // The clear may have landed while the row was being fetched; a
+        // retired scope must not return the answer it removed.
+        if (!tracker.isCurrent(scope)) return null;
         return parseCached(rows[0]?.value ?? null, validate);
       } catch {
         return null;
@@ -284,28 +328,8 @@ export function createHubReadCache(db: Db): HubReadCache {
         }
       });
     },
-    clearForOrigin(origin) {
-      // Retire captured scopes now, not when the queued deletion runs: a
-      // write queued ahead of the deletion is then dropped at run time,
-      // and a load that only finishes after the clear is dropped too. A
-      // write already running finishes first (same queue), and the
-      // deletion behind it removes its row.
-      tracker.invalidate(origin);
-      return queue.run(async () => {
-        try {
-          const rows = await db.query<{ key: string }>(
-            'SELECT key FROM device_state WHERE substr(key, 1, ?) = ?',
-            [PREFIX.length, PREFIX],
-          );
-          for (const { key } of rows) {
-            // The scoped key is hub_cache:<account>:hub.<kind>.<encoded origin>.<rest>.
-            if (keyBelongsToOrigin(key, origin)) await db.run('DELETE FROM device_state WHERE key = ?', [key]);
-          }
-        } catch {
-          // Best-effort: the rows stay account-keyed and unreadable to anyone else.
-        }
-      });
-    },
+    clearForOrigin: (origin) => clearForOrigins([origin]),
+    clearForOrigins,
   };
 }
 
@@ -318,22 +342,33 @@ export function createMemoryHubReadCache(): HubReadCache & { entries(): Record<s
   const map = new Map<string, string>();
   const queue = new SerialQueue();
   const tracker = createGenerationTracker();
+  const clearForOrigins = (origins: readonly string[]): Promise<void> => {
+    const unique = [...new Set(origins)];
+    for (const origin of unique) tracker.invalidate(origin);
+    return queue.run(async () => {
+      for (const key of [...map.keys()]) {
+        if (unique.some((origin) => keyBelongsToOrigin(key, origin))) map.delete(key);
+      }
+    });
+  };
   return {
     scope: (origin) => Promise.resolve({ account: 'memory', origin, generation: tracker.current(origin) }),
+    // Answered a microtask later, with the generation checked then, so a
+    // clear that lands after the read started retires it as in production.
     read: (key, validate, scope) =>
-      Promise.resolve(scope === null ? null : parseCached(map.get(key) ?? null, validate)),
+      Promise.resolve().then(() =>
+        scope === null || !tracker.isCurrent(scope) || !keyBelongsToOrigin(key, scope.origin)
+          ? null
+          : parseCached(map.get(key) ?? null, validate),
+      ),
     write: (key, value, now, scope, stillCurrent) =>
       queue.run(async () => {
         if (!writeMayLand(tracker, key, scope) || (stillCurrent !== undefined && !stillCurrent())) return;
         const stored = isHubDetail(value) ? stripPayUrl(value) : value;
         map.set(key, JSON.stringify({ savedAt: now, value: stored }));
       }),
-    clearForOrigin: (origin) => {
-      tracker.invalidate(origin);
-      return queue.run(async () => {
-        for (const key of [...map.keys()]) if (keyBelongsToOrigin(key, origin)) map.delete(key);
-      });
-    },
+    clearForOrigin: (origin) => clearForOrigins([origin]),
+    clearForOrigins,
     entries: () => Object.fromEntries(map),
   };
 }

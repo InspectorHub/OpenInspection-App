@@ -12,7 +12,14 @@
  * observe the signal, so a job parked in a long Retry-After sleep or a
  * media/revert loop still settles promptly instead of holding the clear
  * (and the wipe) hostage.
+ *
+ * A refusal rejects with the closed IPC code `busy`, not a plain error:
+ * the job never started, so no error event follows, and the renderer must
+ * be able to tell that apart from a job failure (which emits its error
+ * event, then rejects as `internal`).
  */
+import { IpcError } from '../../shared/ipc-contract.ts';
+
 export interface DataPackageJobGate {
   /** Runs one job with its abort signal; rejects while a clear is in progress or another job is active. */
   run<T>(job: (signal: AbortSignal) => Promise<T>): Promise<T>;
@@ -27,8 +34,8 @@ export function createDataPackageJobGate(): DataPackageJobGate {
   let clearing = false;
   return {
     async run<T>(job: (signal: AbortSignal) => Promise<T>): Promise<T> {
-      if (clearing) throw new Error('data-package-clearing');
-      if (active !== null) throw new Error('data-package-busy');
+      if (clearing) throw new IpcError('busy');
+      if (active !== null) throw new IpcError('busy');
       const controller = new AbortController();
       const running = job(controller.signal);
       const entry = { promise: running, controller };
@@ -43,7 +50,7 @@ export function createDataPackageJobGate(): DataPackageJobGate {
       active?.controller.abort();
     },
     async clear(cancel: () => void, wipe: () => Promise<void>): Promise<void> {
-      if (clearing) throw new Error('data-package-clearing');
+      if (clearing) throw new IpcError('busy');
       clearing = true;
       try {
         cancel();

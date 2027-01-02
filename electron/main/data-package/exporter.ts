@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { Zip, ZipDeflate } from 'fflate';
-import type { DataPackageHttp } from './http';
+import { abortJobBestEffort, type DataPackageHttp } from './http';
 import type { DataPackageEndpoints } from './config';
 import type { DataPackageStateHost, JobCheckpoint } from './state';
 import type { RowsDeps } from './rows';
@@ -90,15 +90,19 @@ function parseTables(json: unknown): TableDescriptor[] {
   return out;
 }
 
-interface JobMeta { jobId: string; snapshotAt: number; schemaFingerprint: string; serverVersion: string }
+interface JobMeta { jobId: string; snapshotAt: number; schemaFingerprint: string; serverVersion: string; resumed: boolean }
 
 async function startOrResume(deps: ExportRunnerDeps, opts: StartExportOptions, existing: JobCheckpoint | null): Promise<JobMeta> {
-  if (existing && existing.kind === 'export') {
+  // Resume only a job created on THIS server: a job id names a job only on
+  // its own origin, and this checkpoint's staging shards belong to that
+  // server's snapshot. A checkpoint for another origin (or a legacy one
+  // with no recorded origin) starts fresh; the save below replaces it.
+  if (existing && existing.kind === 'export' && existing.serverOrigin === deps.endpoints.origin) {
     const res = await deps.http.request({ url: deps.endpoints.resume(existing.jobId), method: 'POST', headers: authHeaders(deps) });
     if (res.status !== 200 || !isObject(res.json) || !isObject(res.json.data)) throw new Error('resume-failed');
     deps.credentials.jobToken = String((res.json.data as { jobToken?: unknown }).jobToken ?? '');
     if (!deps.credentials.jobToken) throw new Error('resume-token');
-    return { jobId: existing.jobId, snapshotAt: existing.snapshotAt, schemaFingerprint: '', serverVersion: '' };
+    return { jobId: existing.jobId, snapshotAt: existing.snapshotAt, schemaFingerprint: '', serverVersion: '', resumed: true };
   }
   const res = await deps.http.request({
     url: deps.endpoints.jobs, method: 'POST', headers: authHeaders(deps, opts.stepUpToken),
@@ -113,6 +117,7 @@ async function startOrResume(deps: ExportRunnerDeps, opts: StartExportOptions, e
     jobId: data.jobId, snapshotAt: data.snapshotAt as number,
     schemaFingerprint: typeof data.schemaFingerprint === 'string' ? data.schemaFingerprint : '',
     serverVersion: typeof data.serverVersion === 'string' ? data.serverVersion : '',
+    resumed: false,
   };
 }
 
@@ -127,7 +132,7 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
   // job or saving anything; the other kind must finish (or be cleared
   // explicitly) first.
   if (existing && existing.kind !== 'export') throw new Error('checkpoint-kind-mismatch');
-  const { jobId, snapshotAt, schemaFingerprint, serverVersion } = await startOrResume(deps, opts, existing);
+  const { jobId, snapshotAt, schemaFingerprint, serverVersion, resumed } = await startOrResume(deps, opts, existing);
   // The package id is minted when the (first complete) manifest is assembled,
   // after the resume point — so a killed export that never reached finish has
   // no delivered manifest to stay consistent with. It is never stored in the
@@ -135,9 +140,9 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
   const packageId = randomUUID();
   const packageDir = join(deps.baseDir, jobId);
 
-  const resumed = existing && existing.jobId === jobId;
   let checkpoint: JobCheckpoint = resumed ? existing! : {
-    jobId, kind: 'export', deviceLabel: opts.deviceLabel, snapshotAt,
+    jobId, kind: 'export', serverOrigin: deps.endpoints.origin,
+    deviceLabel: opts.deviceLabel, snapshotAt,
     stage: 'rows', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
     meta: { schemaFingerprint, serverVersion }, updatedAt: deps.now(),
   };
@@ -145,7 +150,18 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
   // table is read: failure cleanup pairs the checkpoint's job id with the
   // in-memory job token to release the lease, and a checkpoint still
   // naming a previous job would send that abort to the wrong job.
-  if (!resumed) await deps.state.save(checkpoint);
+  if (!resumed) {
+    try {
+      await deps.state.save(checkpoint);
+    } catch (error) {
+      // The just-created job exists only in memory now: abort it instead
+      // of stranding its lease, and drop its token so host cleanup does
+      // not pair it with the previous checkpoint's job id.
+      await abortJobBestEffort(deps.http, deps.endpoints.abort(jobId), authHeaders(deps));
+      deps.credentials.jobToken = '';
+      throw error;
+    }
+  }
   // On resume, engine metadata comes from the persisted checkpoint (the resume
   // endpoint does not return it), keeping the manifest consistent across restarts.
   const meta = resumed ? checkpoint.meta : { schemaFingerprint, serverVersion };
@@ -342,7 +358,7 @@ export async function runExport(deps: ExportRunnerDeps, opts: StartExportOptions
   try {
     await deps.state.clear();
   } catch {
-    deps.log('export complete but checkpoint clear failed; package preserved');
+    deps.log('data-package-export-checkpoint-clear-failed');
   }
 
   return {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { IpcError } from '../../shared/ipc-contract.ts';
 import { createDataPackageJobGate } from './job-gate';
 
 const deferred = () => {
@@ -17,7 +18,7 @@ describe('createDataPackageJobGate', () => {
       () => order.push('cancel'),
       async () => { order.push('wipe'); },
     );
-    await expect(gate.run(async () => {})).rejects.toThrow('data-package-clearing');
+    await expect(gate.run(async () => {})).rejects.toMatchObject({ code: 'busy' });
     job.resolve();
     await Promise.all([running, clearing]);
     expect(order).toEqual(['cancel', 'job-settled', 'wipe']);
@@ -51,7 +52,11 @@ describe('createDataPackageJobGate', () => {
     const gate = createDataPackageJobGate();
     const job = deferred();
     const running = gate.run(async () => { await job.promise; throw new Error('export failed'); });
-    await expect(gate.run(async () => {})).rejects.toThrow('data-package-busy');
+    // The refusal is the closed IPC `busy` code: the job never started, so
+    // no error event follows and the renderer tells it apart that way.
+    const refusal = await gate.run(async () => {}).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(IpcError);
+    expect((refusal as IpcError).code).toBe('busy');
     const wipe = vi.fn(async () => {});
     const clearing = gate.clear(() => {}, wipe);
     job.resolve();

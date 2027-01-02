@@ -132,6 +132,18 @@ describe('data-package state: checkpoint persistence', () => {
     await expect(createDataPackageStateHost({ fs: memFs(bad), file: FILE, now: () => 1 }).load()).rejects.toThrow(/unreadable/);
   });
 
+  it('round-trips a serverOrigin and rejects anything that is not a bare origin', async () => {
+    const fs = memFs();
+    const host = createDataPackageStateHost({ fs, file: FILE, now: () => 1_700_000_005_000 });
+    const bound = checkpoint({ serverOrigin: 'https://engine.test:8443' });
+    await host.save(bound);
+    expect(await host.load()).toEqual({ ...bound, updatedAt: 1_700_000_005_000 });
+    for (const bad of ['https://engine.test/', 'https://engine.test/path', 'https://user:pw@engine.test',
+      'javascript:alert(1)', 'engine.test', 'https://engine.test?x=1']) {
+      await expect(host.save(checkpoint({ serverOrigin: bad }))).rejects.toThrow(/unreadable/);
+    }
+  });
+
   it('clear removes the state file', async () => {
     const fs = memFs();
     const host = createDataPackageStateHost({ fs, file: FILE, now: () => 1 });

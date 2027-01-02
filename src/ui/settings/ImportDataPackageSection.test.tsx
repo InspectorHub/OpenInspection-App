@@ -42,8 +42,8 @@ const result: DataPackageImportResultView = {
   mediaUploaded: 1, archiveOk: true, counts: { contacts: 2 }, excluded: [],
 };
 
-async function reachDone(h: Harness) {
-  render(<ImportDataPackageSection {...props} />);
+async function reachDone(h: Harness, overrides: Partial<typeof props> = {}) {
+  render(<ImportDataPackageSection {...props} {...overrides} />);
   await userEvent.setup().click(screen.getByRole('button', { name: 'Choose package file' }));
   await waitFor(() => expect(h.pickPackage).toHaveBeenCalledTimes(1));
   await userEvent.setup().click(screen.getByRole('button', { name: 'Start import' }));
@@ -182,5 +182,108 @@ describe('ImportDataPackageSection', () => {
     const h = withBridge();
     await reachDone(h);
     expect(screen.getByRole('status')).toHaveTextContent(/Import complete/);
+  });
+
+  it('a repeated Confirm while the bearer lookup is pending starts only one import', async () => {
+    const h = withBridge();
+    let releaseBearer!: (bearer: string) => void;
+    const getBearer = vi.fn(() => new Promise<string>((resolve) => { releaseBearer = resolve; }));
+    render(<ImportDataPackageSection {...props} getBearer={getBearer} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose package file' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start import' }));
+    await userEvent.setup().type(screen.getByLabelText(/Re-enter your password/i), 'pw');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(getBearer).toHaveBeenCalledTimes(1));
+    // Busy before the lookup settles, and further confirms are dropped.
+    expect(screen.getByRole('button', { name: 'Confirm' })).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(getBearer).toHaveBeenCalledTimes(1);
+    expect(h.startImport).not.toHaveBeenCalled();
+    act(() => { releaseBearer('bearer'); });
+    await waitFor(() => expect(h.startImport).toHaveBeenCalledTimes(1));
+    expect(getBearer).toHaveBeenCalledTimes(1);
+  });
+
+  it('a rejected bearer lookup on import shows an error instead of staying busy', async () => {
+    const h = withBridge();
+    const getBearer = vi.fn()
+      .mockRejectedValueOnce(new Error('token store locked'))
+      .mockResolvedValue('bearer');
+    render(<ImportDataPackageSection {...props} getBearer={getBearer} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose package file' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start import' }));
+    await userEvent.setup().type(screen.getByLabelText(/Re-enter your password/i), 'pw');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/import could not be completed/i);
+    expect(h.startImport).not.toHaveBeenCalled();
+    // The panel is usable again: a retry reaches the import call.
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(h.startImport).toHaveBeenCalledTimes(1));
+  });
+
+  it('a rejected bearer lookup on revert clears the dialog busy state and shows an error', async () => {
+    const h = withBridge();
+    const getBearer = vi.fn()
+      .mockResolvedValueOnce('bearer')
+      .mockRejectedValueOnce(new Error('token store locked'))
+      .mockResolvedValue('bearer');
+    await reachDone(h, { getBearer });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Undo import' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete imported data' }));
+    expect(await screen.findByText(/import could not be undone/i)).toBeInTheDocument();
+    expect(screen.getByText(REVERT_TITLE)).toBeInTheDocument();
+    expect(h.revertImport).not.toHaveBeenCalled();
+    // Not stuck busy: confirming again reaches the revert call.
+    expect(screen.getByRole('button', { name: 'Delete imported data' })).not.toHaveAttribute('aria-disabled', 'true');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete imported data' }));
+    await waitFor(() => expect(h.revertImport).toHaveBeenCalledTimes(1));
+  });
+
+  it('a busy-gate refusal shows the busy sentence and leaves no stale error behind', async () => {
+    const h = withBridge();
+    // The job gate refuses before the handler runs: the call rejects with
+    // the closed `busy` code and no error event ever follows.
+    h.startImport.mockRejectedValueOnce(Object.assign(new Error('busy'), { code: 'busy' }));
+    render(<ImportDataPackageSection {...props} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose package file' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Start import' }));
+    await userEvent.setup().type(screen.getByLabelText(/Re-enter your password/i), 'pw');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/already in progress/i);
+    expect(alert).not.toHaveTextContent(/import could not be completed/i);
+    // Retry: its own error event is consumed by the retry, not drained as
+    // the refused attempt's stale error.
+    let finishRetry!: () => void;
+    h.startImport.mockImplementationOnce(() => new Promise<void>((resolve) => { finishRetry = resolve; }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(h.startImport).toHaveBeenCalledTimes(2));
+    act(() => { h.emit({ kind: 'error', code: 'step-up-failed' }); });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/password was not accepted/i);
+    act(() => { finishRetry(); });
+  });
+
+  it('a busy-gate refusal on revert shows the busy sentence in the dialog', async () => {
+    const h = withBridge();
+    await reachDone(h);
+    h.revertImport.mockRejectedValueOnce(Object.assign(new Error('busy'), { code: 'busy' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Undo import' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete imported data' }));
+    expect(await screen.findByText(/already in progress/i)).toBeInTheDocument();
+    expect(screen.queryByText(/import could not be undone/i)).not.toBeInTheDocument();
+    expect(screen.getByText(REVERT_TITLE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete imported data' })).not.toHaveAttribute('aria-disabled', 'true');
+    // No stale entry: the retry's own error event lands in the dialog.
+    let finishRetry!: () => void;
+    h.revertImport.mockImplementationOnce(() => new Promise<void>((resolve) => { finishRetry = resolve; }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Delete imported data' }));
+    await waitFor(() => expect(h.revertImport).toHaveBeenCalledTimes(2));
+    act(() => { h.emit({ kind: 'error', code: 'step-up-failed' }); });
+    expect(await screen.findByText(/password was not accepted/i)).toBeInTheDocument();
+    act(() => { finishRetry(); });
   });
 });

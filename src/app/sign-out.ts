@@ -108,11 +108,11 @@ export async function clearDeviceData(
   // sign-out does for one server: the wipe deletes the saved answers with
   // the rest of `device_state`, but a load still in flight would otherwise
   // write its answer back into the wiped database when it lands. Awaiting
-  // each clear also drains cache writes queued ahead of it, so none is
-  // still running when the wipe deletes underneath it.
-  for (const origin of everyOrigin) {
-    await services.hubCache?.clearForOrigin(origin).catch(() => undefined);
-  }
+  // the clear also drains cache writes queued ahead of it, so none is
+  // still running when the wipe deletes underneath it. One bulk clear:
+  // the registrations enumerated above are uncapped, and clearing per
+  // origin would rescan every saved answer for each of them.
+  await services.hubCache?.clearForOrigins(everyOrigin).catch(() => undefined);
   let result: ClearResult | null = null;
   let clearError: unknown = null;
   try {

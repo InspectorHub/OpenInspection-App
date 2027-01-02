@@ -262,6 +262,75 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     expect(legacy).toHaveLength(1);
   });
 
+  it('clearForOrigins scans the saved answers once for the whole set', async () => {
+    await signInAs('alice');
+    let scans = 0;
+    const countingDb: Db = {
+      ...db,
+      query: <T,>(sql: string, params?: unknown[]) => {
+        if (sql.startsWith('SELECT key FROM device_state')) scans += 1;
+        return db.query<T>(sql, params);
+      },
+    };
+    const cache = createHubReadCache(countingDb);
+    const origins = ['https://a.test', 'https://b.test', 'https://c.test'];
+    const scopes = [];
+    for (const origin of origins) {
+      scopes.push(await cache.scope(origin));
+      await writeNow(cache, scheduleCacheKey(origin, '2026-12-20', '2026-12-26'), [ENTRY], 1000, origin);
+    }
+    await writeNow(cache, scheduleCacheKey('https://keep.test', '2026-12-20', '2026-12-26'), [ENTRY], 1000, 'https://keep.test');
+    scans = 0;
+    await cache.clearForOrigins(origins);
+    // One listing for all three origins, not one per remembered server.
+    expect(scans).toBe(1);
+    for (const [index, origin] of origins.entries()) {
+      await expect(
+        readNow(cache, scheduleCacheKey(origin, '2026-12-20', '2026-12-26'), isScheduleEntries, origin),
+      ).resolves.toBeNull();
+      // Each captured scope is retired, so a late write cannot recreate its row.
+      await writeCache(cache, scheduleCacheKey(origin, '2026-12-20', '2026-12-26'), [ENTRY], 2000, scopes[index] ?? null);
+    }
+    expect(await db.query("SELECT key FROM device_state WHERE substr(key, 1, 10) = 'hub_cache:'")).toHaveLength(1);
+    await expect(
+      readNow(cache, scheduleCacheKey('https://keep.test', '2026-12-20', '2026-12-26'), isScheduleEntries, 'https://keep.test'),
+    ).resolves.not.toBeNull();
+  });
+
+  it('a read started before sign-out does not return the cleared answer', async () => {
+    await signInAs('alice');
+    // Hold the fetched row back: the clear lands after the row was read
+    // from the database but before the read answers.
+    let releaseRead!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseRead = resolve; });
+    let held = false;
+    const slowDb: Db = {
+      ...db,
+      query: async <T,>(sql: string, params?: unknown[]): Promise<T[]> => {
+        const rows = await db.query<T>(sql, params);
+        if (!held && sql.startsWith('SELECT value FROM device_state')) {
+          held = true;
+          await gate;
+        }
+        return rows;
+      },
+    };
+    const cache = createHubReadCache(slowDb);
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    const scope = await cache.scope(ORIGIN);
+    await writeCache(cache, key, [ENTRY], 1000, scope);
+    const reading = readCache(cache, key, isScheduleEntries, scope);
+    await cache.clearForOrigin(ORIGIN);
+    releaseRead();
+    await expect(reading).resolves.toBeNull();
+    // A read under the retired scope started after the clear is null too,
+    // even once the next sign-in has saved a fresh copy.
+    const freshScope = await cache.scope(ORIGIN);
+    await writeCache(cache, key, [ENTRY], 2000, freshScope);
+    await expect(readCache(cache, key, isScheduleEntries, scope)).resolves.toBeNull();
+    await expect(readCache(cache, key, isScheduleEntries, freshScope)).resolves.toEqual({ savedAt: 2000, value: [ENTRY] });
+  });
+
   it('validators refuse entries and details missing any rendered field', () => {
     expect(isScheduleEntries([ENTRY])).toBe(true);
     for (const field of ['publishedVersionNumber', 'startMs', 'rawDate', 'inspectorId', 'inspectorName'] as const) {
@@ -304,6 +373,20 @@ describe('hub read cache (encrypted database, account-keyed)', () => {
     const scope = await cache.scope(ORIGIN);
     await cache.clearForOrigin(ORIGIN);
     await writeCache(cache, key, [ENTRY], 1000, scope);
+    expect(cache.entries()).toEqual({});
+  });
+
+  it('the memory cache does not answer a read retired by a clear, and clears in bulk', async () => {
+    const cache = createMemoryHubReadCache();
+    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
+    const otherKey = scheduleCacheKey('https://other.test', '2026-12-20', '2026-12-26');
+    const scope = await cache.scope(ORIGIN);
+    const otherScope = await cache.scope('https://other.test');
+    await writeCache(cache, key, [ENTRY], 1000, scope);
+    await writeCache(cache, otherKey, [ENTRY], 1000, otherScope);
+    const reading = readCache(cache, key, isScheduleEntries, scope);
+    await cache.clearForOrigins([ORIGIN, 'https://other.test']);
+    await expect(reading).resolves.toBeNull();
     expect(cache.entries()).toEqual({});
   });
 });
