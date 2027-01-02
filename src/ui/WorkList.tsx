@@ -24,7 +24,7 @@ import { connectionChip } from './worklist/connection';
 import { usePullToRefresh } from './worklist/usePullToRefresh';
 import { WorkListHeader } from './worklist/WorkListHeader';
 
-export const DEFAULT_POLL_MS = 5000;
+const DEFAULT_POLL_MS = 5000;
 
 export interface WorkListProps {
   stack: WorkListStack;

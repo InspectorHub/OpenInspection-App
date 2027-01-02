@@ -35,8 +35,9 @@ const callbacks = registerCallbackRouter(CapacitorApp);
 // One back-key listener for the whole app: without it the system back key leaves the app from any screen.
 registerBackButton(CapacitorApp);
 const appState = createCapacitorAppState(CapacitorApp);
-const offlineStack = createRealStackFactory({ appState });
+// One link-state source for the Capacitor shell, shared by the offline stack and every screen.
 const network = createRealNetwork();
+const offlineStack = createRealStackFactory({ appState, network });
 
 createRoot(root).render(
   <StrictMode>

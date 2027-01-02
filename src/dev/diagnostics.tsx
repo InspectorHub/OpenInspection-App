@@ -112,7 +112,7 @@ export function Diagnostics({ services, origin, onClose, deps }: DiagnosticsProp
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-ih-bg-card">
-      <Screen>
+      <Screen wide>
         <BackLink label="Close diagnostics" onClick={onClose} />
         <Heading>Diagnostics (development only)</Heading>
         <Body>Runs the device checks through the real adapters. Results are also written to the console as lines starting with the diag marker.</Body>

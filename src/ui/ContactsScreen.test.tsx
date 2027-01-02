@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HubError, type HubApi } from '../hub/api';
-import { ContactsScreen } from './ContactsScreen';
+import { HubError } from '../hub/api';
+import { ContactsScreen, type ContactsApi } from './ContactsScreen';
 import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
-function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+function fakeApi(overrides: Partial<ContactsApi> = {}): ContactsApi {
   return {
     listContacts: vi.fn((query: string) =>
       Promise.resolve(
@@ -29,7 +29,7 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
     createContact: vi.fn(() => Promise.resolve({ id: 'c1' })),
     updateContact: vi.fn(() => Promise.resolve()),
     ...overrides,
-  } as unknown as HubApi;
+  };
 }
 
 describe('ContactsScreen', () => {
@@ -121,5 +121,57 @@ describe('ContactsScreen', () => {
     await user.type(screen.getByLabelText('Email'), 'jane@example.test');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/already uses that email/)).toBeInTheDocument();
+  });
+});
+
+describe('ContactsScreen stale loads', () => {
+  it('a slow contact detail never paints over the contact opened after it', async () => {
+    const user = userEvent.setup();
+    let resolveFirst: ((value: Awaited<ReturnType<ContactsApi['getContact']>>) => void) | undefined;
+    const detailFor = (id: string, name: string) => ({
+      contact: { id, type: 'client', name, email: `${id}@example.test`, phone: null, agency: null, inspectionCount: 0, notes: null, locale: null },
+      inspections: [],
+      inspectionCount: 0,
+    });
+    const api = fakeApi({
+      getContact: vi.fn((contactId: string) =>
+        contactId === 'c1'
+          ? new Promise<Awaited<ReturnType<ContactsApi['getContact']>>>((resolve) => {
+              resolveFirst = resolve;
+            })
+          : Promise.resolve(detailFor('c2', 'Sam Agent')),
+      ),
+    });
+    render(<ContactsScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} onMessage={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Jane Doe' }));
+    await user.click(screen.getByRole('button', { name: /Back/ }));
+    await user.click(await screen.findByRole('button', { name: 'Sam Agent' }));
+    expect(await screen.findByRole('heading', { name: 'Sam Agent' })).toBeInTheDocument();
+    if (resolveFirst === undefined) throw new Error('the first detail load never started');
+    await act(async () => resolveFirst?.(detailFor('c1', 'Jane Doe')));
+    expect(screen.getByRole('heading', { name: 'Sam Agent' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Jane Doe' })).toBeNull();
+  });
+
+  it('a slow search answer never paints over a newer search', async () => {
+    const user = userEvent.setup();
+    let resolveFirst: ((value: Awaited<ReturnType<ContactsApi['listContacts']>>) => void) | undefined;
+    const row = (id: string, name: string) => ({ id, type: 'client', name, email: null, phone: null, agency: null, inspectionCount: 0 });
+    const api = fakeApi({
+      listContacts: vi.fn((query: string) =>
+        query === ''
+          ? new Promise<Awaited<ReturnType<ContactsApi['listContacts']>>>((resolve) => {
+              resolveFirst = resolve;
+            })
+          : Promise.resolve([row('c2', 'Sam Agent')]),
+      ),
+    });
+    render(<ContactsScreen network={onlineNetwork} api={api} onBack={vi.fn()} onOpenDetail={vi.fn()} onMessage={vi.fn()} />);
+    await user.type(screen.getByLabelText('Search contacts'), 'sam');
+    expect(await screen.findByRole('button', { name: 'Sam Agent' })).toBeInTheDocument();
+    if (resolveFirst === undefined) throw new Error('the initial empty-query search never started');
+    await act(async () => resolveFirst?.([row('c1', 'Jane Doe')]));
+    expect(screen.getByRole('button', { name: 'Sam Agent' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Jane Doe' })).toBeNull();
   });
 });

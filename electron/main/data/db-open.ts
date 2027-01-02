@@ -100,6 +100,7 @@ export async function openDesktopDb(deps: {
     connection.pragma('journal_mode=WAL');
     connection.pragma('synchronous=FULL');
     connection.pragma('foreign_keys=ON');
+    connection.pragma('secure_delete=ON');
     if (version === 1) await assertSchemaShape(rawDb);
     if (existed && version < CURRENT_SCHEMA_VERSION) {
       connection.pragma('wal_checkpoint(TRUNCATE)');
@@ -194,6 +195,38 @@ async function backupBeforeMigration(fs: DbFsLike, dbDir: string, file: string, 
   const ranked = await Promise.all(existing.map(async (name) => ({ name, mtime: (await fs.stat(join(backupsDir, name))).mtimeMs })));
   ranked.sort((a, b) => b.mtime - a.mtime || b.name.localeCompare(a.name));
   for (const stale of ranked.slice(2)) await fs.unlink(join(backupsDir, stale.name));
+}
+
+export interface DeleteBackupsFsLike {
+  readdir(path: string): Promise<string[]>;
+  unlink(path: string): Promise<void>;
+}
+
+/**
+ * Deletes every pre-migration backup copy (clear-local-data): they hold the
+ * whole pre-clear database under the retained key, so a clear that left
+ * them would not be permanent. A missing backups directory is already clear.
+ */
+export async function deleteMigrationBackups(fs: DeleteBackupsFsLike, dbDir: string): Promise<void> {
+  const backupsDir = join(dbDir, 'backups');
+  let names: string[];
+  try {
+    names = await fs.readdir(backupsDir);
+  } catch (error) {
+    if (isMissing(error)) return;
+    throw error;
+  }
+  // One locked backup must not keep the later ones: attempt every backup
+  // (a vanished one is already clear), then throw the first failure.
+  let failure: unknown = null;
+  for (const name of names) {
+    try {
+      await fs.unlink(join(backupsDir, name));
+    } catch (error) {
+      if (!isMissing(error)) failure ??= error;
+    }
+  }
+  if (failure !== null) throw failure;
 }
 
 function isMissing(error: unknown): boolean {

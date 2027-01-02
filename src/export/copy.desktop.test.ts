@@ -3,7 +3,7 @@ import { failureText, NOTHING_TO_EXPORT, summaryText } from './copy';
 import type { ExportDone } from './exporter';
 
 function done(patch: Partial<ExportDone> = {}): ExportDone {
-  return { kind: 'shared', inspections: 2, photos: 3, writes: 1, photosMissing: 0, changedSincePrepare: 0, unconfirmed: false, leftover: false, kept: false, omitted: { creationRefused: 0, failedWrites: 0, reportIdUnknown: 0, videos: 0, photoEdits: 0, skippedWrites: 0, alreadyOnServer: 0 }, ...patch } as ExportDone;
+  return { kind: 'shared', inspections: 2, photos: 3, writes: 1, photosMissing: 0, changedSincePrepare: 0, unconfirmed: false, leftover: false, kept: false, omitted: { creationRefused: 0, failedWrites: 0, reportIdUnknown: 0, videos: 0, photoEdits: 0, skippedWrites: 0, alreadyOnServer: 0, tagChanges: 0, restoreBackups: 0 }, ...patch } as ExportDone;
 }
 
 describe('export wording per platform', () => {

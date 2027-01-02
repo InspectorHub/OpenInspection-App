@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { chromium } from '@playwright/test';
 
-const output = fileURLToPath(new URL('../.superpowers/sdd/plan-d2-windows-electron/screenshots/', import.meta.url));
+const output = fileURLToPath(new URL('../test-results/screenshots/', import.meta.url));
 await mkdir(output, { recursive: true });
 const server = await createServer({ configFile: fileURLToPath(new URL('../vite.config.ts', import.meta.url)), server: { host: '127.0.0.1', port: 0, strictPort: false } });
 await server.listen();

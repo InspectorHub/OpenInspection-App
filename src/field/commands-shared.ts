@@ -32,14 +32,26 @@ export function problemResult(problem: ApiProblem, unknownOutcome: string = MESS
   }
 }
 
-/** The sentence the server wrote for a refusal, if it wrote one in a shape this reads. Never the raw body. */
-export function serverMessage(json: unknown): string | undefined {
-  if (!isRec(json)) return undefined;
-  const { error, message } = json;
-  if (typeof error === 'string' && error !== '') return error;
-  if (isRec(error) && typeof error.message === 'string' && error.message !== '') return error.message;
-  if (typeof message === 'string' && message !== '') return message;
-  return undefined;
+/**
+ * The fixed sentence for a server refusal, chosen by its error code and
+ * status only. Server-written message text never reaches the screen: it is
+ * unbounded, unlocalized, and may carry detail the inspector must not see.
+ * An unrecognised code or status gets the caller's fallback sentence. A generic code such as `NOT_FOUND` is
+ * unrecognised here on purpose: what was not found (an inspection, a statutory form, an AI call) is the caller's
+ * knowledge, so its fallback names the operation instead of guessing at the missing thing.
+ */
+export function refusalSentence(json: unknown, status: number, fallback: string): string {
+  const code = isRec(json) && isRec(json.error) && typeof json.error.code === 'string' ? json.error.code : null;
+  switch (code) {
+    case 'REPORT_PUBLISHED':
+      return MESSAGES.reportPublished;
+    case 'RECALL_UNAVAILABLE':
+      return MESSAGES.recallUnavailable;
+    default:
+      break;
+  }
+  if (status === 403) return MESSAGES.forbidden;
+  return fallback;
 }
 
 /** The `data` of a success envelope, or undefined. */
@@ -48,7 +60,7 @@ export function bodyData(json: unknown): Rec | undefined {
 }
 
 /** A repeat of a keyed write that the server is still processing: the write may still land. */
-export function stillSavingResult(): CommandResult<unknown> {
+function stillSavingResult(): CommandResult<unknown> {
   return { ok: false, error: MESSAGES.stillSaving, inProgress: true };
 }
 
@@ -58,13 +70,13 @@ function isInFlight(outcome: { status: number; json: unknown }): boolean {
 
 /**
  * The plain reading of one request: success is `ok`, a problem is its sentence, a refusal is `ok: false`. A refusal
- * carries the server's sentence only when `withMessage` is set (the commands whose web action shows one).
+ * carries a fixed sentence only when the caller names a fallback for it; otherwise it is a bare refusal the editor
+ * words itself. Server-written text is never carried.
  */
-export function plain(outcome: ApiOutcome, withMessage = false): CommandResult<unknown> {
+export function plain(outcome: ApiOutcome, fallback?: string): CommandResult<unknown> {
   if (outcome.kind === 'problem') return problemResult(outcome.problem);
   if (isSuccess(outcome.status)) return { ok: true };
   if (isInFlight(outcome)) return stillSavingResult();
-  const message = withMessage ? serverMessage(outcome.json) : undefined;
-  if (message !== undefined) return { ok: false, error: message };
+  if (fallback !== undefined) return failure(refusalSentence(outcome.json, outcome.status, fallback));
   return outcome.status === 403 ? failure(MESSAGES.forbidden) : { ok: false };
 }

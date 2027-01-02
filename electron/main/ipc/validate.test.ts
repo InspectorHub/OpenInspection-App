@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANNELS } from '../../shared/ipc-contract.ts';
-import { InvalidArgumentError, validators } from './validate.ts';
+import { createValidators, InvalidArgumentError, validators } from './validate.ts';
 
 type Validator = (raw: unknown[]) => unknown[];
 
@@ -29,11 +29,14 @@ const TABLE: [channel: string, validate: Validator, valid: unknown[][], invalid:
   ['db:in-transaction', validators.db.inTransaction, [[]], [[1]]],
   ['db:close', validators.db.close, [[]], [[1]]],
   ['db:set-aside-unreadable', validators.db.setAsideUnreadable, [[]], [[1]]],
-  ['secrets:get', validators.secrets.get, [['refresh']], [[], [1], ['a', 'b'], ['k'.repeat(257)], ['has space']]],
-  ['secrets:set', validators.secrets.set, [['refresh', 'token']], [['refresh'], ['refresh', 1], ['refresh', 'v'.repeat(70_000)], ['refresh', 'é'.repeat(32_769)]]],
-  ['secrets:remove', validators.secrets.remove, [['refresh']], [[], [null]]],
+  ['db:delete-backups', validators.db.deleteBackups, [[]], [[1]]],
+  ['secrets:get', validators.secrets.get, [['oi.auth.refresh-token:https://engine.test']], [[], [1], ['a', 'b'], ['k'.repeat(257)], ['has space'], ['refresh'], ['oi.device-id']]],
+  ['secrets:set', validators.secrets.set, [['oi.push-token', 'token']], [['oi.push-token'], ['oi.push-token', 1], ['oi.push-token', 'v'.repeat(70_000)], ['oi.push-token', 'é'.repeat(32_769)]]],
+  ['secrets:remove', validators.secrets.remove, [['oi.push-token']], [[], [null], ['refresh']]],
   ['kv:get', validators.kv.get, [['theme']], [[], [bytes(1)], ['has space']]],
   ['kv:set', validators.kv.set, [['theme', 'dark']], [['theme'], [1, 'dark'], ['theme', 'v'.repeat(70_000)]]],
+  ['kv:remove', validators.kv.remove, [['theme']], [[], ['has space']]],
+  ['kv:keys', validators.kv.keys, [[]], [[1]]],
   ['files:write', validators.files.write, [['a/b.jpg', bytes(3)]], [['a/b.jpg'], ['a/b.jpg', 'text'], ['a/b.jpg', [1, 2]], [1, bytes(1)], ['a'.repeat(2000), bytes(1)]]],
   ['files:size', validators.files.size, [['a']], [[], [1]]],
   ['files:read', validators.files.read, [['a']], [[], [1]]],
@@ -62,6 +65,7 @@ const TABLE: [channel: string, validate: Validator, valid: unknown[][], invalid:
   ['media:decode-heic', validators.media.decodeHeic, [[{ bytes: new ArrayBuffer(8), maxLongEdge: 2560 }]], [[], [{ bytes: new ArrayBuffer(8), maxLongEdge: 2560 }, 1]]],
   ['data-package:resume-state', validators.dataPackage.resumeState, [[]], [[1]]],
   ['data-package:clear-state', validators.dataPackage.clearState, [[]], [[1]]],
+  ['data-package:clear-staging', validators.dataPackage.clearStaging, [[]], [[1]]],
   ['data-package:disk-space', validators.dataPackage.diskSpace, [[]], [[1]]],
   ['data-package:set-power-save', validators.dataPackage.setPowerSave, [[true], [false]], [[], ['true'], [1], [true, false]]],
   ['data-package:start-export', validators.dataPackage.startExport, [[{
@@ -124,10 +128,38 @@ describe('channel validators', () => {
       expect(() => validators.secrets.remove(['db-key'])).toThrow(InvalidArgumentError);
     });
 
+    it('refuses any secret key outside the renderer allowlist', () => {
+      for (const key of ['refresh', 'oi.device-id', 'db-key-2', 'oi.auth.refresh-token:', 'oi.auth.refresh-token:ftp://x.test', 'oi.push-token-2']) {
+        expect(() => validators.secrets.get([key])).toThrow(InvalidArgumentError);
+        expect(() => validators.secrets.set([key, 'abc'])).toThrow(InvalidArgumentError);
+        expect(() => validators.secrets.remove([key])).toThrow(InvalidArgumentError);
+      }
+    });
+
     it('still serves an ordinary renderer key on every secrets channel', () => {
       expect(validators.secrets.get(['oi.auth.refresh-token:https://engine.example'])).toEqual(['oi.auth.refresh-token:https://engine.example']);
-      expect(validators.secrets.set(['oi.device-id', 'abc'])).toEqual(['oi.device-id', 'abc']);
-      expect(validators.secrets.remove(['db-key-2'])).toEqual(['db-key-2']);
+      expect(validators.secrets.set(['oi.push-token', 'abc'])).toEqual(['oi.push-token', 'abc']);
+      expect(validators.secrets.remove(['oi.auth.refresh-token:http://127.0.0.1:8787'])).toEqual(['oi.auth.refresh-token:http://127.0.0.1:8787']);
+    });
+
+    it('refuses a plain-http remote refresh-token key, but still lets it be removed', () => {
+      const legacy = 'oi.auth.refresh-token:http://engine.example';
+      expect(() => validators.secrets.get([legacy])).toThrow(InvalidArgumentError);
+      expect(() => validators.secrets.set([legacy, 'abc'])).toThrow(InvalidArgumentError);
+      // Stored by an older build: deletable, so it is never orphaned.
+      expect(validators.secrets.remove([legacy])).toEqual([legacy]);
+      // Loopback http stays readable; a key naming more than an origin does not.
+      expect(validators.secrets.get(['oi.auth.refresh-token:http://localhost:8787'])).toEqual([
+        'oi.auth.refresh-token:http://localhost:8787',
+      ]);
+      expect(() => validators.secrets.get(['oi.auth.refresh-token:https://engine.example/path'])).toThrow(InvalidArgumentError);
+    });
+
+    it('development mode may still name a LAN plain-http server key', () => {
+      const dev = createValidators({ allowInsecureHttp: true });
+      const lan = 'oi.auth.refresh-token:http://192.168.1.20:8787';
+      expect(dev.secrets.get([lan])).toEqual([lan]);
+      expect(dev.secrets.set([lan, 'abc'])).toEqual([lan, 'abc']);
     });
   });
 
@@ -161,5 +193,30 @@ describe('channel validators', () => {
       }
       expect(() => validators.media.decodeHeic([{ bytes: new ArrayBuffer(50 * MIB), maxLongEdge: 2560 }])).not.toThrow();
     });
+  });
+});
+
+describe('credential-bearing destinations are https or loopback only', () => {
+  const exportRequest = { bearer: 'b', stepUpPassword: 'pw', deviceLabel: 'D', clientKind: 'desktop-windows' };
+  it('refuses plain http to a remote host for data-package export and import', () => {
+    expect(() => validators.dataPackage.startExport([{ ...exportRequest, serverUrl: 'http://engine.test' }])).toThrow(InvalidArgumentError);
+    expect(() => validators.dataPackage.startImport([{ ...exportRequest, serverUrl: 'http://engine.test', packagePath: 'C:\\pkg.zip' }])).toThrow(InvalidArgumentError);
+  });
+  it('accepts https and loopback http (the dev server)', () => {
+    expect(() => validators.dataPackage.startExport([{ ...exportRequest, serverUrl: 'https://engine.test' }])).not.toThrow();
+    expect(() => validators.dataPackage.startExport([{ ...exportRequest, serverUrl: 'http://127.0.0.1:8787' }])).not.toThrow();
+    expect(() => validators.dataPackage.startExport([{ ...exportRequest, serverUrl: 'http://localhost:8787' }])).not.toThrow();
+  });
+  it('development mode (allowInsecureHttp) accepts a LAN http server, packaged validators do not', () => {
+    const dev = createValidators({ allowInsecureHttp: true });
+    expect(() => dev.uploader.start([{ ...uploadOptions, serverUrl: 'http://192.168.1.10:8787/upload' }])).not.toThrow();
+    expect(() => dev.dataPackage.startExport([{ ...exportRequest, serverUrl: 'http://192.168.1.10:8787' }])).not.toThrow();
+    expect(() => validators.uploader.start([{ ...uploadOptions, serverUrl: 'http://192.168.1.10:8787/upload' }])).toThrow(InvalidArgumentError);
+    // Dev mode never widens beyond http: other schemes stay refused.
+    expect(() => dev.uploader.start([{ ...uploadOptions, serverUrl: 'ftp://192.168.1.10/upload' }])).toThrow(InvalidArgumentError);
+  });
+  it('refuses a plain-http uploader destination on a remote host', () => {
+    expect(() => validators.uploader.start([{ ...uploadOptions, serverUrl: 'http://engine.example/upload' }])).toThrow(InvalidArgumentError);
+    expect(() => validators.uploader.start([{ ...uploadOptions, serverUrl: 'http://127.0.0.1:8787/upload' }])).not.toThrow();
   });
 });

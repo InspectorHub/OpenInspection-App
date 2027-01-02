@@ -12,7 +12,7 @@ declare global { interface Window { oiDesktop: DesktopBridge; } }
 
 const execFileAsync = promisify(execFile);
 const DEV_RENDERER = 'dist-electron/renderer-development';
-export const TASK16_SCREENSHOT_ROOT = '.superpowers/sdd/2026-10-27-native-client-plan-d2-windows-electron/screenshots/task-16';
+export const TASK16_SCREENSHOT_ROOT = 'test-results/screenshots/task-16';
 
 export async function prepareDesktopRenderer(): Promise<void> {
   const originalNodeEnv = process.env.NODE_ENV;
@@ -51,7 +51,7 @@ export async function startDesktopHarness(options: { uploadDelayMs?: number; qui
   const errors: string[] = [];
   let app = await launch(environment, errors);
   let page = await app.firstWindow();
-  await expect(page.getByRole('heading', { name: 'Choose your server' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose your server' })).toBeVisible({ timeout: 30_000 });
   await signIn(page, app, environment, engine, errors);
   await mkdir(TASK16_SCREENSHOT_ROOT, { recursive: true });
   await page.screenshot({ path: join(TASK16_SCREENSHOT_ROOT, 'work-list.png'), animations: 'disabled' });

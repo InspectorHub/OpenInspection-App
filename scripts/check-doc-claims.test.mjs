@@ -21,15 +21,56 @@ function fixtureRepo(markdown = null, baseline = null) {
     return root;
 }
 
-test('extracts repository paths and npm scripts but ignores prose, URLs and fenced examples', () => {
+test('extracts repository paths and npm scripts but ignores prose and URLs', () => {
     const text = [
         'See `docs/development.md` and run `npm run test`.',
         '`https://example.com/docs/a.md` `client/server`',
-        '```\n`docs/missing.md`\n```',
     ].join('\n');
     assert.deepEqual(extractClaims(text).map(({ kind, value }) => `${kind}:${value}`), [
         'path:docs/development.md', 'npm-script:test',
     ]);
+});
+
+test('fenced command blocks are checked for npm scripts and package names, not for shell paths', () => {
+    const text = [
+        '```',
+        'npm ci',
+        'npm run build; npm run missing-task',
+        'npm install @scope/real-package',
+        'cp ../outside/secret.md docs/missing.md',
+        '```',
+    ].join('\n');
+    assert.deepEqual(extractClaims(text).map(({ kind, value, line }) => `${kind}:${value}@${line}`), [
+        'npm-script:build@3', 'npm-script:missing-task@3', 'package:@scope/real-package@4',
+    ]);
+});
+
+test('extracts Markdown link targets and backticked scoped packages, ignoring external links and anchors', () => {
+    const text = [
+        'See [the guide](docs/guides/development.md#setup), [the licence](LICENSE) and [outside](https://example.com/x.md).',
+        'The bar is `@capacitor/native-tabs`; a subpath still names its package: `@inspectorhub/field-ui/dist/index.js`.',
+        'A same-page [anchor](#setup) and a [mail link](mailto:a@example.com) claim nothing.',
+    ].join('\n');
+    assert.deepEqual(extractClaims(text).map(({ kind, value }) => `${kind}:${value}`), [
+        'link:docs/guides/development.md', 'link:LICENSE',
+        'package:@capacitor/native-tabs', 'package:@inspectorhub/field-ui',
+    ]);
+});
+
+test('resolves package claims against the dependency set and link claims against the document directory', () => {
+    const claims = extractClaims('`@scope/real` `@scope/missing` [up](../README.md) [gone](missing.md)');
+    const results = resolveClaims(claims, {
+        repoRoot: '/repo',
+        docFile: '/repo/docs/guide.md',
+        packageScripts: () => new Set(),
+        packageDeps: new Set(['@scope/real']),
+        suffixSet: buildSuffixSet(['README.md']),
+        // Exactly the document-relative target: a root-relative reading of
+        // ../README.md would land outside the repository and fail here.
+        exists: (path) => resolve(path) === resolve('/repo/README.md'),
+        canonicalize: (path) => resolve(path),
+    });
+    assert.deepEqual(results.map(({ ok }) => ok), [true, false, true, false]);
 });
 
 test('records source line and npm prefix', () => {
@@ -131,6 +172,13 @@ test('the numeric baseline fails when dead claims rise above its ceiling', () =>
     assert.match(result.stderr, /dead claims 1 exceed ceiling 0/);
 });
 
+test('the checker reports a documented package that is not a dependency', () => {
+    const root = fixtureRepo('The bar is `@capawesome/capacitor-tab-bar`.\n', { maxDead: 0 });
+    const result = spawnSync(process.execPath, [join(root, 'scripts', 'check-doc-claims.mjs'), '--baseline'], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /package\t@capawesome\/capacitor-tab-bar/);
+});
+
 test('the checker rejects a numeric baseline raised above the base revision', () => {
     const root = fixtureRepo('No references here.\n', { maxDead: 0 });
     execFileSync('git', ['-C', root, 'add', '.']);
@@ -139,4 +187,48 @@ test('the checker rejects a numeric baseline raised above the base revision', ()
     const result = spawnSync(process.execPath, [join(root, 'scripts', 'check-doc-claims.mjs'), '--baseline', '--against', 'HEAD'], { encoding: 'utf8' });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /baseline ceiling 1 exceeds base ceiling 0/);
+});
+
+test('a Markdown link resolves only against its document directory, never a same-named file elsewhere', () => {
+    const claims = extractClaims('[readme](README.md) [sibling](guide.md) `docs/testing/guide.md`');
+    const results = resolveClaims(claims, {
+        repoRoot: '/repo',
+        docFile: '/repo/docs/testing/contract.md',
+        packageScripts: () => new Set(),
+        suffixSet: buildSuffixSet(['README.md', 'docs/testing/guide.md']),
+        exists: (path) => [resolve('/repo/README.md'), resolve('/repo/docs/testing/guide.md')].includes(resolve(path)),
+        canonicalize: (path) => resolve(path),
+    });
+    // The link to README.md is dead (docs/testing/README.md does not exist)
+    // even though the root README does; the backticked shorthand still counts.
+    assert.deepEqual(results.map(({ ok }) => ok), [false, true, true]);
+});
+
+test('link titles in every form, parenthesized destinations, and code-span examples', () => {
+    const text = [
+        '[a](docs/a.md "double") [b](docs/b.md \'single\') [c](docs/c.md (paren title))',
+        '[d](docs/file(1).md) [e](<docs/with space.md>) ![img](docs/pic.png)',
+        'An example in code: `[x](docs/missing.md)` claims nothing.',
+        '[root](/docs/a.md) [home](~/docs/a.md) [proto](//example.com/a.md) claim nothing.',
+    ].join('\n');
+    assert.deepEqual(extractClaims(text).map(({ kind, value }) => `${kind}:${value}`), [
+        'link:docs/a.md', 'link:docs/b.md', 'link:docs/c.md',
+        'link:docs/file(1).md', 'link:docs/with space.md', 'link:docs/pic.png',
+    ]);
+});
+
+test('a longer fence is not closed by a shorter inner fence', () => {
+    const text = [
+        '````markdown',
+        '```',
+        'npm run missing-task',
+        '```',
+        '````',
+        'npm run also-missing is prose here, not a fenced command',
+    ].join('\n');
+    assert.deepEqual(extractClaims(text).map(({ kind, value, line }) => `${kind}:${value}@${line}`), [
+        'npm-script:missing-task@3',
+    ]);
+    const tilde = ['~~~', 'npm run missing-task', '~~~~', 'done'].join('\n');
+    assert.deepEqual(extractClaims(tilde).map(({ value }) => value), ['missing-task']);
 });

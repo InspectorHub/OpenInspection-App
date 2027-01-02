@@ -3,7 +3,6 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OfflineStack } from '../../app/offline-stack';
 import { createSignedInWorld } from '../../app/test-support/world';
 import type { Db } from '../../platform/db';
 import type { RefreshSummary } from '../../offline/work-package';
@@ -18,7 +17,7 @@ describe('SyncSection: a save that fails', () => {
     const world = await createSignedInWorld();
     const failing: Db = { ...world.db, run: (sql, params) => (/device_state/.test(sql) && String(params?.[0]) === 'sync_days' ? Promise.reject(new Error('disk secret')) : world.db.run(sql, params)) };
     const refresh = vi.fn(() => Promise.resolve(refreshSummary()));
-    const stack = { refresher: { refresh } } as unknown as OfflineStack;
+    const stack = { refresher: { refresh } };
     render(<SyncSection services={{ db: failing }} stack={stack} canSync />);
     await waitFor(() => expect(screen.getByRole('radio', { name: '14 days' })).toBeChecked());
     await userEvent.setup().click(screen.getByRole('radio', { name: '30 days' }));
@@ -55,7 +54,7 @@ describe('SyncSection: quick changes', () => {
       seen.push(await readSyncDays(world.db));
       return new Promise<RefreshSummary>((resolve) => releases.push(resolve));
     });
-    const stack = { refresher: { refresh } } as unknown as OfflineStack;
+    const stack = { refresher: { refresh } };
     render(<SyncSection services={{ db: world.db }} stack={stack} canSync />);
     await waitFor(() => expect(screen.getByRole('radio', { name: '7 days' })).toBeEnabled());
     const user = userEvent.setup();
@@ -79,7 +78,7 @@ describe('SyncSection: quick changes', () => {
   it('without a quick second choice there is exactly one download per choice (control)', async () => {
     const world = await createSignedInWorld();
     const refresh = vi.fn(() => Promise.resolve(refreshSummary()));
-    const stack = { refresher: { refresh } } as unknown as OfflineStack;
+    const stack = { refresher: { refresh } };
     render(<SyncSection services={{ db: world.db }} stack={stack} canSync />);
     await waitFor(() => expect(screen.getByRole('radio', { name: '7 days' })).toBeEnabled());
     const user = userEvent.setup();
@@ -93,7 +92,7 @@ describe('SyncSection: quick changes', () => {
     const world = await createSignedInWorld();
     const releases: Array<{ resolve: (s: RefreshSummary) => void; reject: (e: Error) => void }> = [];
     const refresh = vi.fn(() => new Promise<RefreshSummary>((resolve, reject) => releases.push({ resolve, reject })));
-    const stack = { refresher: { refresh } } as unknown as OfflineStack;
+    const stack = { refresher: { refresh } };
     render(<SyncSection services={{ db: world.db }} stack={stack} canSync />);
     await waitFor(() => expect(screen.getByRole('radio', { name: '7 days' })).toBeEnabled());
     const user = userEvent.setup();

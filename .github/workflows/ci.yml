@@ -56,7 +56,7 @@ jobs:
   #      reopening the pull request or using Update branch where available.
   #      A manual workflow_dispatch run does not satisfy required checks and
   #      cannot substitute for that run; it is a reference result only.
-  # src/release-workflows.test.ts pins the mirroring so the pairs cannot drift,
+  # src/ci-workflows.test.ts pins the mirroring so the pairs cannot drift,
   # and pins that the blocked Dependabot state still yields a failing
   # required check rather than all-skipped.
   changes:
@@ -66,7 +66,7 @@ jobs:
       docs-only: ${{ steps.diff.outputs.docs-only }}
       dependabot: ${{ steps.dependabot.outputs.dependabot }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -99,6 +99,37 @@ jobs:
         env:
           DOC_CLAIMS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node scripts/check-doc-claims.mjs --baseline
+      # The English-only guard (src/english-only.test.ts) runs in the skipped
+      # verify job, so a documentation-only change would never meet it. Grep
+      # the changed files here with the same CJK ranges; the test pins this
+      # pattern to its own ranges so the two cannot drift apart.
+      - name: Check documentation is English-only (documentation-only pull requests)
+        if: steps.diff.outputs.docs-only == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -u
+          files=$(git -c core.quotepath=false diff --name-only --diff-filter=d "$BASE_SHA...$HEAD_SHA")
+          found=0
+          while IFS= read -r file; do
+            [ -n "$file" ] && [ -f "$file" ] || continue
+            # grep in an if condition: a standalone grep returning 1 (no
+            # CJK found) would trip the step's errexit before status=$?.
+            if LC_ALL=C.UTF-8 grep -nP '[\x{3000}-\x{30ff}\x{3400}-\x{4dbf}\x{4e00}-\x{9fff}\x{f900}-\x{faff}\x{ff00}-\x{ffef}\x{ac00}-\x{d7af}]' -- "$file"; then
+              found=1
+            else
+              status=$?
+              if [ "$status" -ne 1 ]; then
+                echo "grep failed on $file with status $status"
+                exit "$status"
+              fi
+            fi
+          done <<< "$files"
+          if [ "$found" -eq 1 ]; then
+            echo "::error::This repository is English-only; the lines above contain CJK text."
+            exit 1
+          fi
       # A Dependabot pull request is held back only while Dependabot itself
       # triggered the run (opened it, or pushed a rebase/update). Once a
       # maintainer triggers a pull_request run -- pushing a commit to the
@@ -119,13 +150,32 @@ jobs:
             echo "dependabot=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Dependency gates run on every pull request, including Dependabot and
+  # documentation-only ones: a dependency bump is exactly the change these
+  # gates exist to examine, and both are cheap (no install). The advisory
+  # gate's SKIP_ADVISORY_AUDIT escape hatch is for a human push only and
+  # must never be set in a workflow (guarded in src/repo-config-guards.test.ts).
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm run check -- lockfile-registry
+      - run: npm run check -- advisories
+      - run: npm run check -- sql-catalog
+
   verify:
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot != 'true'
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -172,7 +222,7 @@ jobs:
     if: needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.dependabot != 'true'
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -192,7 +242,7 @@ jobs:
       matrix:
         device: [iphone, ipad]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -301,7 +351,7 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -364,7 +414,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: electron-playwright-failure-context-shard-${{ matrix.shard }}
-          path: .superpowers/sdd/plan-d2-windows-electron/test-results/
+          path: test-results/
           if-no-files-found: warn
           retention-days: 7
 
@@ -406,7 +456,7 @@ jobs:
       # 2-minute default; without this the first G5 attempt dies before any step runs.
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -418,7 +468,7 @@ jobs:
           java-version: '21'
       - run: npm ci
       - run: npm run build
-      # No Capacitor logging here: src/release-workflows.test.ts lets only the ios-simulator job turn it on (it prints plugin calls and callback URLs).
+      # No Capacitor logging here: src/ci-workflows.test.ts lets only the ios-simulator job turn it on (it prints plugin calls and callback URLs).
       - run: npx cap sync ios
       - name: Xcode is version 27 or newer
         run: |

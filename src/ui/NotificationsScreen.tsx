@@ -7,8 +7,10 @@ import { useAppearance, useShellStrings } from './shell-strings';
 import { useBackHandler } from './use-back-handler';
 import { useOnline } from './worklist/useOnline';
 
+export type NotificationsApi = Pick<HubApi, 'listNotifications' | 'markNotificationsRead' | 'markAllNotificationsRead'>;
+
 export interface NotificationsScreenProps {
-  api: HubApi;
+  api: NotificationsApi;
   onBack(): void;
   onOpenDetail(inspectionId: string): void;
   network: Pick<Network, 'online' | 'onChange'>;

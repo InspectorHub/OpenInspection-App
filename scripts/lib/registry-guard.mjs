@@ -198,12 +198,21 @@ function acquireLock(path, info) {
 const writeLock = (path, info) => { try { writeFileSync(path, JSON.stringify(info)); } catch { /* the lock exists already; only its detail is lost */ } };
 const releaseLock = (path) => { try { rmSync(path, { force: true }); } catch { /* nothing more to do */ } };
 
+/**
+ * The slice of `process` the abort handling uses, so tests can pass a fake.
+ * @typedef {{ on: (event: string, handler: () => void) => unknown,
+ *   off: (event: string, handler: () => void) => unknown,
+ *   exit: (code: number) => void, exitCode?: number }} ProcSeam
+ */
+
 // ---- abort handling -----------------------------------------------------------------------------------------------------------------
 
 /**
  * Runs `restore(why)` once if the process is told to stop or is exiting: on a signal it then exits (130 for Ctrl+C, 143 otherwise, 3 when
  * the restore found problems); on `exit` it only restores. `restore` must be synchronous and returns the number of problems.
  * Returns the function that removes the handlers (the normal flow calls it after its own restore).
+ * @param {{ proc?: ProcSeam, restore: (why: string) => number }} options
+ * @returns {() => void}
  */
 export function installAbortHandlers({ proc = process, restore }) {
   let ran = false;
@@ -243,6 +252,13 @@ function restoreAll(saved, log) {
  * Options: backupDir (a directory that holds no backup from an earlier run), log, onAbort (synchronous; stops what the guarded run
  * started, called before the restore of an abort), lockDir, env, proc (seams for tests), afterBackup (a test seam that lets a test
  * tamper with the backup files to prove a bad restore is caught).
+ * @template T
+ * @param {string[]} keys
+ * @param {() => T | Promise<T>} fn
+ * @param {{ backupDir?: string, afterBackup?: (saved: Array<{ file: string }>) => void, onAbort?: () => void,
+ *   log?: (message: string) => void, env?: NodeJS.ProcessEnv, lockDir?: string,
+ *   proc?: ProcSeam }} [options]
+ * @returns {Promise<T>}
  */
 export async function withRegistryGuard(keys, fn, { backupDir, afterBackup, onAbort, log = (m) => console.log(m), env = process.env, lockDir = defaultLockDir(env), proc = process } = {}) {
   for (const key of keys) assertAllowedKey(key);

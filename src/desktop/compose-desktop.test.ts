@@ -41,6 +41,15 @@ describe('composeDesktop', () => {
     expect(save).toHaveBeenCalledWith('InspectorHub-20261102-101500-ab12cd34.jpg', expect.any(Uint8Array));
   });
 
+  it('desktop clear attempts staging and backups independently and throws on failure', async () => {
+    const clearStaging = vi.fn(async () => { throw new Error('staging locked'); });
+    const deleteBackups = vi.fn(async () => {});
+    const bridge = { media: {}, dataPackage: { clearStaging }, db: { deleteBackups, close: async () => {} } };
+    const services = await composeDesktop(bridge as unknown as DesktopBridge);
+    await expect(services.clearDesktopData?.()).rejects.toThrow('staging locked');
+    expect(deleteBackups).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the optional editor decoder absent when preload does not expose the bridge method', async () => {
     const services = await composeDesktop({ media: {} } as unknown as DesktopBridge);
     expect(services.decodeImage).toBeUndefined();

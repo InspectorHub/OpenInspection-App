@@ -183,6 +183,8 @@ export interface ShellStrings {
   newTime: string;
   notifyPublishedTitle: string;
   notifySentTitle: string;
+  /** Lock-screen-safe notification body: never a client name or property address. */
+  notifyGenericBody: string;
   appearanceTitle: string;
   theme: string;
   themeSystem: string;
@@ -293,6 +295,31 @@ export interface ShellStrings {
   statInProgress: string;
   statNeedsAttention: string;
   statRecentReports: string;
+  statusRequested: string;
+  statusScheduled: string;
+  statusConfirmed: string;
+  statusInProgress: string;
+  statusCompleted: string;
+  statusCancelled: string;
+  statusDraft: string;
+  statusSent: string;
+  statusDelivered: string;
+  statusFailed: string;
+  statusPending: string;
+  statusUnknown: string;
+  roleOwner: string;
+  roleManager: string;
+  roleStaff: string;
+  roleUnknown: string;
+  packagePasswordNotAccepted: string;
+  packageExportSignInRequired: string;
+  packageExportFailed: string;
+  packageImportNoFile: string;
+  packageImportCouldNotPickFile: string;
+  packageImportSignInRequired: string;
+  packageImportRevertFailed: string;
+  packageImportFailed: string;
+  packageJobBusy: string;
 }
 
 const EN: ShellStrings = {
@@ -470,6 +497,7 @@ const EN: ShellStrings = {
   newTime: 'New time',
   notifyPublishedTitle: 'Report published',
   notifySentTitle: 'Report sent',
+  notifyGenericBody: 'Open the app to see the details.',
   appearanceTitle: 'Appearance',
   theme: 'Theme',
   themeSystem: 'System',
@@ -579,6 +607,31 @@ const EN: ShellStrings = {
   statInProgress: 'IN PROGRESS',
   statNeedsAttention: 'NEEDS ATTENTION',
   statRecentReports: 'RECENT REPORTS',
+  statusRequested: 'Requested',
+  statusScheduled: 'Scheduled',
+  statusConfirmed: 'Confirmed',
+  statusInProgress: 'In progress',
+  statusCompleted: 'Completed',
+  statusCancelled: 'Cancelled',
+  statusDraft: 'Draft',
+  statusSent: 'Sent',
+  statusDelivered: 'Delivered',
+  statusFailed: 'Failed',
+  statusPending: 'Pending',
+  statusUnknown: 'Status unknown',
+  roleOwner: 'Owner',
+  roleManager: 'Manager',
+  roleStaff: 'Office staff',
+  roleUnknown: 'Team member',
+  packagePasswordNotAccepted: 'That password was not accepted. Check it and try again.',
+  packageExportSignInRequired: 'A password and an active sign-in are required.',
+  packageExportFailed: 'The export could not be completed. Try again.',
+  packageImportNoFile: 'Choose a package file first.',
+  packageImportCouldNotPickFile: 'The file could not be chosen. Try again.',
+  packageImportSignInRequired: 'Sign in again, then try the import again.',
+  packageImportRevertFailed: 'The import could not be undone. Try again.',
+  packageImportFailed: 'The import could not be completed. Try again.',
+  packageJobBusy: 'Another data package operation is already in progress. Wait for it to finish, then try again.',
 };
 
 const ES: ShellStrings = {
@@ -756,6 +809,7 @@ const ES: ShellStrings = {
   newTime: 'Nueva hora',
   notifyPublishedTitle: 'Informe publicado',
   notifySentTitle: 'Informe enviado',
+  notifyGenericBody: 'Abre la app para ver los detalles.',
   appearanceTitle: 'Apariencia',
   theme: 'Tema',
   themeSystem: 'Sistema',
@@ -865,13 +919,34 @@ const ES: ShellStrings = {
   statInProgress: 'EN CURSO',
   statNeedsAttention: 'REQUIERE ATENCIÓN',
   statRecentReports: 'INFORMES RECIENTES',
+  statusRequested: 'Solicitada',
+  statusScheduled: 'Programada',
+  statusConfirmed: 'Confirmada',
+  statusInProgress: 'En curso',
+  statusCompleted: 'Completada',
+  statusCancelled: 'Cancelada',
+  statusDraft: 'Borrador',
+  statusSent: 'Enviado',
+  statusDelivered: 'Entregado',
+  statusFailed: 'Falló',
+  statusPending: 'Pendiente',
+  statusUnknown: 'Estado desconocido',
+  roleOwner: 'Propietario',
+  roleManager: 'Gerente',
+  roleStaff: 'Personal de oficina',
+  roleUnknown: 'Miembro del equipo',
+  packagePasswordNotAccepted: 'Esa contraseña no fue aceptada. Revísela e inténtelo de nuevo.',
+  packageExportSignInRequired: 'Se requieren una contraseña y una sesión activa.',
+  packageExportFailed: 'No se pudo completar la exportación. Inténtelo de nuevo.',
+  packageImportNoFile: 'Primero elija un archivo de paquete.',
+  packageImportCouldNotPickFile: 'No se pudo elegir el archivo. Inténtelo de nuevo.',
+  packageImportSignInRequired: 'Inicie sesión de nuevo y vuelva a intentar la importación.',
+  packageImportRevertFailed: 'No se pudo deshacer la importación. Inténtelo de nuevo.',
+  packageImportFailed: 'No se pudo completar la importación. Inténtelo de nuevo.',
+  packageJobBusy: 'Otra operación de paquete de datos ya está en curso. Espere a que termine e inténtelo de nuevo.',
 };
 
 export const SHELL_STRINGS: Record<AppLanguage, ShellStrings> = { en: EN, es: ES };
-
-export function shellStrings(language: AppLanguage): ShellStrings {
-  return SHELL_STRINGS[language];
-}
 
 /** Fills `{name}` placeholders; an unknown placeholder is left as written. */
 export function fill(template: string, values: Record<string, string>): string {
@@ -886,4 +961,61 @@ export function useShellStrings(): ShellStrings {
 
 export function useAppearance() {
   return useSyncExternalStore(subscribeAppearance, getAppearance);
+}
+
+/**
+ * The role is server-supplied text; only a fixed localized label of ours
+ * ever reaches the screen, and an unknown role gets the fixed unknown label.
+ */
+export function localizedRoleLabel(role: string, strings: ShellStrings): string {
+  switch (role) {
+    case 'owner':
+      return strings.roleOwner;
+    case 'manager':
+      return strings.roleManager;
+    case 'inspector':
+      return strings.inspector;
+    case 'staff':
+      return strings.roleStaff;
+    default:
+      return strings.roleUnknown;
+  }
+}
+
+/** The localized label for a server status word; an unknown status gets the fixed unknown label, never the raw enum. */
+export function localizedStatusLabel(status: string, strings: ShellStrings): string {
+  switch (status) {
+    case '':
+      return '';
+    case 'requested':
+      return strings.statusRequested;
+    case 'scheduled':
+      return strings.statusScheduled;
+    case 'confirmed':
+      return strings.statusConfirmed;
+    case 'in_progress':
+      return strings.statusInProgress;
+    case 'completed':
+    case 'done':
+      return strings.statusCompleted;
+    case 'cancelled':
+    case 'canceled':
+      return strings.statusCancelled;
+    case 'draft':
+      return strings.statusDraft;
+    case 'published':
+      return strings.reportPublished;
+    case 'sent':
+      return strings.statusSent;
+    case 'delivered':
+      return strings.statusDelivered;
+    case 'failed':
+    case 'bounced':
+      return strings.statusFailed;
+    case 'pending':
+    case 'queued':
+      return strings.statusPending;
+    default:
+      return strings.statusUnknown;
+  }
 }

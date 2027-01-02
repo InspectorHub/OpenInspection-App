@@ -11,6 +11,7 @@ const ROOT = join(import.meta.dirname, '..');
 /** The only `src` modules the main process may import: pure code with no DOM, React or Capacitor behind it. */
 const ALLOWED_SRC_MODULES = new Set([
   'src/platform/db',
+  'src/platform/sql-catalog',
   'src/platform/schema',
   'src/platform/files-path',
   'src/platform/https-href',

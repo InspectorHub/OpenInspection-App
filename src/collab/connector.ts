@@ -32,7 +32,7 @@ const RETRY_AFTER_MAX_MS = 300_000;
 /** Sockets in a row that closed before they opened, without any sync in between, after which the server counts as unreachable. */
 const UNREACHABLE_AFTER = 5;
 /** Consecutive ticket refusals (401) tolerated before the connection stops trying on its own. */
-export const MAX_TICKET_REFUSALS = 3;
+const MAX_TICKET_REFUSALS = 3;
 
 const INSPECTION_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const TICKET_PATTERN = /^[A-Za-z0-9_-]{16,512}$/;
@@ -570,19 +570,21 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
         const state = backupStateOf(oldDoc);
         // Counted before anything is torn down: the discard notice names how many findings the copy held.
         const itemCount = countFindings(oldDoc);
-        let savedVector: Uint8Array | null = null;
+        let savedState: Uint8Array | null = null;
+        let backupFailureReported = false;
         let backedUpAt = 0;
         if (state !== null) {
           backedUpAt = clock.now();
           try {
             await saveRestoreBackup(deps.db, docName, state, backedUpAt);
-            savedVector = Y.encodeStateVectorFromUpdate(state);
+            savedState = state;
           } catch (error) {
             // Reported, not hidden: the copy is lost, and the storage behind it is failing.
+            backupFailureReported = true;
             report(error);
           }
           // Only a copy that was actually saved raises a notice.
-          if (savedVector !== null && !destroyed) {
+          if (savedState !== null && !destroyed) {
             // #478 (field-ui 0.12): name the discarded copy on the handle BEFORE the stack notice goes out, so
             // the editor's recovery notice — and the app dialog's decision to stay quiet for it — both see it.
             const notice: DiscardedCopyNotice = { kind: 'restore', atMs: backedUpAt, itemCount, backedUp: true };
@@ -615,15 +617,38 @@ export function createCollabConnector(deps: CollabConnectorDeps): NativeCollabCo
         persistence.whenSynced.then(undefined, failStorage);
         doc.on('update', forward);
         // Edits typed into the old document while it was being torn down are not in the first backup: save again
-        // (best-effort, overwriting the slot, under the same time the notice names). Residual: an edit applied
-        // during this last write is not in the backup.
-        if (savedVector !== null && !destroyed) {
-          const now = Y.encodeStateVector(oldDoc);
-          if (now.length !== savedVector.length || now.some((b, i) => b !== savedVector[i])) {
+        // (best-effort, overwriting the slot, under the same time the notice names). This also covers a document
+        // that was empty when the restore began (no first backup) and a first backup write that failed: whatever
+        // the old document holds now is saved before it is destroyed. Residual: an edit applied during this last
+        // write is not in the backup.
+        if (!destroyed) {
+          const lateState = backupStateOf(oldDoc);
+          // The whole encoded state is compared, not the state vector: a deletion typed during teardown grows
+          // only the delete set, which no state vector carries, so a vector comparison would call the document
+          // unchanged and the backup would keep the deleted finding.
+          const differs =
+            savedState === null || lateState === null || lateState.length !== savedState.length || lateState.some((b, i) => b !== savedState?.[i]);
+          if (lateState !== null && differs) {
+            const at = backedUpAt === 0 ? clock.now() : backedUpAt;
             try {
-              await saveRestoreBackup(deps.db, docName, Y.encodeStateAsUpdate(oldDoc), backedUpAt);
-            } catch {
-              // The first backup stands.
+              await saveRestoreBackup(deps.db, docName, lateState, at);
+              if (savedState === null && !destroyed) {
+                // No copy was saved (or announced) before the teardown, so this one raises the notice itself.
+                const notice: DiscardedCopyNotice = { kind: 'restore', atMs: at, itemCount: countFindings(oldDoc), backedUp: true };
+                discarded = notice;
+                notify(() => opts.onDiscarded?.(notice));
+                try {
+                  deps.onRestoreBackup?.({ inspectionId, backedUpAt: at });
+                } catch {
+                  // A failing listener must not change what the connection does.
+                }
+              }
+            } catch (error) {
+              // The first backup, if any, stands. When there is none — the document was empty at the frame and
+              // this late write was the only copy — the failure is reported like the first write's, unless that
+              // failure was already reported: the old document is destroyed either way, with no backup and no
+              // notice, so silence would lose the edit without a word.
+              if (savedState === null && !backupFailureReported) report(error);
             }
           }
         }

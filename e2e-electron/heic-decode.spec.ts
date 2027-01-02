@@ -48,7 +48,7 @@ test('CI helper executable starts and rejects invalid protocol input without req
 test('real Electron IPC passes non-HEIF bytes to the helper and returns the closed unsupported code', async () => {
   const reply = await page.evaluate(async () => {
     const bridge = (window as unknown as { oiDesktop: DesktopBridge }).oiDesktop;
-    return bridge.media.decodeHeic({ bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]).buffer, maxLongEdge: 32 });
+    return bridge.media.decodeHeic!({ bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]).buffer, maxLongEdge: 32 });
   });
   expect(reply satisfies DecodeHeicReply).toEqual({ ok: false, code: 'UNSUPPORTED' });
 });
@@ -56,6 +56,6 @@ test('real Electron IPC passes non-HEIF bytes to the helper and returns the clos
 test('main process rejects malformed request bounds before helper execution', async () => {
   await expect(page.evaluate(async () => {
     const bridge = (window as unknown as { oiDesktop: DesktopBridge }).oiDesktop;
-    return bridge.media.decodeHeic({ bytes: Uint8Array.of(1).buffer, maxLongEdge: 1.5 });
+    return bridge.media.decodeHeic!({ bytes: Uint8Array.of(1).buffer, maxLongEdge: 1.5 });
   })).rejects.toThrow(/invalid-argument/);
 });

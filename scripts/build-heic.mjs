@@ -15,7 +15,11 @@ const ROOT = resolve(import.meta.dirname, '..');
 
 export const HEIC_TARGETS = { helper: 'scripts/build-heic-helper.ps1', e2e: 'scripts/build-e2e-heic-helper.ps1' };
 
-/** The argv to run for a target, or null for an unknown target. */
+/** The argv to run for a target, or null for an unknown target.
+ * @param {string} target
+ * @param {string[]} [rest]
+ * @returns {string[] | null}
+ */
 export function heicPlan(target, rest = []) {
   const script = HEIC_TARGETS[target];
   if (script === undefined) return null;

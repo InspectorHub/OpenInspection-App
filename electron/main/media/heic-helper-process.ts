@@ -25,6 +25,9 @@ export const createExecFileHelperSpawner = (): HelperSpawner => ({
       onExit(listener) {
         child.once('close', (code, signal) => listener(code, signal));
       },
+      onError(listener) {
+        child.once('error', () => listener());
+      },
       kill() {
         if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
       },

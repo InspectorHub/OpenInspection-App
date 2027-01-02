@@ -2,6 +2,7 @@ import { registerPlugin } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import type { ClientPlatform } from '../app/compose';
 import type { KeyValue } from './kv';
+import type { SecureStore } from './secure-store';
 import { createPush, type PushPort } from './push';
 
 /**
@@ -18,11 +19,11 @@ interface PushConfigPlugin {
 
 const PushConfig = registerPlugin<PushConfigPlugin>('PushConfig');
 
-/** Thin real-plugin wiring. The kv remembers the token across restarts for sign-out. */
-export function createRealPush(platform: ClientPlatform, kv?: KeyValue): PushPort {
+/** Thin real-plugin wiring. The secure store remembers the token across restarts for sign-out; the kv is only the legacy copy to migrate away from. */
+export function createRealPush(platform: ClientPlatform, store?: SecureStore, legacyKv?: KeyValue): PushPort {
   const gate =
     platform === 'android'
       ? async (): Promise<boolean> => (await PushConfig.isConfigured()).configured === true
       : undefined;
-  return createPush(PushNotifications, platform, kv, gate);
+  return createPush(PushNotifications, platform, store, gate, legacyKv);
 }

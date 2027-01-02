@@ -45,14 +45,14 @@ export interface ReplayProgress {
   waiting: number;
 }
 
-export const DEFAULT_FALLBACK_INTERVAL_MS = 300_000;
+const DEFAULT_FALLBACK_INTERVAL_MS = 300_000;
 export const MIN_RETRY_DELAY_MS = 1000;
-export const MAX_RETRY_DELAY_MS = 86_400_000;
+const MAX_RETRY_DELAY_MS = 86_400_000;
 /** The longest a server-given Retry-After is honoured. */
 export const MAX_RETRY_AFTER_MS = 3_600_000;
 /** First wait after a 403/404 on an inspection-bound write; doubles up to an hour. A still-visible inspection is asked again slowly, never abandoned. */
 export const TARGET_CHECK_BASE_MS = 30_000;
-export const IN_FLIGHT_RETRY_MS = 2000;
+const IN_FLIGHT_RETRY_MS = 2000;
 /** Answers the replay reads are small JSON envelopes; a larger one is not the server's. */
 export const RESPONSE_MAX_BYTES = 262_144;
 /** Heads read per page. Only sendable heads are paged, so a pile of failed or waiting ones cannot push a healthy line out of the window. */

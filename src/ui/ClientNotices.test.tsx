@@ -214,7 +214,7 @@ describe('UpdateRecommended', () => {
     const user = userEvent.setup();
     const dismiss = screen.getByRole('button', { name: 'Dismiss update notice' });
     expect(dismiss.className).toContain('min-h-11');
-    await user.click(screen.getByRole('button', { name: 'Update' }));
+    await user.click(screen.getByRole('button', { name: 'Download update' }));
     expect(openExternal).toHaveBeenCalledWith(APK);
     expect(onDismiss).not.toHaveBeenCalled();
     await user.click(dismiss);
@@ -268,8 +268,15 @@ describe('UpdateRecommended', () => {
 
   it('without a usable address only Dismiss is offered', () => {
     render(<UpdateRecommended platform="android" downloadUrl="http://downloads.example.test/app.apk" openExternal={vi.fn()} onDismiss={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download update' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Dismiss update notice' })).toBeInTheDocument();
+  });
+
+  it('a link that cannot be opened is said so, like the required panel', async () => {
+    const openExternal = vi.fn(() => Promise.reject(new Error('no browser')));
+    render(<UpdateRecommended platform="android" downloadUrl={APK} openExternal={openExternal} onDismiss={vi.fn()} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Download update' }));
+    expect(await screen.findByText(/could not be opened/i)).toBeInTheDocument();
   });
 });
 

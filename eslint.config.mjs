@@ -10,20 +10,40 @@ import tseslint from 'typescript-eslint';
  * without changing this file's shape.
  */
 export default tseslint.config(
-  // Build output is generated; the bundled disable comments inside it
-  // reference rules this config does not define for those files.
-  { ignores: ['dist/**', 'dist-electron/**'] },
+  // Build output and generated trees are not ours to lint; the bundled
+  // disable comments inside them reference rules this config does not define
+  // for those files. `npm run lint` runs `eslint .`, so this list is what
+  // keeps the whole-tree scan on the tracked sources (Electron, both e2e
+  // trees, the root configs and the Maestro script included).
+  {
+    ignores: [
+      'dist/**',
+      'dist-electron/**',
+      'test-results/**',
+      'release-win/**',
+      'android/app/build/**',
+      'android/build/**',
+      'android/.gradle/**',
+      'android/capacitor-cordova-android-plugins/**',
+      'android/app/src/main/assets/public/**',
+      'ios/App/Pods/**',
+      'ios/App/App/public/**',
+      'ios/DerivedData/**',
+    ],
+  },
   {
     files: ['**/*.ts', '**/*.tsx'],
     languageOptions: { parser: tseslint.parser },
     plugins: { '@typescript-eslint': tseslint.plugin },
     rules: {
       'no-unused-vars': 'off',
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      // A leading underscore names a deliberately unused binding: an argument,
+      // a destructured key being omitted, or a loop variable only counted.
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
   {
-    files: ['scripts/**/*.mjs', 'scripts/**/*.js'],
+    files: ['**/*.mjs', '**/*.js'],
     rules: {
       'no-unused-vars': 'error',
     },

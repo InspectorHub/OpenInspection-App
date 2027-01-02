@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiOutcome } from '../../field/api-client';
 import { makePackage } from '../../offline/test-support/import-fixtures';
 import { ok, refused, runToResult } from '../test-support/import-test-kit';
-import { bannedWordsIn } from './result-model';
+import { bannedWordsIn } from './result-test-support';
 
 configure({ asyncUtilTimeout: 5000 });
 afterEach(cleanup);

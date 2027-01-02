@@ -38,6 +38,9 @@ const COMMANDS = new Set([
 /** The golden flows also use Maestro's retry, media, script and screenshot commands; the ordered emulator run does not. */
 const GOLDEN_COMMANDS = new Set([...COMMANDS, 'retry', 'runScript', 'takeScreenshot']);
 
+/** The iOS flows also use Maestro's retry; they run no script and take no screenshot. */
+const IOS_COMMANDS = new Set([...COMMANDS, 'retry']);
+
 /**
  * Where the text of a golden flow may come from besides this repository's `src`: the shared field-ui library (the editor and its photo
  * strip are drawn by it), the fake engine's fixture data (an address, an item name), and the Android system itself (the photo picker).
@@ -115,7 +118,12 @@ function selectors(body: readonly string[]): string[] {
     if (/^\s*-?\s*inputText:/.test(line)) continue;
     // A tap by screen position (point: "50%,78%") names no text.
     if (/^\s*point:/.test(line)) continue;
-    for (const match of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) found.push(match[1] ?? '');
+    for (const match of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
+      // A selector that is only an environment reference ("${SERVER_URL}") waits for a
+      // value the caller supplies, not for text the app owns.
+      if (/^\$\{[A-Z][A-Z0-9_]*\}$/.test(match[1] ?? '')) continue;
+      found.push(match[1] ?? '');
+    }
   }
   return found;
 }
@@ -212,16 +220,11 @@ describe('the Maestro flows', () => {
 });
 
 /**
- * `maestro/golden/` holds the golden flows of the regression strategy (G1 to G8). They are NOT part of the ordered emulator run
- * above: each starts from a clean, running app and signs in through the fake engine, so it needs a development bundle. They are
- * held to the same rules: the shape Maestro expects, the real app id, texts that exist in the app, and no credential.
+ * Where golden and iOS flow text may come from besides the app source. Shared by both
+ * describes: the iOS flows are the same G5 journey on the simulator.
  */
-describe('the golden Maestro flows', () => {
-  const goldenDir = join(FLOW_DIR, 'golden');
-  const names = readdirSync(goldenDir).filter((name) => name.endsWith('.yaml')).sort();
-  const flows = new Map(names.map((name) => [name, readFileSync(join(goldenDir, name), 'utf8')]));
-  const source = appSource();
-  const origins: Origins = {
+function goldenOrigins(): Origins {
+  return {
     extra: [...readdirSync(join(ROOT, 'node_modules', '@inspectorhub', 'field-ui', 'dist')).filter((name) => name.endsWith('.js')).sort().map((name) => readFileSync(join(ROOT, 'node_modules', '@inspectorhub', 'field-ui', 'dist', name), 'utf8')), readFileSync(join(ROOT, 'e2e', 'fake-engine', 'engine.ts'), 'utf8')].join('\n').replaceAll('&apos;', "'"),
     ignoreCase: true,
     // The work list row is named "Open <address>", the item row "<rating letter> <item name>", and the count is a plural: the parts exist, the whole does not.
@@ -233,6 +236,19 @@ describe('the golden Maestro flows', () => {
       'Nothing changed since version 3, so nothing was published and no notices were sent.': ['Nothing changed since version', ', so nothing was published and no notices were sent'] },
     system: new Set(['Photo taken on']), // the content description of a tile in the Android system photo picker
   };
+}
+
+/**
+ * `maestro/golden/` holds the golden flows of the regression strategy (G1 to G8). They are NOT part of the ordered emulator run
+ * above: each starts from a clean, running app and signs in through the fake engine, so it needs a development bundle. They are
+ * held to the same rules: the shape Maestro expects, the real app id, texts that exist in the app, and no credential.
+ */
+describe('the golden Maestro flows', () => {
+  const goldenDir = join(FLOW_DIR, 'golden');
+  const names = readdirSync(goldenDir).filter((name) => name.endsWith('.yaml')).sort();
+  const flows = new Map(names.map((name) => [name, readFileSync(join(goldenDir, name), 'utf8')]));
+  const source = appSource();
+  const origins = goldenOrigins();
 
   it('finds the golden flows, and the ordered emulator run does not include them', () => {
     expect(names).toEqual(['g2-controlled-sign-in.yaml', 'g3-a-offline-photo.yaml', 'g3-b-after-restart.yaml', 'g5-a-published-report.yaml', 'g5-b-republish-with-notice.yaml']);
@@ -263,6 +279,57 @@ describe('the golden Maestro flows', () => {
   });
 
   it('no golden flow holds a credential: typed text is an environment reference only', () => {
+    for (const [name, text] of flows) expect({ name, problems: credentialProblems(text) }).toEqual({ name, problems: [] });
+  });
+});
+
+/**
+ * `maestro/ios/` holds the iOS simulator flows: the G5 published-report journey in two
+ * parts plus the sign-in flow part A runs. scripts/ios-simulator-published.sh runs them
+ * in the required ios-simulator-published job, so they are held to the same rules as the
+ * golden flows: shape, the real app id, texts that exist, and no credential. Typed text
+ * and waited-for values arrive as flow environment (SERVER_URL, SUMMARY), never literals.
+ */
+describe('the iOS Maestro flows', () => {
+  const iosDir = join(FLOW_DIR, 'ios');
+  const names = readdirSync(iosDir).filter((name) => name.endsWith('.yaml')).sort();
+  const flows = new Map(names.map((name) => [name, readFileSync(join(iosDir, name), 'utf8')]));
+  const source = appSource();
+  const origins = goldenOrigins();
+
+  it('finds the iOS flows, and the published-report script runs the two G5 parts', () => {
+    expect(names).toEqual(['g5-a-published-report.yaml', 'g5-b-republish-with-notice.yaml', 'sign-in.yaml']);
+    const runner = readFileSync(join(ROOT, 'scripts', 'ios-simulator-published.sh'), 'utf8');
+    // The filenames also appear in the runner's comments, so match the
+    // actual run_maestro_flow invocations, in run order (part B continues
+    // from the screen part A left).
+    const invocations = [...runner.matchAll(/^run_maestro_flow\s+"([^"]+)"\s+"\$FLOWS\/([^"]+)"/gm)].map((match) => match[2]);
+    expect(invocations).toEqual(['g5-a-published-report.yaml', 'g5-b-republish-with-notice.yaml']);
+    // Part A runs the sign-in flow by name; the file it names must be the one beside it.
+    expect(flows.get('g5-a-published-report.yaml')).toContain('file: sign-in.yaml');
+  });
+
+  it('every iOS flow has the shape Maestro expects and targets the shipped app id', () => {
+    for (const [name, text] of flows) {
+      const { parsed, problems } = inspect(text, IOS_COMMANDS);
+      expect({ name, problems }).toEqual({ name, problems: [] });
+      expect(parsed?.appId, name).toBe('io.inspectorhub.app');
+    }
+  });
+
+  it('every text an iOS flow taps or waits for exists in the app source, the field-ui library or the fixture data', () => {
+    for (const [name, text] of flows) expect({ name, missing: missingFromApp(text, source, origins, IOS_COMMANDS) }).toEqual({ name, missing: [] });
+  });
+
+  it('the checker catches a renamed text and a credential in an iOS flow (positive controls)', () => {
+    const flow = flows.get('sign-in.yaml') ?? '';
+    expect(missingFromApp(flow, source, origins, IOS_COMMANDS)).toEqual([]);
+    expect(missingFromApp(flow.replace('"Choose your server"', '"Pick your server"'), source, origins, IOS_COMMANDS).length).toBeGreaterThan(0);
+    expect(inspect(flow.replace('- tapOn: "Continue"', '- tapTheOn: "Continue"'), IOS_COMMANDS).problems).toContain('unknown command tapTheOn');
+    expect(credentialProblems(flow.replace('- inputText: "${SERVER_URL}"', '- inputText: "https://example.com"')).length).toBeGreaterThan(0);
+  });
+
+  it('no iOS flow holds a credential: typed text is an environment reference only', () => {
     for (const [name, text] of flows) expect({ name, problems: credentialProblems(text) }).toEqual({ name, problems: [] });
   });
 });

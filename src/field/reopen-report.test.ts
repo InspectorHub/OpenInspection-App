@@ -35,9 +35,9 @@ describe('reopen a published report ("Edit and republish")', () => {
     expect(t.after.calls).toEqual([]);
   });
 
-  it('a refusal shows the server sentence and refreshes nothing', async () => {
+  it('a refusal shows the fixed sentence and refreshes nothing', async () => {
     const t = setup(true, reply(400, { success: false, error: { code: 'BAD_REQUEST', message: 'Only a published report can be edited again.' } }));
-    expect(await t.run()).toEqual({ ok: false, error: 'Only a published report can be edited again.' });
+    expect(await t.run()).toEqual({ ok: false, error: MESSAGES.reopenFailed });
     expect(t.after.calls).toEqual([]);
   });
 

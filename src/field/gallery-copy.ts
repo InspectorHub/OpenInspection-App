@@ -8,6 +8,8 @@ type Photo = Extract<PendingMediaRecord, { kind: 'photo' }>;
 export interface GallerySetting {
   get(): Promise<boolean>;
   set(value: boolean): Promise<void>;
+  /** Back to the never-asked default (clear-local-data): the next account does not inherit the opt-in. */
+  reset(): Promise<void>;
 }
 
 export const GALLERY_SETTING_KEY = 'save_photos_to_gallery';
@@ -16,6 +18,7 @@ export function createGallerySetting(kv: KeyValue): GallerySetting {
   return {
     get: async () => (await kv.get(GALLERY_SETTING_KEY).catch(() => null)) === '1',
     set: (value) => kv.set(GALLERY_SETTING_KEY, value ? '1' : '0'),
+    reset: () => kv.remove(GALLERY_SETTING_KEY),
   };
 }
 

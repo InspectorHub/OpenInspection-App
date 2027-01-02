@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createMediaStore } from '../media/store';
 import { photoRecord } from '../media/test-support/fakes';
+import { videoRecord } from '../media/test-support/video-fakes';
 import { enqueue } from '../offline/outbox';
 import { ALICE } from '../offline/test-support/replay-world';
 import { jsonReply, NOW } from '../offline/test-support/package-world';
@@ -33,6 +34,20 @@ async function holdGone(w: StackWorld): Promise<void> {
 }
 
 const rowsLeft = async (w: StackWorld): Promise<string[]> => (await w.replay.db.query<{ inspection_id: string }>('SELECT inspection_id FROM work_package')).map((r) => r.inspection_id);
+
+const VIDEO_KEY = 'tenant-1/inspections/insp-1/videos/media-1.mp4';
+
+/** The server side of one clip upload, and the clip itself stored on the device. */
+async function seedVideo(w: StackWorld): Promise<void> {
+  w.pkg.overrides.set('/api/inspections/insp-1/media/video/create-upload', () =>
+    jsonReply(200, { success: true, data: { uploadURL: '/api/public/uploads/video?token=vtoken0001.vsignature0001', provider: 'r2', ref: { provider: 'r2', mediaId: 'media-1', r2Key: VIDEO_KEY } } }),
+  );
+  w.pkg.overrides.set('/api/inspections/insp-1/media/video/finalize', () =>
+    jsonReply(200, { success: true, data: { poolId: 'pool-1', streamUid: null, durationSec: null, readyToStream: true } }),
+  );
+  const seeding = createMediaStore({ db: w.replay.db, files: w.files, isBlocked: neverBlocked });
+  await seeding.putVideo(videoRecord('v1', { inspectionId: 'insp-1' }));
+}
 
 describe('a server without the check for removed inspections (contract below 2)', () => {
   it('control: a server that has it is asked, and the missing inspection is found', async () => {
@@ -213,6 +228,69 @@ describe('the look at the contract does not hold the local sweeps back', () => {
     await stack.settled();
     await stack.idle();
     expect(paths(w).some((p) => p.endsWith('/media/upload-url'))).toBe(true);
+    await stack.stop();
+  });
+
+  it('an editor binding its video resolver while the look is waiting wakes no upload; startup then runs with it bound', async () => {
+    const w = await createStackWorld();
+    w.pkg.overrides.set('/api/inspections/insp-1/media/upload-url', () =>
+      jsonReply(200, { success: true, data: { url: '/api/public/uploads/photo?token=payload0001.signature0001', key: 'tenant-1/inspections/insp-1/photos/p1.jpg', expiresAt: 9_999_999_999_999 } }),
+    );
+    const seeding = createMediaStore({ db: w.replay.db, files: w.files, isBlocked: neverBlocked });
+    await seeding.put(photoRecord('p1', { inspectionId: 'insp-1' }));
+    // A clip too: only a video row makes reconciliation call the bound resolver,
+    // so a photo alone would leave the binding itself unexercised.
+    await seedVideo(w);
+    let release: () => void = () => undefined;
+    const stack = w.make({ beforeLaunch: () => new Promise<void>((resolve) => (release = resolve)) });
+    stack.start();
+    await flush(800);
+    // The editor opens before launch finishes and binds the real document step.
+    const resolveVideo = vi.fn(() => Promise.resolve('resolved' as const));
+    stack.resolveVideo?.bind(resolveVideo);
+    await flush(800);
+    expect(w.plugin.starts).toEqual([]);
+    expect(resolveVideo).not.toHaveBeenCalled();
+    expect(paths(w).some((p) => p.endsWith('/media/upload-url'))).toBe(false);
+    release();
+    await stack.settled();
+    await stack.idle();
+    expect(paths(w).some((p) => p.endsWith('/media/upload-url'))).toBe(true);
+    expect(paths(w)).toContain('POST /api/inspections/insp-1/media/video/create-upload');
+    expect(paths(w)).toContain('POST /api/inspections/insp-1/media/video/finalize');
+    expect(resolveVideo).toHaveBeenCalledTimes(1);
+    expect(resolveVideo).toHaveBeenCalledWith('insp-1', 'v1', { provider: 'r2', mediaId: 'media-1', r2Key: VIDEO_KEY });
+    await stack.stop();
+  });
+
+  it('a clip a pre-start run left in the missing backoff is rechecked at media startup once the editor has bound', async () => {
+    const w = await createStackWorld();
+    await seedVideo(w);
+    let release: () => void = () => undefined;
+    const stack = w.make({ beforeLaunch: () => new Promise<void>((resolve) => (release = resolve)) });
+    stack.start();
+    await flush(800);
+    // A manual retry can run the reconciler before media startup; with no
+    // resolver bound yet the uploaded clip answers `missing` and backs off.
+    stack.mediaReconciler.trigger();
+    await stack.mediaReconciler.idle();
+    expect(stack.mediaReconciler.countUnreferenced()).toBe(1);
+    // The editor binds before media starts: no wake may run yet, but the
+    // recheck must not be dropped with the early return.
+    const resolveVideo = vi.fn(() => Promise.resolve('resolved' as const));
+    stack.resolveVideo?.bind(resolveVideo);
+    await flush(800);
+    expect(resolveVideo).not.toHaveBeenCalled();
+    release();
+    await stack.settled();
+    await stack.idle();
+    // Startup performed the remembered recheck instead of respecting the
+    // stale backoff: the bound resolver ran and the clip is finished.
+    expect(resolveVideo).toHaveBeenCalledTimes(1);
+    expect(resolveVideo).toHaveBeenCalledWith('insp-1', 'v1', { provider: 'r2', mediaId: 'media-1', r2Key: VIDEO_KEY });
+    expect(stack.mediaReconciler.countUnreferenced()).toBe(0);
+    const mediaRows = await w.replay.db.query<{ pending_id: string }>('SELECT pending_id FROM media');
+    expect(mediaRows).toEqual([]);
     await stack.stop();
   });
 

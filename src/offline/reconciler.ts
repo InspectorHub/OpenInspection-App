@@ -117,11 +117,11 @@ export interface Reconciler {
   readonly last: ReconcileOutcome;
 }
 
-export const DEFAULT_RECONCILER_FALLBACK_MS = 600_000;
+const DEFAULT_RECONCILER_FALLBACK_MS = 600_000;
 const MIN_TIMER_MS = 1000;
 const MAX_TIMER_MS = 86_400_000;
-export const HOLD_BASE_MS = 30_000;
-export const HOLD_BUSY_BASE_MS = 5_000;
+const HOLD_BASE_MS = 30_000;
+const HOLD_BUSY_BASE_MS = 5_000;
 export const HOLD_MAX_MS = 3_600_000;
 
 /** Reasons that say something changed, so they are not held back by a hold. */

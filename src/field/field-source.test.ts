@@ -15,6 +15,7 @@ const FORBIDDEN: [string, RegExp][] = [
   ['a type escape', /\bas any\b|<any>/],
   ['a leftover marker', /\b(?:TODO|FIXME)\b/],
   ['a skipped test', /\.skip\(|\bxit\(|\bxdescribe\(/],
+  ['server-written error text', /serverMessage|error\.message/],
 ];
 
 export function violations(source: string): string[] {

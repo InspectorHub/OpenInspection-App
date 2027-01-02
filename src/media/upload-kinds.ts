@@ -35,7 +35,7 @@ export function failure(code: UploadFailureCode, options: { retryable: boolean; 
 }
 
 /** The longest a server's Retry-After may hold a retry. */
-export const MAX_RETRY_AFTER_MS = 300_000;
+const MAX_RETRY_AFTER_MS = 300_000;
 
 export function clampRetryAfter(ms: number | null): number | null {
   return ms === null ? null : Math.max(0, Math.min(ms, MAX_RETRY_AFTER_MS));
@@ -48,7 +48,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 const MAX_URL_LENGTH = 4096;
 const UPLOAD_TOKEN_PATTERN = /^[A-Za-z0-9_-]{8,2048}\.[A-Za-z0-9_-]{8,512}$/;
 /** Whitespace, control characters, DEL and backslash: a url containing one is refused before it is parsed. */
-export const UNSAFE_URL_CHARACTERS = /[\u0000- \u007f\\]/;
+const UNSAFE_URL_CHARACTERS = /[\u0000- \u007f\\]/;
 
 /** True when `raw` is a string that may be parsed as a url at all: not empty, not oversized, free of the unsafe characters. */
 export function isParseableUrlText(raw: unknown): raw is string {

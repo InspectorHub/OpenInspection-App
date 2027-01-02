@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import type { KeyValue } from '../platform/kv';
 import { chooseLanguage, chooseTheme, type AppLanguage, type ThemePreference } from './appearance';
 import { useAppearance, useShellStrings } from './shell-strings';
+import { trapTabKey } from './modal-trap';
 import type { WorkbenchTab } from './TabBar';
 
 export interface MobileDrawerProps {
@@ -53,18 +54,26 @@ export function MobileDrawer({
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnRef = useRef<Element | null>(null);
+  const drawerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!open) return;
     returnRef.current = document.activeElement;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
+      // Another modal stacked over the drawer (the notification prompt, a
+      // confirm) owns the keyboard while it is up: trapping Tab here would
+      // pull focus behind it, and Escape is that layer's to answer.
+      const stacked = [...document.querySelectorAll('[aria-modal="true"]')].some((element) => element !== drawerRef.current);
+      if (stacked) return;
       if (event.key === 'Escape') onClose();
+      else trapTabKey(drawerRef.current, event);
     };
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      if (returnRef.current instanceof HTMLElement) returnRef.current.focus();
+      const active = document.activeElement;
+      if ((active === null || active === document.body || drawerRef.current?.contains(active)) && returnRef.current instanceof HTMLElement && returnRef.current.isConnected) returnRef.current.focus();
     };
   }, [open, onClose]);
 
@@ -80,6 +89,7 @@ export function MobileDrawer({
     <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
       <div className="absolute inset-0 bg-ih-backdrop" onClick={onClose} aria-hidden="true" />
       <aside
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

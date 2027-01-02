@@ -1,7 +1,7 @@
 import type { CommandResult, FieldCommand } from '@inspectorhub/field-ui';
 import { apiPath, templatePath, type Api, type ApiOutcome } from './api-client';
 import { executeCompliance, executeUnit } from './commands-online-units';
-import { bodyData, isRec, isSuccess, plain, problemResult, serverMessage } from './commands-shared';
+import { bodyData, isRec, isSuccess, plain, problemResult, refusalSentence } from './commands-shared';
 import { MESSAGES, failure, needsConnectionResult } from './messages';
 
 /**
@@ -60,8 +60,8 @@ async function publish(deps: OnlineDeps, id: string, cmd: Extract<FieldCommand, 
     const unchanged = bodyData(res.json)?.unchangedSinceVersion;
     return { ok: true, data: { unchangedSinceVersion: typeof unchanged === 'number' ? unchanged : null } };
   }
-  // A precondition failure ("must be completed before publishing") is something the inspector has to read.
-  return failure(serverMessage(res.json) ?? (res.status === 403 ? MESSAGES.forbidden : MESSAGES.publishFailed));
+  // A precondition failure gets the fixed publish sentence for its code/status, never the server's own words.
+  return failure(refusalSentence(res.json, res.status, MESSAGES.publishFailed));
 }
 
 async function autofill(deps: OnlineDeps, id: string, addressString: string): Promise<CommandResult<unknown>> {
@@ -160,7 +160,7 @@ async function setFollowup(deps: OnlineDeps, id: string, cmd: Extract<FieldComma
   // 501 is collaboration switched off: the field is unavailable here, not momentarily failing.
   if (res.status === 501) return failure(MESSAGES.followupNeedsLiveEditing);
   if (isRec(res.json) && res.json.reason === 'ambiguous') return failure(MESSAGES.followupAmbiguous);
-  return failure(serverMessage(res.json) ?? MESSAGES.followupNotSaved);
+  return failure(refusalSentence(res.json, res.status, MESSAGES.followupNotSaved));
 }
 
 async function addStatutoryInstance(deps: OnlineDeps, id: string, cmd: Extract<FieldCommand, { type: 'add-statutory-instance' }>, key: string | undefined): Promise<CommandResult<unknown>> {
@@ -170,9 +170,7 @@ async function addStatutoryInstance(deps: OnlineDeps, id: string, cmd: Extract<F
     json: { groupId: cmd.groupId, index: cmd.index, fields: cmd.fields },
     ...(key === undefined ? {} : { idempotencyKey: key }),
   });
-  const result = plain(res, true);
-  // The one refusal this raises names a slot the form prints, which the person needs to read.
-  return !result.ok && result.error === undefined && res.kind === 'response' ? failure(MESSAGES.instanceNotRecorded) : result;
+  return plain(res, MESSAGES.instanceNotRecorded);
 }
 
 /** Saves the settings sheet's change. The patch is already sanitised; an empty one is the caller's no-op. */

@@ -1,7 +1,7 @@
 import { safeClientHeaders } from '../auth/client-headers';
 import { AuthError } from '../auth/errors';
 import type { Http, HttpResponse } from '../auth/http';
-import { parseServerUrl } from '../auth/server-config';
+import { parseServerUrl, writeDeviceState } from '../auth/server-config';
 import { backoffMs, type TokenManager } from '../auth/tokens';
 import { realTimers, type TimerPort } from '../collab/timers';
 import type { Clock } from '../platform/clock';
@@ -53,7 +53,7 @@ import {
   type JsonLimits,
 } from './resources';
 
-export { DEFAULT_SYNC_DAYS, MAX_SYNC_DAYS, MIN_SYNC_DAYS, clampSyncDays, readPackageStates, readSyncDays, REFRESH_ERROR_CODES } from './package-targets';
+export { DEFAULT_SYNC_DAYS, clampSyncDays, readPackageStates, readSyncDays } from './package-targets';
 export type { PackageState, RefreshErrorCode } from './package-targets';
 
 /**
@@ -149,14 +149,14 @@ export const DEFAULT_REFRESH_LIMITS: RefreshLimits = {
 };
 
 /** Requests in flight at once, for the whole run. The engine's free tier is the reason; a caller cannot raise it. */
-export const MAX_CONCURRENCY = 3;
+const MAX_CONCURRENCY = 3;
 
 const TAG_PULL_CURSOR_PREFIX = 'item_tags_pull_cursor:';
 
 function tagPullCursorKey(account: string): string {
   return `${TAG_PULL_CURSOR_PREFIX}${account}`;
 }
-export const DEFAULT_FALLBACK_INTERVAL_MS = 600_000;
+const DEFAULT_FALLBACK_INTERVAL_MS = 600_000;
 const MIN_WAIT_MS = 1000;
 const LEASE_BUSY_RETRY_BASE_MS = 2000;
 const LEASE_BUSY_RETRY_SPAN_MS = 3000;
@@ -668,7 +668,16 @@ export function createWorkPackageRefresher(deps: RefresherDeps): WorkPackageRefr
       stage(staged, path, answer, now);
       stagedBytes += utf8Length(answer.text);
     }
-    if (run.replaceOnly && !(await mayGrow(run, GLOBAL_PACKAGE_ID, stagedBytes))) return;
+    if (run.replaceOnly) {
+      let fits: boolean;
+      try {
+        fits = await mayGrow(run, GLOBAL_PACKAGE_ID, stagedBytes);
+      } catch (error) {
+        report(error);
+        return;
+      }
+      if (!fits) return;
+    }
     const blocked = await gate(run, false);
     if (blocked !== null) {
       halt(run, blocked);
@@ -739,7 +748,7 @@ export function createWorkPackageRefresher(deps: RefresherDeps): WorkPackageRefr
     if (row === null || !isRefreshable(row, run.account)) return;
     if ((await gate(run, false)) !== null) return;
     await mergeFromServer(deps.db, run.key, id, tags, deps.clock.now());
-    await deps.db.run('INSERT OR REPLACE INTO device_state (key, value) VALUES (?, ?)', [tagPullCursorKey(run.key), id]);
+    await writeDeviceState(deps.db, tagPullCursorKey(run.key), id);
   }
 
   async function evict(run: Run): Promise<number> {
@@ -820,7 +829,19 @@ export function createWorkPackageRefresher(deps: RefresherDeps): WorkPackageRefr
         const target = queue[next];
         next += 1;
         if (target === undefined) return;
-        await refreshOne(run, target);
+        try {
+          await refreshOne(run, target);
+        } catch (error) {
+          // One target's storage failure (the package-row read, the growth check) must not reject the pool:
+          // siblings still running would keep mutating the cache after the lease was released and the summary
+          // was reported. Count this target failed and let every worker finish before the run ends.
+          report(error);
+          try {
+            await fail(run, target.id, 'storage_failed');
+          } catch {
+            // The failure is already counted by `fail` before it writes; a second storage failure changes nothing.
+          }
+        }
         done += 1;
         emitProgress({ done, total });
       }
@@ -880,7 +901,16 @@ export function createWorkPackageRefresher(deps: RefresherDeps): WorkPackageRefr
       const outcome = await withLease(deps.db, SYNC_LEASE, leaseOptions, async (lease) => {
         const live: Run = { ...base, lease };
         try {
-          await refreshOne(live, { id: inspectionId, scheduledAt: null, completed: false, pinned: false, today: false, listed: false });
+          try {
+            await refreshOne(live, { id: inspectionId, scheduledAt: null, completed: false, pinned: false, today: false, listed: false });
+          } catch (error) {
+            report(error);
+            try {
+              await fail(live, inspectionId, 'storage_failed');
+            } catch {
+              // Counted already; see the pool worker.
+            }
+          }
           if (live.halted === null) await pullTags(live);
         } finally {
           summary.halted = live.halted;

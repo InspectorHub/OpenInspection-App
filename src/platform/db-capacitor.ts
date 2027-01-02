@@ -41,7 +41,7 @@ export interface SqliteConnectionLike {
   closeConnection(database: string, readonly: boolean): Promise<void>;
 }
 
-export interface OpenCapacitorDbOptions {
+export interface OpenCapacitorDbOptions extends DbOptions {
   name: string;
   /** Latest schema version; must be at least the highest `toVersion` in `upgrades`. */
   version: number;
@@ -99,7 +99,7 @@ export async function openCapacitorDb(
     await sqlite.closeConnection(name, false).catch(() => undefined);
     throw new SchemaTooNewError(storedVersion, version);
   }
-  const db = wrapConnection(conn, options.platform);
+  const db = wrapConnection(conn, options.platform, options);
   // Version 1 was edited in place while the app was unreleased: a development database still on the first draft
   // says version 1 but lacks columns. Probe the shape once, for that version only, and stop with a readable error.
   if (storedVersion === 1) {
@@ -139,14 +139,18 @@ export function openRealCapacitorDb(
   });
 }
 
-export function toDbPlatform(platform: string): DbPlatform {
+function toDbPlatform(platform: string): DbPlatform {
   return platform === 'android' || platform === 'ios' ? platform : 'web';
 }
 
 export function wrapConnection(conn: SqliteDbConnectionLike, platform: DbPlatform, options?: DbOptions): Db {
   const ops = (inTransaction: boolean): Pick<Db, 'execute' | 'query' | 'run'> => ({
     execute: async (sql) => {
-      await conn.execute(sql, inTransaction ? false : undefined);
+      // Never the plugin's implicit transaction: inside a manual transaction
+      // it would nest, and outside one it makes maintenance statements
+      // (PRAGMA, VACUUM during clear-local-data) fail. Callers that need
+      // atomicity use transaction(), whose BEGIN is already active here.
+      await conn.execute(sql, false);
     },
     query: async <T>(sql: string, params?: unknown[]) => {
       const res = await conn.query(sql, encodeParams(params, platform));

@@ -9,7 +9,7 @@ import { accountKey } from '../offline/outbox';
 import { ALICE, BOB, deferred } from '../offline/test-support/replay-world';
 import { jsonReply, NOW } from '../offline/test-support/package-world';
 import { neverBlocked } from '../test-support/never-blocked';
-import { SWEEP_KEY, SWEEP_MIN_INTERVAL_MS, TEMP_SWEEP_KEY, placeholderResolveVideo, type OfflineStack } from './offline-stack';
+import { SWEEP_KEY, SWEEP_MIN_INTERVAL_MS, TEMP_SWEEP_KEY, type OfflineStack } from './offline-stack';
 import { createStackWorld, dbThatFails, type StackWorld } from './test-support/stack-world';
 
 const CREATE = { id: 'insp-1', propertyAddress: '12 Test Street', templateId: 'template-1' };
@@ -492,8 +492,34 @@ describe('the sweeps at cold start', () => {
 });
 
 describe('media', () => {
-  it('a clip waits for the editor: the placeholder document step answers missing', async () => {
-    await expect(placeholderResolveVideo('insp-1', 'v1', { provider: 'stream', streamUid: 'abcdefgh1234' })).resolves.toBe('missing');
+  it('a clip waits for the editor: the deferred document step answers missing until the editor binds the real one', async () => {
+    const w = await createStackWorld();
+    const stack = w.make();
+    expect(stack.resolveVideo).toBeDefined();
+    await expect(stack.resolveVideo?.resolveVideo('insp-1', 'v1', { provider: 'stream', streamUid: 'abcdefgh1234' })).resolves.toBe('missing');
+    stack.resolveVideo?.bind(() => Promise.resolve('resolved'));
+    await expect(stack.resolveVideo?.resolveVideo('insp-1', 'v1', { provider: 'stream', streamUid: 'abcdefgh1234' })).resolves.toBe('resolved');
+    await stack.stop();
+  });
+
+  it('once the editor binds the real document step, a finished clip is cleaned up instead of kept forever', async () => {
+    const w = await createStackWorld();
+    const stack = w.make();
+    await stack.store.putVideo(videoRecord('v1', { inspectionId: 'insp-1' }));
+    const row = await stack.store.getRow('v1');
+    await stack.store.markState('v1', 'uploaded', { uploadedKey: 'tenant-1/inspections/insp-1/videos/v1.mp4' });
+    stack.start();
+    await stack.settled();
+    await stack.mediaReconciler.idle();
+    expect(await stack.store.getRow('v1')).not.toBeNull(); // control: unbound, the clip is kept
+    // What EditorScreen + the local data source do: bind the adapter step that recognises the finalized clip.
+    stack.resolveVideo?.bind((inspectionId, pendingId, ref) =>
+      Promise.resolve(inspectionId === 'insp-1' && pendingId === 'v1' && ref.provider === 'r2' ? 'resolved' : 'missing'),
+    );
+    await stack.mediaReconciler.idle();
+    expect(await stack.store.getRow('v1')).toBeNull();
+    expect(w.files.paths()).not.toContain(row?.path);
+    await stack.stop();
   });
 
   it('a finished clip is kept, file and row, until the editor can place it', async () => {

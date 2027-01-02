@@ -22,6 +22,10 @@ export interface ExportFs {
   readFile(path: string): Promise<Uint8Array>;
   /** Atomic publish of a `.part` file to its final path. */
   rename(oldPath: string, newPath: string): Promise<void>;
+  /** Remove a staging directory tree (failure cleanup, discarded checkpoints).
+   *  Required: plaintext staging must never be left behind because an fs
+   *  implementation silently lacked removal. */
+  rm(path: string, options: { recursive: boolean; force: boolean }): Promise<void>;
 }
 
 /** One response from the restricted HTTP client, narrowed to what the runner uses. */

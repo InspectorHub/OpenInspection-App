@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { HubApi, HubDetail } from '../hub/api';
-import { createMemoryKeyValue } from '../platform/kv';
-import { InspectionDetail } from './InspectionDetail';
+import type { HubDetail } from '../hub/api';
+import { createMemoryHubReadCache } from '../hub/cache';
+import { InspectionDetail, type InspectionDetailApi } from './InspectionDetail';
 import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
@@ -37,7 +37,7 @@ function detail(overrides: Partial<HubDetail> = {}): HubDetail {
   };
 }
 
-function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+function fakeApi(overrides: Partial<InspectionDetailApi> = {}): InspectionDetailApi {
   return {
     getDetail: vi.fn(() => Promise.resolve(detail())),
     listRecipients: vi.fn(() =>
@@ -60,13 +60,18 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
         skipped: [{ recipient: 'c2', reason: 'no sms consent', outcome: 'skipped' as const }],
       }),
     ),
+    listInspectors: vi.fn(() => Promise.resolve([])),
+    reassign: vi.fn(() => Promise.resolve()),
+    requestPayment: vi.fn(() => Promise.resolve({ status: 'sent', amountCents: null })),
+    getAgreement: vi.fn(() => Promise.resolve(null)),
+    signAgreement: vi.fn(() => Promise.resolve({ alreadySigned: false })),
     ...overrides,
-  } as unknown as HubApi;
+  };
 }
 
-function renderDetail(api: HubApi, role = 'inspector') {
+function renderDetail(api: InspectionDetailApi, role = 'inspector') {
   return render(
-    <InspectionDetail network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} inspectionId="insp-1" role={role} onBack={vi.fn()} onOpenEditor={vi.fn()} />,
+    <InspectionDetail network={onlineNetwork} api={api} cache={createMemoryHubReadCache()} origin={ORIGIN} inspectionId="insp-1" role={role} onBack={vi.fn()} onOpenEditor={vi.fn()} />,
   );
 }
 
@@ -77,7 +82,7 @@ describe('InspectionDetail', () => {
     expect(screen.getByText('Waiting for signature')).toBeInTheDocument();
     expect(screen.getByText('Unpaid')).toBeInTheDocument();
     expect(screen.getByText('Published')).toBeInTheDocument();
-    expect(await screen.findByText(/email · Sent · Client/)).toBeInTheDocument();
+    expect(await screen.findByText(/Email · Sent · Client/)).toBeInTheDocument();
   });
 
   it('sends the report to the ticked email recipients only', async () => {
@@ -185,7 +190,7 @@ describe('InspectionDetail', () => {
     });
     const share = vi.fn(() => Promise.resolve('copied' as const));
     render(
-      <InspectionDetail network={onlineNetwork} api={api} kv={createMemoryKeyValue()} origin={ORIGIN} inspectionId="insp-1" role="inspector" onBack={vi.fn()} share={share} />,
+      <InspectionDetail network={onlineNetwork} api={api} cache={createMemoryHubReadCache()} origin={ORIGIN} inspectionId="insp-1" role="inspector" onBack={vi.fn()} share={share} />,
     );
     await user.click(await screen.findByRole('button', { name: 'Share payment link' }));
     await waitFor(() => expect(share).toHaveBeenCalledWith('https://example.test/invoice/insp-1?token=secret-token', 'Share payment link'));
@@ -214,5 +219,80 @@ describe('InspectionDetail', () => {
     renderDetail(fakeApi({ getDetail: vi.fn(() => Promise.resolve(detail({ agreementSigned: true }))) }));
     await screen.findByText('123 Main St');
     expect(screen.queryByRole('button', { name: 'Sign agreement on site' })).toBeNull();
+  });
+});
+
+describe('InspectionDetail stale loads', () => {
+  it('switching inspection mid-flight never paints the previous inspection', async () => {
+    let resolveFirst: ((value: HubDetail) => void) | undefined;
+    const api = fakeApi({
+      getDetail: vi.fn((inspectionId: string) =>
+        inspectionId === 'insp-1'
+          ? new Promise<HubDetail>((resolve) => {
+              resolveFirst = resolve;
+            })
+          : Promise.resolve(detail({ id: 'insp-2', address: '9 Pine St' })),
+      ),
+    });
+    const view = (inspectionId: string) => (
+      <InspectionDetail
+        network={onlineNetwork}
+        api={api}
+        cache={createMemoryHubReadCache()}
+        origin={ORIGIN}
+        inspectionId={inspectionId}
+        role="inspector"
+        onBack={vi.fn()}
+        onOpenEditor={vi.fn()}
+      />
+    );
+    const { rerender } = render(view('insp-1'));
+    // The load captures its cache scope before asking the server; wait
+    // until the first request is actually in flight, then switch.
+    await waitFor(() => expect(api.getDetail).toHaveBeenCalledWith('insp-1'));
+    rerender(view('insp-2'));
+    expect(await screen.findByText('9 Pine St')).toBeInTheDocument();
+    if (resolveFirst === undefined) throw new Error('the first detail load never started');
+    await act(async () => resolveFirst?.(detail()));
+    expect(screen.getByText('9 Pine St')).toBeInTheDocument();
+    expect(screen.queryByText('123 Main St')).toBeNull();
+  });
+
+  it('a send finishing after switching inspection shows no success on the new page', async () => {
+    const user = userEvent.setup();
+    let resolveSend: ((value: { sentTo: string[]; skipped: never[] }) => void) | undefined;
+    const api = fakeApi({
+      getDetail: vi.fn((inspectionId: string) =>
+        Promise.resolve(inspectionId === 'insp-1' ? detail() : detail({ id: 'insp-2', address: '9 Pine St' })),
+      ),
+      sendReport: vi.fn(
+        () =>
+          new Promise<{ sentTo: string[]; skipped: never[] }>((resolve) => {
+            resolveSend = resolve;
+          }),
+      ),
+    });
+    const view = (inspectionId: string) => (
+      <InspectionDetail
+        network={onlineNetwork}
+        api={api}
+        cache={createMemoryHubReadCache()}
+        origin={ORIGIN}
+        inspectionId={inspectionId}
+        role="inspector"
+        onBack={vi.fn()}
+        onOpenEditor={vi.fn()}
+      />
+    );
+    const { rerender } = render(view('insp-1'));
+    await user.click(await screen.findByRole('button', { name: 'Send report by email' }));
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(api.sendReport).toHaveBeenCalledTimes(1));
+    rerender(view('insp-2'));
+    expect(await screen.findByText('9 Pine St')).toBeInTheDocument();
+    if (resolveSend === undefined) throw new Error('the send never started');
+    await act(async () => resolveSend?.({ sentTo: ['jane@example.test'], skipped: [] }));
+    expect(screen.getByText('9 Pine St')).toBeInTheDocument();
+    expect(screen.queryByText('Sent to 1 recipient.')).toBeNull();
   });
 });

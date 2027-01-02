@@ -1,5 +1,5 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ContactModal, HubUiProvider, type Contact } from '@inspectorhub/hub-ui';
 import { HubError, type ContactDetail, type ContactInput, type ContactSummary, type ContactType, type HubApi } from '../hub/api';
 import { hubMessagesFor } from '../hub/hub-messages';
@@ -9,9 +9,12 @@ import { BackLink, Body, Button, Heading, INPUT_CLASSES, Notice, Screen } from '
 import { fill, useAppearance, useShellStrings, type ShellStrings } from './shell-strings';
 import { useBackHandler } from './use-back-handler';
 import { useOnline } from './worklist/useOnline';
+import { useStaleGuard } from './use-stale-guard';
+
+export type ContactsApi = Pick<HubApi, 'listContacts' | 'getContact' | 'createContact' | 'updateContact'>;
 
 export interface ContactsScreenProps {
-  api: HubApi;
+  api: ContactsApi;
   onBack(): void;
   onOpenDetail(inspectionId: string): void;
   /** Opens the conversation with this contact. */
@@ -82,18 +85,25 @@ export function ContactsScreen({ api, onBack, onOpenDetail, onMessage, network }
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ name?: string[]; email?: string[] }>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
+  const { begin: beginListLoad } = useStaleGuard();
+  const { begin: beginDetailLoad, invalidate: invalidateDetailLoad } = useStaleGuard();
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
 
   const load = useCallback(
     async (search: string) => {
+      const current = beginListLoad();
       setFailed(null);
       try {
-        setContacts(await api.listContacts(search));
+        const fresh = await api.listContacts(search);
+        if (current()) setContacts(fresh);
       } catch (loadError) {
+        if (!current()) return;
         setContacts(null);
         setFailed(loadError instanceof HubError && loadError.kind === 'refused' ? 'refused' : 'failed');
       }
     },
-    [api],
+    [api, beginListLoad],
   );
 
   useEffect(() => {
@@ -103,15 +113,18 @@ export function ContactsScreen({ api, onBack, onOpenDetail, onMessage, network }
 
   const loadDetail = useCallback(
     async (contactId: string) => {
+      const current = beginDetailLoad();
       setDetailFailed(false);
       try {
-        setDetail(await api.getContact(contactId));
+        const fresh = await api.getContact(contactId);
+        if (current() && openIdRef.current === contactId) setDetail(fresh);
       } catch {
+        if (!current() || openIdRef.current !== contactId) return;
         setDetail(null);
         setDetailFailed(true);
       }
     },
-    [api],
+    [api, beginDetailLoad],
   );
 
   useEffect(() => {
@@ -124,6 +137,7 @@ export function ContactsScreen({ api, onBack, onOpenDetail, onMessage, network }
       return true;
     }
     if (openId !== null) {
+      invalidateDetailLoad();
       setOpenId(null);
       setDetail(null);
       return true;
@@ -180,7 +194,7 @@ export function ContactsScreen({ api, onBack, onOpenDetail, onMessage, network }
         await api.updateContact(editing.contact.id, input);
         setEditing(null);
         setReloads((count) => count + 1);
-        if (openId !== null) await loadDetail(openId);
+        if (openId !== null && openIdRef.current === openId) await loadDetail(openId);
       }
     } catch (saveError) {
       if (saveError instanceof HubError && saveError.kind === 'refused' && saveError.status === 409) {
@@ -227,6 +241,7 @@ export function ContactsScreen({ api, onBack, onOpenDetail, onMessage, network }
           label={strings.backLabel}
           ariaLabel={`${strings.backLabel}: ${strings.contactsTitle}`}
           onClick={() => {
+            invalidateDetailLoad();
             setOpenId(null);
             setDetail(null);
           }}
@@ -295,7 +310,7 @@ export function ContactsScreen({ api, onBack, onOpenDetail, onMessage, network }
                       >
                         <span className="block font-ih-display text-base font-semibold leading-snug text-ih-fg-1">{inspection.address}</span>
                         <span className="mt-1 block text-sm text-ih-fg-3">
-                          {[inspection.date.length >= 10 ? dayLabel(inspection.date.slice(0, 10), locale) : null, statusLabel(inspection.status)]
+                          {[inspection.date.length >= 10 ? dayLabel(inspection.date.slice(0, 10), locale) : null, statusLabel(inspection.status, strings)]
                             .filter((part): part is string => part !== null && part.length > 0)
                             .join(' · ')}
                         </span>

@@ -28,9 +28,9 @@ export function TabBar({
   return (
     <nav
       aria-label={strings.navLabel}
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-ih-border bg-ih-bg-card pb-[max(0px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-ih-border bg-ih-bg-card pb-[max(0px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] md:px-4"
     >
-      <div className="mx-auto flex w-full max-w-2xl">
+      <div className="mx-auto flex w-full max-w-2xl lg:max-w-5xl xl:max-w-6xl">
         {TABS.map(({ tab, labelKey }) => {
           const active = tab === current;
           return (

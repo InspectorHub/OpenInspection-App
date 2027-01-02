@@ -5,7 +5,7 @@ import { shortTitle, whenLabel } from './format';
 import type { WorkListRow } from './model';
 import { ExportButton, RowQuarantineBanner } from './QuarantineBanner';
 
-export const SUSPICIOUS_REMOVE_LABEL = 'No longer on the server — remove from this device';
+const SUSPICIOUS_REMOVE_LABEL = 'No longer on the server — remove from this device';
 export const REMOVE_LABEL = 'Remove from this device';
 
 export interface InspectionRowProps {

@@ -183,13 +183,6 @@ export async function cacheBytes(db: Db, account: string): Promise<number> {
  * being purged, with no queued write, no media row of any state and no Yjs update (`results-<id>` is `resultsDocName`; a test pins the two together). Deliberately narrower than the
  * final "unsent data" rule (a later task owns that one): anything with a trace of local work is kept.
  */
-const EVICTABLE = `
-  EXISTS (SELECT 1 FROM work_package w WHERE w.inspection_id = resource_cache.package_id AND w.server_confirmed = 1 AND w.pinned = 0
-          AND w.purging = 0 AND w.quarantine_source IS NULL AND w.tenant_id = ? AND w.user_id = ?)
-  AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.inspection_id = resource_cache.package_id)
-  AND NOT EXISTS (SELECT 1 FROM media m WHERE m.inspection_id = resource_cache.package_id)
-  AND NOT EXISTS (SELECT 1 FROM ydoc_updates y WHERE y.doc_name = 'results-' || resource_cache.package_id)`;
-
 export interface EvictResult {
   /** Inspections whose cached set was dropped, oldest first. */
   evicted: string[];
@@ -216,7 +209,13 @@ export async function evictOverCap(db: Db, input: { accountKey: string; capBytes
     if (bytes <= input.capBytes) break;
     if (candidate.tenant_id === null || candidate.user_id === null || accountKeyOf({ tenantId: candidate.tenant_id, userId: candidate.user_id }) !== input.accountKey) continue;
     const dropped = await db.transaction(async (tx) => {
-      const result = await tx.run(`DELETE FROM resource_cache WHERE account_key = ? AND package_id = ? AND ${EVICTABLE}`, [input.accountKey, candidate.package_id, candidate.tenant_id, candidate.user_id]);
+      const result = await tx.run(`DELETE FROM resource_cache WHERE account_key = ? AND package_id = ?
+        AND EXISTS (SELECT 1 FROM work_package w WHERE w.inspection_id = resource_cache.package_id AND w.server_confirmed = 1 AND w.pinned = 0
+          AND w.purging = 0 AND w.quarantine_source IS NULL AND w.tenant_id = ? AND w.user_id = ?)
+        AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.inspection_id = resource_cache.package_id)
+        AND NOT EXISTS (SELECT 1 FROM media m WHERE m.inspection_id = resource_cache.package_id)
+        AND NOT EXISTS (SELECT 1 FROM ydoc_updates y WHERE y.doc_name = 'results-' || resource_cache.package_id)`,
+        [input.accountKey, candidate.package_id, candidate.tenant_id, candidate.user_id]);
       if (result.changes > 0) await tx.run('UPDATE work_package SET refreshed_at = 0 WHERE inspection_id = ?', [candidate.package_id]);
       return result.changes > 0;
     });

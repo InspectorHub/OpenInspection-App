@@ -20,6 +20,10 @@ function memFs(): ExportFs & { files: Map<string, Uint8Array> } {
       files.delete(oldPath);
       files.set(newPath, v);
     },
+    async rm(path) {
+      const norm = (s: string) => s.replace(/\\/g, '/');
+      for (const key of [...files.keys()]) if (norm(key) === norm(path) || norm(key).startsWith(`${norm(path)}/`)) files.delete(key);
+    },
   };
 }
 

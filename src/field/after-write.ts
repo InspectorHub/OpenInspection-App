@@ -2,7 +2,7 @@ import type { TimerPort } from '../collab/timers';
 import type { InspectionRefresh, WorkPackageRefresher } from '../offline/work-package';
 
 /** The default bound on how long a command waits for the cache to catch up with its write. */
-export const AFTER_WRITE_TIMEOUT_MS = 8000;
+const AFTER_WRITE_TIMEOUT_MS = 8000;
 /** Asks, waits for the other flows to finish, asks again: at most this many asks. */
 const MAX_ASKS = 3;
 

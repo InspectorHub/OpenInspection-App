@@ -43,7 +43,7 @@ function bridge() {
   return { db: api, calls, api, isInTransaction: () => tx };
 }
 
-describeDbContract('desktop adapter', async () => createDesktopDb({ db: bridge().db } as never));
+describeDbContract('desktop adapter', async () => createDesktopDb({ db: bridge().db } as never, { sqlPolicy: 'open' }));
 
 describe('desktop Db IPC adapter', () => {
   it('maps open failures to typed errors', async () => {

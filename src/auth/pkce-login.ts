@@ -10,7 +10,6 @@ import { recordVerified, setRevoked } from '../offline/lock-state';
 import { fetchSession, loadIdentity, saveIdentity, serverEndpoints, writeDeviceState, type SessionInfo } from './server-config';
 import { NATIVE_SCOPE, oauthErrorCode, parseTokenResponse, type TokenManager, type TokenResponse } from './tokens';
 
-export { PENDING_LOGIN_TTL_MS };
 const MAX_CODE_LENGTH = 2048;
 /**
  * Who may sign in to the app: the field roles plus office staff, who get the

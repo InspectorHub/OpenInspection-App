@@ -3,8 +3,8 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HubError, type HubApi, type InvoiceSummary } from '../hub/api';
-import { InvoicesScreen } from './InvoicesScreen';
+import { HubError, type HubDetail, type InvoiceSummary } from '../hub/api';
+import { InvoicesScreen, type InvoicesApi } from './InvoicesScreen';
 import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
@@ -30,7 +30,7 @@ function invoice(overrides: Partial<InvoiceSummary> = {}): InvoiceSummary {
   };
 }
 
-function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+function fakeApi(overrides: Partial<InvoicesApi> = {}): InvoicesApi {
   return {
     listInvoices: vi.fn(() =>
       Promise.resolve([
@@ -40,6 +40,16 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
     ),
     getDetail: vi.fn(() =>
       Promise.resolve({
+        id: 'insp-1',
+        address: '123 Main St',
+        clientName: 'Jane Doe',
+        clientEmail: 'jane@example.test',
+        clientPhone: null,
+        status: 'completed',
+        reportStatus: 'published',
+        date: '2026-12-17',
+        inspectorName: 'Ivy Inspector',
+        inspectorId: 'user-ivy',
         invoice: {
           id: 'inv-1',
           status: 'partial',
@@ -49,14 +59,22 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
           payUrl: 'https://example.test/invoice/insp-1?token=secret-token',
           payUrlUnavailable: null,
         },
-      }),
+        services: [{ id: 'line-1', name: 'Home inspection' }],
+        paymentStatus: 'partial',
+        paymentRequired: true,
+        agreementRequired: true,
+        agreementSigned: true,
+        publishReady: true,
+        publishBlockingCount: 0,
+        reports: [],
+      } satisfies HubDetail),
     ),
     requestPayment: vi.fn(() => Promise.resolve({ status: 'sent', amountCents: 35000 })),
     getFinanceContext: vi.fn(() => Promise.resolve({ companyTimeZone: 'America/New_York', canManageFinance: true })),
     listInvoicePayments: vi.fn(() =>
       Promise.resolve([
         {
-          id: 'pay-1', kind: 'balance', amountCents: 10000, method: 'check', provider: null,
+          id: 'pay-1', kind: 'balance' as const, amountCents: 10000, method: 'check' as const, provider: null,
           note: 'Check 4471', occurredAt: '2026-12-16T05:00:00.000Z',
           recordedBy: 'user-ivy', recordedByName: 'Ivy Inspector', refundsId: null,
         },
@@ -64,20 +82,20 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
     ),
     recordInvoicePayment: vi.fn(() =>
       Promise.resolve({
-        id: 'pay-2', kind: 'balance', amountCents: 35000, method: 'cash', provider: null,
+        id: 'pay-2', kind: 'balance' as const, amountCents: 35000, method: 'cash' as const, provider: null,
         note: null, occurredAt: '2026-12-17T05:00:00.000Z',
         recordedBy: 'user-ivy', recordedByName: null, refundsId: null,
       }),
     ),
     correctInvoicePayment: vi.fn(() =>
       Promise.resolve({
-        id: 'pay-3', kind: 'refund', amountCents: 9000, method: 'check', provider: null,
+        id: 'pay-3', kind: 'refund' as const, amountCents: 9000, method: 'check' as const, provider: null,
         note: 'Correction: decimal typo', occurredAt: '2026-12-16T05:00:00.000Z',
         recordedBy: 'user-ivy', recordedByName: null, refundsId: 'pay-1',
       }),
     ),
     ...overrides,
-  } as unknown as HubApi;
+  };
 }
 
 describe('InvoicesScreen', () => {

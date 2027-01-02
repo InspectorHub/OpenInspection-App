@@ -11,7 +11,7 @@ export const OUTBOX_ENTRY = 'outbox.json';
 export const MEDIA_INDEX_ENTRY = 'media/index.json';
 
 /** The photo types a package can carry, with the extension each is stored under. */
-export const PHOTO_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic' } as const;
+const PHOTO_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic' } as const;
 export type PackagePhotoType = keyof typeof PHOTO_EXTENSIONS;
 
 export function isPackagePhotoType(value: string): value is PackagePhotoType {
@@ -47,7 +47,7 @@ export interface MediaIndexRow {
  * The only names this app ever writes into the cache directory for an export, and the only names its sweep removes. The name
  * holds nothing about a customer: a prefix, the moment the export began, and the extension.
  */
-export const EXPORT_FILE_PREFIX = 'inspectorhub-export-';
+const EXPORT_FILE_PREFIX = 'inspectorhub-export-';
 export const EXPORT_FILE_PATTERN = /^inspectorhub-export-(\d{10,16})\.zip$/;
 
 export function exportFileName(nowMs: number): string {

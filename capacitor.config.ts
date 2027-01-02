@@ -12,12 +12,12 @@ const config: CapacitorConfig = {
   // and result (secure-store keys and values, the sign-in callback URL), which is readable over adb on a shared device.
   // The ONE exception is the CI simulator job, which sets OI_NATIVE_LOGGING=debug while it syncs: a simulator with
   // synthetic data, whose console is the only way to see why the app did not start. Any other value, or none, is 'none';
-  // src/capacitor-config.test.ts and src/release-workflows.test.ts keep it that way.
+  // src/capacitor-config.test.ts and src/ci-workflows.test.ts keep it that way.
   loggingBehavior: process.env.OI_NATIVE_LOGGING === 'debug' ? 'debug' : 'none',
   // No server.url: assets are bundled so the app starts without a network. The ONE exception is the CI emulator job's second build,
   // which sets OI_EMULATOR_DEV_SERVER to exactly the address below while it syncs, so the WebView loads the Vite dev bundle (the only
   // build that accepts plain http) from the host. Any other value, or none, leaves server unset; src/capacitor-config.test.ts and
-  // src/release-workflows.test.ts keep it that way.
+  // src/ci-workflows.test.ts keep it that way.
   server: process.env.OI_EMULATOR_DEV_SERVER === EMULATOR_DEV_SERVER ? { url: EMULATOR_DEV_SERVER, cleartext: true } : undefined,
   plugins: {
     SystemBars: { insetsHandling: 'css' },

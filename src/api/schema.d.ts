@@ -5351,6 +5351,8 @@ export interface operations {
                         data: {
                             id: string;
                             name: string;
+                            /** @description What this template is, when it carries one — seed and marketplace templates do */
+                            description?: string;
                             version: number;
                             itemCount: number;
                             /** @enum {string} */

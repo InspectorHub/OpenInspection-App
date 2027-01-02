@@ -1,7 +1,8 @@
 import type { HeldBack, ImportReport, NeedsAttention } from '@inspectorhub/offline-package';
 import { describe, expect, it } from 'vitest';
 import type { ImportOutcome } from '../../offline/import-package';
-import { buildResult, mainTextOf } from './result-model';
+import { buildResult } from './result-model';
+import { mainTextOf } from './result-test-support';
 
 const BIDI = String.fromCharCode(0x202e);
 

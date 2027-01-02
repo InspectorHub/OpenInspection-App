@@ -61,6 +61,10 @@ export interface OmittedCounts {
   alreadyOnServer: number;
   /** Exported inspections the importer may refuse because the server never gave their report ids (no create in the package). */
   reportIdUnknown: number;
+  /** Tag changes of exported inspections the server has not been told about: the package has no place for them. */
+  tagChanges: number;
+  /** Set-aside restore copies of exported inspections: the package has no place for them either. */
+  restoreBackups: number;
 }
 
 export interface ExportPlan {
@@ -139,7 +143,8 @@ const countIn = (ids: readonly string[], among: ReadonlySet<string>): number => 
  * Decides, from the database alone and without writing anything, what an export holds.
  *
  * An inspection is taken when it belongs to this account, is not being purged, has an id the format accepts, and holds something
- * the server may not have: a queued write waiting to be sent, a photo that has not been uploaded, or stored Yjs updates that the
+ * the server may not have: a queued write waiting to be sent, a photo that has not been uploaded, a tag change the server has
+ * not been told about, a set-aside restore copy, or stored Yjs updates that the
  * device cannot PROVE the server holds (`docIsCovered`: the server's own state vector, any doubt means "not covered"). That
  * narrowing applies only to an inspection the server confirmed and still lists: a quarantined one is taken whole.
  *
@@ -203,6 +208,24 @@ export async function collectPlan(db: Db, identity: ExportIdentity, options: Col
       }
     }
 
+    // Tag changes and restore copies cannot be carried by the package, but they are work only this device holds:
+    // they make the inspection hold something (so a rescue export is offered and the inspection is not called
+    // already-on-server), and they are counted as omitted so the person is told they stay behind.
+    const tagOwners = new Set<string>();
+    const tagCountByInspection = new Map<string, number>();
+    const tagRows = await tx.query<{ inspection_id: string; n: number }>("SELECT inspection_id, COUNT(*) AS n FROM item_tags WHERE account_key = ? AND state <> 'synced' GROUP BY inspection_id", [accountKey(identity)]);
+    for (const row of tagRows) {
+      if (!known.has(row.inspection_id)) continue;
+      tagOwners.add(row.inspection_id);
+      tagCountByInspection.set(row.inspection_id, Number(row.n));
+    }
+    const backupOwners = new Set<string>();
+    const backupRows = await tx.query<{ doc_name: string }>('SELECT doc_name FROM restore_backups');
+    for (const row of backupRows) {
+      const id = row.doc_name.startsWith('results-') ? row.doc_name.slice('results-'.length) : null;
+      if (id !== null && known.has(id)) backupOwners.add(id);
+    }
+
     const uncovered = new Set<string>();
     const provenCovered = new Set<string>();
     for (const id of withDoc) {
@@ -212,7 +235,7 @@ export async function collectPlan(db: Db, identity: ExportIdentity, options: Col
       else uncovered.add(id);
     }
 
-    const holding = new Set<string>([...uncovered, ...sending, ...photos.map((photo) => photo.inspectionId)]);
+    const holding = new Set<string>([...uncovered, ...sending, ...photos.map((photo) => photo.inspectionId), ...tagOwners, ...backupOwners]);
     const eligible = candidates.filter((row) => options.includeQuarantined || row.quarantine_source === null);
     const eligibleIds = new Set(eligible.map((row) => row.inspection_id));
     const refusedHere = [...creationRefused].filter((id) => eligibleIds.has(id));
@@ -252,6 +275,8 @@ export async function collectPlan(db: Db, identity: ExportIdentity, options: Col
         creationRefused: refusedHere.length,
         alreadyOnServer: [...provenCovered, ...uploadedOwners].filter((id, at, all) => all.indexOf(id) === at && eligibleIds.has(id) && !takenIds.has(id) && !creationRefused.has(id)).length,
         reportIdUnknown: inspections.filter((row) => !row.reportIdKnown && !creating.has(row.id)).length,
+        tagChanges: [...takenIds].reduce((sum, id) => sum + (tagCountByInspection.get(id) ?? 0), 0),
+        restoreBackups: countIn([...backupOwners], takenIds),
       },
       quarantinedHolding,
       unquarantinedHolding: holders.length - quarantinedHolding,

@@ -6,7 +6,8 @@ import { recordServerStateVector } from '../collab/sync-proof';
 import { MAX_MEDIA_BYTES } from '../media/media-types';
 import { buildPackage } from './build-package';
 import { collectPlan } from './collect';
-import { ALICE, NOW, createExportWorld, localDoc, seedInspection, type ExportWorld } from './test-support/world';
+import { accountKey } from '../offline/outbox';
+import { ALICE, BOB, NOW, createExportWorld, localDoc, seedInspection, type ExportWorld } from './test-support/world';
 
 const IDENTITY = { tenantId: ALICE.tenantId, userId: ALICE.userId };
 
@@ -262,5 +263,65 @@ describe('large documents and photos', () => {
     const parts: Uint8Array[] = [];
     for await (const chunk of built.chunks) parts.push(chunk);
     expect(built.summary()).toEqual({ photosIncluded: 2, photosMissing: 1 });
+  });
+});
+
+describe('tag changes and restore copies the package cannot carry', () => {
+  async function tag(world: ExportWorld, id: string, state: string, owner = ALICE): Promise<void> {
+    await world.db.run("INSERT INTO item_tags (account_key, inspection_id, item_id, tag_id, name, color, state, updated_at) VALUES (?, ?, 'item-1', ?, 'Urgent', NULL, ?, 1)", [
+      accountKey(owner),
+      id,
+      `tag-${state}-${owner.userId}`,
+      state,
+    ]);
+  }
+  async function backup(world: ExportWorld, id: string): Promise<void> {
+    await world.db.run('INSERT INTO restore_backups (doc_name, data, created_at, reason) VALUES (?, ?, 1, ?)', [resultsDocName(id), someUpdate(), 'restore']);
+  }
+
+  it('an inspection whose only unsent work is a tag change is taken and the change is counted as omitted', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'a', { edits: 0 });
+    await tag(world, 'a', 'add');
+    await tag(world, 'a', 'remove');
+    const result = await plan(world);
+    expect(result.inspections.map((row) => row.id)).toEqual(['a']);
+    expect(result.omitted.tagChanges).toBe(2);
+    expect(result.unquarantinedHolding).toBe(1);
+  });
+
+  it('control: a synced tag, and another account\'s unsent tag, hold nothing', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'a', { edits: 0 });
+    await tag(world, 'a', 'synced');
+    await tag(world, 'a', 'add', BOB);
+    const result = await plan(world);
+    expect(result.inspections).toEqual([]);
+    expect(result.omitted.tagChanges).toBe(0);
+  });
+
+  it('an inspection whose only work is a set-aside restore copy is taken and the copy is counted as omitted', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'a', { edits: 2, server: 'all' });
+    await backup(world, 'a');
+    const result = await plan(world);
+    expect(result.inspections.map((row) => row.id)).toEqual(['a']);
+    expect(result.omitted.restoreBackups).toBe(1);
+    expect(result.omitted.alreadyOnServer).toBe(0);
+  });
+
+  it('quarantined tag/backup-only inspections count as quarantined holding, and their omissions count only when taken', async () => {
+    const world = await createExportWorld();
+    await seedInspection(world, 'gone-tag', { quarantined: true, edits: 0 });
+    await tag(world, 'gone-tag', 'add');
+    await seedInspection(world, 'gone-copy', { quarantined: true, edits: 0 });
+    await backup(world, 'gone-copy');
+    const without = await plan(world);
+    expect(without.inspections).toEqual([]);
+    expect(without.quarantinedHolding).toBe(2);
+    expect(without.omitted).toMatchObject({ tagChanges: 0, restoreBackups: 0 });
+    const withQuarantined = await plan(world, true);
+    expect(withQuarantined.inspections.map((row) => row.id).sort()).toEqual(['gone-copy', 'gone-tag']);
+    expect(withQuarantined.omitted).toMatchObject({ tagChanges: 1, restoreBackups: 1 });
   });
 });

@@ -201,12 +201,19 @@ export function useNativeTabBar({
   useEffect(() => {
     const controller = controllerRef.current;
     if (!enabled || !active || controller === null) return;
-    controller.setTabs({
-      tabs: nativeTabs(JSON.parse(labelsKey) as Record<WorkbenchTab, string>, JSON.parse(badgesKey) as Partial<Record<WorkbenchTab, number>>),
-      selectedTabId: current,
-    });
-    if (visible) controller.show();
-    else controller.hide();
+    try {
+      controller.setTabs({
+        tabs: nativeTabs(JSON.parse(labelsKey) as Record<WorkbenchTab, string>, JSON.parse(badgesKey) as Partial<Record<WorkbenchTab, number>>),
+        selectedTabId: current,
+      });
+      if (visible) controller.show();
+      else controller.hide();
+    } catch {
+      // A synchronization failure deactivates the native bar like a load
+      // failure does, so the caller renders the web bar instead of leaving
+      // navigation hidden behind a bar that no longer answers.
+      setActive(false);
+    }
   }, [enabled, active, visible, current, labelsKey, badgesKey]);
 
   return enabled && active;

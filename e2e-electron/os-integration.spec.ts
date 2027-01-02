@@ -53,7 +53,6 @@ async function installSpies(app: ElectronApplication, focused: boolean): Promise
 }
 
 const spies = (app: ElectronApplication): Promise<Spies> => app.evaluate(() => Reflect.get(globalThis, '__osSpies') as Spies);
-const setFocused = (app: ElectronApplication, focused: boolean): Promise<void> => app.evaluate((_, value) => { Reflect.set(globalThis, '__osFocused', value); }, focused);
 const emitPower = (app: ElectronApplication, event: 'suspend' | 'resume'): Promise<void> => app.evaluate(({ powerMonitor }, name) => {
   (Reflect.get(globalThis, '__osSpies') as Spies).powerEvents.push(`${name}@${String(Date.now())}`);
   (powerMonitor as unknown as { emit(event: string): boolean }).emit(name);

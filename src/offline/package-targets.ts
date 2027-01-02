@@ -9,15 +9,15 @@ import { REFRESH_ERROR_PREFIX } from './resource-cache';
  */
 
 export const DEFAULT_SYNC_DAYS = 14;
-export const MIN_SYNC_DAYS = 1;
-export const MAX_SYNC_DAYS = 60;
+const MIN_SYNC_DAYS = 1;
+const MAX_SYNC_DAYS = 60;
 const DAY_MS = 86_400_000;
 
 /** Failure codes of one inspection's refresh. Fixed strings: nothing the server said is ever one of them. */
-export const REFRESH_ERROR_CODES = ['not_found', 'not_visible', 'refused', 'invalid_response', 'too_large', 'rate_limited', 'server_error', 'network', 'storage_failed'] as const;
+const REFRESH_ERROR_CODES = ['not_found', 'not_visible', 'refused', 'invalid_response', 'too_large', 'rate_limited', 'server_error', 'network', 'storage_failed'] as const;
 export type RefreshErrorCode = (typeof REFRESH_ERROR_CODES)[number];
 
-export function isRefreshErrorCode(value: unknown): value is RefreshErrorCode {
+function isRefreshErrorCode(value: unknown): value is RefreshErrorCode {
   return typeof value === 'string' && (REFRESH_ERROR_CODES as readonly string[]).includes(value);
 }
 

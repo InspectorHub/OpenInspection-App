@@ -231,7 +231,7 @@ export async function listOutbox(db: Db, filter: OutboxFilter = {}): Promise<Out
 }
 
 export async function readOutboxRow(db: Db, idempotencyKey: string): Promise<OutboxRow | null> {
-  const rows = await db.query<RawRow>(`SELECT ${COLUMNS} FROM outbox WHERE idempotency_key = ?`, [idempotencyKey]);
+  const rows = await db.query<RawRow>('SELECT idempotency_key, seq, op, payload, state, last_error, created_at, inspection_id, registry_version, tenant_id, user_id, attempts, next_at FROM outbox WHERE idempotency_key = ?', [idempotencyKey]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -288,10 +288,6 @@ export async function countFailed(db: Db, filter: Pick<OutboxFilter, 'account'> 
   return (await outboxCounts(db, filter)).failed;
 }
 
-function accountClause(account: Account | undefined): { sql: string; params: unknown[] } {
-  return account ? { sql: ' AND tenant_id = ? AND user_id = ?', params: [account.tenantId, account.userId] } : { sql: '', params: [] };
-}
-
 /**
  * The reconcile (and only the reconcile) calls this once the server no longer shows the inspection: every
  * PENDING write for it stops being sent and is kept, counted apart from the sendable ones, until the person acts.
@@ -299,21 +295,17 @@ function accountClause(account: Account | undefined): { sql: string; params: unk
  * code is not overwritten. The marker `target_gone` is what `unorphan` later reverses, and nothing else.
  */
 export async function markOrphaned(db: Db, inspectionId: string, account?: Account): Promise<number> {
-  const scope = accountClause(account);
-  const result = await db.run(
-    `UPDATE outbox SET state = 'orphaned', last_error = 'target_gone', next_at = NULL WHERE inspection_id = ? AND state = 'pending'${scope.sql}`,
-    [inspectionId, ...scope.params],
-  );
+  const result = account
+    ? await db.run("UPDATE outbox SET state = 'orphaned', last_error = 'target_gone', next_at = NULL WHERE inspection_id = ? AND state = 'pending' AND tenant_id = ? AND user_id = ?", [inspectionId, account.tenantId, account.userId])
+    : await db.run("UPDATE outbox SET state = 'orphaned', last_error = 'target_gone', next_at = NULL WHERE inspection_id = ? AND state = 'pending'", [inspectionId]);
   return result.changes;
 }
 
 /** The inspection is visible again: its orphaned writes go back to the front of their own line. */
 export async function unorphan(db: Db, inspectionId: string, account?: Account): Promise<number> {
-  const scope = accountClause(account);
-  const result = await db.run(
-    `UPDATE outbox SET state = 'pending', last_error = NULL, attempts = 0, next_at = NULL WHERE inspection_id = ? AND state = 'orphaned' AND last_error = 'target_gone'${scope.sql}`,
-    [inspectionId, ...scope.params],
-  );
+  const result = account
+    ? await db.run("UPDATE outbox SET state = 'pending', last_error = NULL, attempts = 0, next_at = NULL WHERE inspection_id = ? AND state = 'orphaned' AND last_error = 'target_gone' AND tenant_id = ? AND user_id = ?", [inspectionId, account.tenantId, account.userId])
+    : await db.run("UPDATE outbox SET state = 'pending', last_error = NULL, attempts = 0, next_at = NULL WHERE inspection_id = ? AND state = 'orphaned' AND last_error = 'target_gone'", [inspectionId]);
   return result.changes;
 }
 

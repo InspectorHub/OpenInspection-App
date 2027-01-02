@@ -2,8 +2,8 @@ import { AuthError } from './errors';
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
-export const DEFAULT_TIMEOUT_MS = 15_000;
-export const DEFAULT_MAX_BYTES = 64 * 1024;
+const DEFAULT_TIMEOUT_MS = 15_000;
+const DEFAULT_MAX_BYTES = 64 * 1024;
 const MAX_RETRY_AFTER_MS = 3_600_000;
 
 export interface HttpRequest {

@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-// @ts-expect-error a plain ES module with JSDoc types, no declaration file
 import { judgeReport } from './report-state.mjs';
 
 const judge = (state: unknown, expected: { state: string; version: number | null; publishes?: unknown[] }): { ok: boolean; problems: string[] } => judgeReport(state, expected) as { ok: boolean; problems: string[] };

@@ -140,7 +140,7 @@ describe('what the person is told about the file', () => {
     writes: 0,
     unconfirmed: false,
     photosMissing: 0,
-    omitted: { videos: 0, photoEdits: 0, skippedWrites: 0, failedWrites: 0, creationRefused: 0, alreadyOnServer: 0, reportIdUnknown: 0 },
+    omitted: { videos: 0, photoEdits: 0, skippedWrites: 0, failedWrites: 0, creationRefused: 0, alreadyOnServer: 0, reportIdUnknown: 0, tagChanges: 0, restoreBackups: 0 },
     leftover: false,
     kept: false,
     changedSincePrepare: 0,
@@ -160,7 +160,7 @@ describe('what the person is told about the file', () => {
   });
 
   it('says what the server refused, what could not be created, what is already there and what has no report id', () => {
-    const notes = leftOutNotes(done({ omitted: { videos: 0, photoEdits: 0, skippedWrites: 0, failedWrites: 2, creationRefused: 1, alreadyOnServer: 3, reportIdUnknown: 2 } }));
+    const notes = leftOutNotes(done({ omitted: { videos: 0, photoEdits: 0, skippedWrites: 0, failedWrites: 2, creationRefused: 1, alreadyOnServer: 3, reportIdUnknown: 2, tagChanges: 0, restoreBackups: 0 } }));
     expect(notes).toContain('2 changes the server refused stay on this device.');
     expect(notes).toContain('1 inspection could not be exported because their creation was refused; they stay on this device.');
     expect(notes).toContain('3 inspections were already fully on the server and were left out.');
@@ -168,18 +168,24 @@ describe('what the person is told about the file', () => {
   });
 
   it('the pre-confirm notes say the clips and edits stay behind, in the same words as the result, for the selection as it is', () => {
-    const prep = { videos: 1, photoEdits: 1, videosWithQuarantined: 2, photoEditsWithQuarantined: 2 };
+    const prep = { videos: 1, photoEdits: 1, videosWithQuarantined: 2, photoEditsWithQuarantined: 2, tagChanges: 1, restoreBackups: 1, tagChangesWithQuarantined: 3, restoreBackupsWithQuarantined: 2 };
     expect(preflightLeftOutNotes(prep, false)).toEqual([
+      'Tag changes cannot be exported. 1 tag change stays on this device.',
+      'Set-aside copies from a version restore cannot be exported. 1 copy stays on this device.',
       'Recorded video clips cannot be exported. 1 inspection has clips that stay on this device.',
       'Photo crops and annotations cannot be exported. 1 inspection has some that stay on this device.',
     ]);
     expect(preflightLeftOutNotes(prep, true)).toEqual([
+      'Tag changes cannot be exported. 3 tag changes stay on this device.',
+      'Set-aside copies from a version restore cannot be exported. 2 copies stay on this device.',
       'Recorded video clips cannot be exported. 2 inspections have clips that stay on this device.',
       'Photo crops and annotations cannot be exported. 2 inspections have some that stay on this device.',
     ]);
-    expect(preflightLeftOutNotes({ videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0 }, false)).toEqual([]);
+    expect(preflightLeftOutNotes({ videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, tagChanges: 0, restoreBackups: 0, tagChangesWithQuarantined: 0, restoreBackupsWithQuarantined: 0 }, false)).toEqual([]);
     // The same sentences appear in the result notes, so the person is not told two different things.
-    const resultNotes = leftOutNotes(done({ omitted: { videos: 1, photoEdits: 1, skippedWrites: 0, failedWrites: 0, creationRefused: 0, alreadyOnServer: 0, reportIdUnknown: 0 } }));
+    const resultNotes = leftOutNotes(done({ omitted: { videos: 1, photoEdits: 1, skippedWrites: 0, failedWrites: 0, creationRefused: 0, alreadyOnServer: 0, reportIdUnknown: 0, tagChanges: 1, restoreBackups: 1 } }));
+    expect(resultNotes).toContain('Tag changes cannot be exported. 1 tag change stays on this device.');
+    expect(resultNotes).toContain('Set-aside copies from a version restore cannot be exported. 1 copy stays on this device.');
     expect(resultNotes).toContain('Recorded video clips cannot be exported. 1 inspection has clips that stay on this device.');
     expect(resultNotes).toContain('Photo crops and annotations cannot be exported. 1 inspection has some that stay on this device.');
   });

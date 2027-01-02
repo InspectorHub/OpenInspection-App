@@ -20,7 +20,7 @@ export interface NetworkFlag {
 }
 
 /** The longest the first read is waited for; a plugin that never answers counts as offline. */
-export const NETWORK_READ_TIMEOUT_MS = 3000;
+const NETWORK_READ_TIMEOUT_MS = 3000;
 
 export function openNetworkFlag(network: Network, options: { timers?: TimerPort; timeoutMs?: number } = {}): NetworkFlag {
   const timers = options.timers ?? realTimers;

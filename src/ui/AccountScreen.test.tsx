@@ -3,13 +3,12 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { HubApi } from '../hub/api';
-import { AccountScreen } from './AccountScreen';
+import { AccountScreen, type AccountApi } from './AccountScreen';
 import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
 
-function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+function fakeApi(overrides: Partial<AccountApi> = {}): AccountApi {
   return {
     getProfile: vi.fn(() =>
       Promise.resolve({
@@ -33,7 +32,7 @@ function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
     ),
     setNotificationPreference: vi.fn(() => Promise.resolve()),
     ...overrides,
-  } as unknown as HubApi;
+  };
 }
 
 describe('AccountScreen', () => {

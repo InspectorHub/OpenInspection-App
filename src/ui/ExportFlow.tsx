@@ -48,7 +48,7 @@ export interface ExportFlowProps {
 }
 
 /** Used when the preflight itself fails: the export is the way out, so it stays possible and says the list is unconfirmed. */
-const UNKNOWN_PREFLIGHT: Preflight = { confirmed: false, included: 0, quarantined: 0, company: null, reportIdUnknown: 0, videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, ids: [] };
+const UNKNOWN_PREFLIGHT: Preflight = { confirmed: false, included: 0, quarantined: 0, company: null, reportIdUnknown: 0, videos: 0, photoEdits: 0, videosWithQuarantined: 0, photoEditsWithQuarantined: 0, tagChanges: 0, restoreBackups: 0, tagChangesWithQuarantined: 0, restoreBackupsWithQuarantined: 0, ids: [] };
 
 /**
  * The export from the first question to the last word: the responsibility sentence and the quarantine choice, the reconcile that

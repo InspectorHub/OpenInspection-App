@@ -7,7 +7,7 @@ export const EXPORT_TITLE = 'Export unsent data?';
 export const EXPORT_CONFIRM_LABEL = 'Export';
 
 /** Said when the company's name is not stored on the device: the sentence keeps its shape and names nobody wrongly. */
-export const FALLBACK_COMPANY = 'Your company';
+const FALLBACK_COMPANY = 'Your company';
 
 /** The responsibility sentence shown before every export. The file is not encrypted, and who keeps it is stated. */
 export function responsibilityText(company: string | null): string {
@@ -33,7 +33,7 @@ export const NOTHING_TO_EXPORT = 'There is nothing to export.';
 export const PREPARE_FAILED_TEXT = 'The app could not check what this device holds. You can still export, or try the check again.';
 export const PREPARE_RETRY_LABEL = 'Check again';
 
-export const FAILURE_TEXT: Record<ExportFailure | 'busy' | 'unexpected', string> = {
+const FAILURE_TEXT: Record<ExportFailure | 'busy' | 'unexpected', string> = {
   not_signed_in: 'This device has no signed-in account to export for.',
   invalid_account: 'The account stored on this device cannot be written into an export file. Sign in again, then export.',
   build_failed: 'The export file could not be prepared. Nothing on this device was changed. Try again.',
@@ -74,10 +74,10 @@ export function changedText(count: number): string {
   return `${plural(count, 'inspection', 'inspections')} changed while the export was being prepared and ${count === 1 ? 'was' : 'were'} left out.`;
 }
 
-export const KEPT_TEXT = 'The temporary file will be deleted within 10 minutes.';
-export const DELETED_TEXT = 'The temporary file was deleted from this device.';
+const KEPT_TEXT = 'The temporary file will be deleted within 10 minutes.';
+const DELETED_TEXT = 'The temporary file was deleted from this device.';
 
-export const DELETED_AFTER_SAVING_TEXT = 'The temporary file was deleted from this device after saving.';
+const DELETED_AFTER_SAVING_TEXT = 'The temporary file was deleted from this device after saving.';
 
 /**
  * What an export contained, and what happens to the temporary file. Android and iOS hand the file to the share sheet; Windows
@@ -103,11 +103,21 @@ export function leftOutNotes(done: ExportDone): string[] {
   if (omitted.failedWrites > 0) notes.push(`${plural(omitted.failedWrites, 'change', 'changes')} the server refused stay on this device.`);
   if (omitted.reportIdUnknown > 0) notes.push(reportIdNotice(omitted.reportIdUnknown));
   if (done.changedSincePrepare > 0) notes.push(changedText(done.changedSincePrepare));
+  if (omitted.tagChanges > 0) notes.push(tagChangesNote(omitted.tagChanges));
+  if (omitted.restoreBackups > 0) notes.push(restoreBackupsNote(omitted.restoreBackups));
   if (omitted.videos > 0) notes.push(videosNote(omitted.videos));
   if (omitted.photoEdits > 0) notes.push(photoEditsNote(omitted.photoEdits));
   if (omitted.skippedWrites > 0) notes.push(`${plural(omitted.skippedWrites, 'waiting change', 'waiting changes')} could not be written to the file and ${omitted.skippedWrites === 1 ? 'was' : 'were'} left out.`);
   if (omitted.alreadyOnServer > 0) notes.push(`${plural(omitted.alreadyOnServer, 'inspection was', 'inspections were')} already fully on the server and ${omitted.alreadyOnServer === 1 ? 'was' : 'were'} left out.`);
   return notes;
+}
+
+function tagChangesNote(count: number): string {
+  return `Tag changes cannot be exported. ${plural(count, 'tag change stays', 'tag changes stay')} on this device.`;
+}
+
+function restoreBackupsNote(count: number): string {
+  return `Set-aside copies from a version restore cannot be exported. ${plural(count, 'copy stays', 'copies stay')} on this device.`;
 }
 
 function videosNote(count: number): string {
@@ -119,14 +129,18 @@ function photoEditsNote(count: number): string {
 }
 
 /**
- * The two things the package can never carry, said before the person chooses, in the same words as the result.
+ * The things the package can never carry, said before the person chooses, in the same words as the result.
  * `includeQuarantined` picks the counts for the selection as the person has it now: ticking the box takes the removed
  * inspections too, and their clips and edits stay behind as well.
  */
-export function preflightLeftOutNotes(preflight: Pick<Preflight, 'videos' | 'photoEdits' | 'videosWithQuarantined' | 'photoEditsWithQuarantined'>, includeQuarantined: boolean): string[] {
+export function preflightLeftOutNotes(preflight: Pick<Preflight, 'videos' | 'photoEdits' | 'videosWithQuarantined' | 'photoEditsWithQuarantined' | 'tagChanges' | 'restoreBackups' | 'tagChangesWithQuarantined' | 'restoreBackupsWithQuarantined'>, includeQuarantined: boolean): string[] {
   const videos = includeQuarantined ? preflight.videosWithQuarantined : preflight.videos;
   const photoEdits = includeQuarantined ? preflight.photoEditsWithQuarantined : preflight.photoEdits;
+  const tagChanges = includeQuarantined ? preflight.tagChangesWithQuarantined : preflight.tagChanges;
+  const restoreBackups = includeQuarantined ? preflight.restoreBackupsWithQuarantined : preflight.restoreBackups;
   const notes: string[] = [];
+  if (tagChanges > 0) notes.push(tagChangesNote(tagChanges));
+  if (restoreBackups > 0) notes.push(restoreBackupsNote(restoreBackups));
   if (videos > 0) notes.push(videosNote(videos));
   if (photoEdits > 0) notes.push(photoEditsNote(photoEdits));
   return notes;

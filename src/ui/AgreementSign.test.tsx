@@ -3,8 +3,8 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { HubError, type HubApi, type OnSiteAgreement } from '../hub/api';
-import { AgreementSign } from './AgreementSign';
+import { HubError, type OnSiteAgreement } from '../hub/api';
+import { AgreementSign, type AgreementSignApi } from './AgreementSign';
 import { onlineNetwork } from '../test-support/network';
 
 afterEach(cleanup);
@@ -30,12 +30,12 @@ const AGREEMENT: OnSiteAgreement = {
   },
 };
 
-function fakeApi(overrides: Partial<HubApi> = {}): HubApi {
+function fakeApi(overrides: Partial<AgreementSignApi> = {}): AgreementSignApi {
   return {
     getAgreement: vi.fn(() => Promise.resolve(AGREEMENT)),
     signAgreement: vi.fn(() => Promise.resolve({ alreadySigned: false })),
     ...overrides,
-  } as unknown as HubApi;
+  };
 }
 
 function draw() {

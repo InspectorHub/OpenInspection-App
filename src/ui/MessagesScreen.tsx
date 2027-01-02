@@ -1,5 +1,5 @@
 import { FORMAT_LOCALE } from '../platform/format-locale';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { HubUiProvider, MessageThread as HubMessageThread } from '@inspectorhub/hub-ui';
 import { HubError, type HubApi, type MessageConversation, type MessageThread } from '../hub/api';
 import { hubMessagesFor } from '../hub/hub-messages';
@@ -10,9 +10,12 @@ import { BackLink, Body, Button, Heading, Notice, Screen } from './kit';
 import { fill, useAppearance, useShellStrings } from './shell-strings';
 import { useBackHandler } from './use-back-handler';
 import { useOnline } from './worklist/useOnline';
+import { useStaleGuard } from './use-stale-guard';
+
+export type MessagesApi = Pick<HubApi, 'listThreads' | 'getThread' | 'sendMessage' | 'uploadMessageAttachment' | 'downloadMessageAttachment'>;
 
 export interface MessagesScreenProps {
-  api: HubApi;
+  api: MessagesApi;
   /** A conversation to open straight away (from a contact), if any. */
   initialContactId?: string | null;
   network: Pick<Network, 'online' | 'onChange'>;
@@ -51,16 +54,23 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
   const [conversationFailed, setConversationFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
+  const { begin: beginThreadsLoad } = useStaleGuard();
+  const { begin: beginConversationLoad, invalidate: invalidateConversationLoad } = useStaleGuard();
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
 
   const loadThreads = useCallback(async () => {
+    const current = beginThreadsLoad();
     setFailed(null);
     try {
-      setThreads(await api.listThreads());
+      const fresh = await api.listThreads();
+      if (current()) setThreads(fresh);
     } catch (loadError) {
+      if (!current()) return;
       setThreads(null);
       setFailed(isRefused(loadError) ? 'refused' : 'failed');
     }
-  }, [api]);
+  }, [api, beginThreadsLoad]);
 
   useEffect(() => {
     void loadThreads();
@@ -68,16 +78,20 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
 
   const loadConversation = useCallback(
     async (contactId: string) => {
+      const current = beginConversationLoad();
       setConversationFailed(false);
       try {
-        setConversation(await api.getThread(contactId));
+        const fresh = await api.getThread(contactId);
+        if (!current() || openIdRef.current !== contactId) return;
+        setConversation(fresh);
         onUnreadMayChange?.();
       } catch {
+        if (!current() || openIdRef.current !== contactId) return;
         setConversation(null);
         setConversationFailed(true);
       }
     },
-    [api, onUnreadMayChange],
+    [api, onUnreadMayChange, beginConversationLoad],
   );
 
   useEffect(() => {
@@ -86,6 +100,7 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
 
   useBackHandler(() => {
     if (openId === null) return false;
+    invalidateConversationLoad();
     setOpenId(null);
     setConversation(null);
     setError(null);
@@ -100,14 +115,18 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
    * and the offline notice above it says why.
    */
   async function send(body: string): Promise<void> {
-    if (openId === null) return;
+    const contactId = openId;
+    if (contactId === null) return;
     if (online === false) {
       setError(strings.actionOffline);
       throw new Error(strings.actionOffline);
     }
     setError(null);
-    await api.sendMessage(openId, body);
-    await loadConversation(openId);
+    await api.sendMessage(contactId, body);
+    // The person may have switched threads while the reply was in flight:
+    // the old thread must not paint over the new one.
+    if (openIdRef.current !== contactId) return;
+    await loadConversation(contactId);
     onUnreadMayChange?.();
   }
 
@@ -117,20 +136,22 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
    * an attach failure, so the refusal is said here.
    */
   async function attach(file: File): Promise<void> {
-    if (openId === null) return;
+    const contactId = openId;
+    if (contactId === null) return;
     if (online === false) {
       setError(strings.actionOffline);
       return;
     }
     setError(null);
     try {
-      const descriptor = await api.uploadMessageAttachment(openId, file);
-      await api.sendMessage(openId, descriptor.name, [descriptor]);
+      const descriptor = await api.uploadMessageAttachment(contactId, file);
+      await api.sendMessage(contactId, descriptor.name, [descriptor]);
     } catch {
-      setError(strings.attachmentOpenFailed);
+      if (openIdRef.current === contactId) setError(strings.attachmentOpenFailed);
       return;
     }
-    await loadConversation(openId);
+    if (openIdRef.current !== contactId) return;
+    await loadConversation(contactId);
     onUnreadMayChange?.();
   }
 
@@ -141,7 +162,8 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
    * to the system viewer. The staged copy is removed afterwards.
    */
   async function openAttachment(attachmentId: string): Promise<void> {
-    if (openId === null) return;
+    const contactId = openId;
+    if (contactId === null) return;
     const attachment = conversation?.messages
       .flatMap((message) => message.attachments)
       .find((entry) => entry.id === attachmentId);
@@ -159,7 +181,7 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
     const safeName = attachment.name.split(/[\\/]/).pop() || 'attachment';
     const path = `message-attachments/${attachment.id}-${safeName}`;
     try {
-      const bytes = await api.downloadMessageAttachment(openId, attachmentId);
+      const bytes = await api.downloadMessageAttachment(contactId, attachmentId);
       async function* chunks(): AsyncIterable<Uint8Array> {
         yield bytes;
       }
@@ -170,7 +192,7 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
         await files.removeCache(path).catch(() => undefined);
       }
     } catch {
-      setError(strings.attachmentOpenFailed);
+      if (openIdRef.current === contactId) setError(strings.attachmentOpenFailed);
     }
   }
 
@@ -185,6 +207,7 @@ export function MessagesScreen({ api, initialContactId = null, network, onUnread
           label={strings.backLabel}
           ariaLabel={`${strings.backLabel}: ${strings.messagesTitle}`}
           onClick={() => {
+            invalidateConversationLoad();
             setOpenId(null);
             setConversation(null);
             setError(null);

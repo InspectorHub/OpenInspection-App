@@ -47,3 +47,19 @@ describe('createKvHost', () => {
     await expect(host.get('maximum')).resolves.toBe(value);
   });
 });
+
+describe('createKvHost remove and keys (clear reach)', () => {
+  it('lists keys and removes entries durably; removing a missing key is a no-op', async () => {
+    const path = await file();
+    const fs = (await import('node:fs/promises')) as unknown as FsLike;
+    const host = createKvHost({ fs, file: path });
+    await host.set('hub.detail.https://a.test.i1', '{}');
+    await host.set('theme', 'dark');
+    await expect(host.keys()).resolves.toEqual(expect.arrayContaining(['hub.detail.https://a.test.i1', 'theme']));
+    await host.remove('hub.detail.https://a.test.i1');
+    await host.remove('never-there');
+    const reloaded = createKvHost({ fs, file: path });
+    await expect(reloaded.keys()).resolves.toEqual(['theme']);
+    await expect(reloaded.get('hub.detail.https://a.test.i1')).resolves.toBeNull();
+  });
+});

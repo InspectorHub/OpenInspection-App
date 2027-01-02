@@ -8,7 +8,7 @@
  * authority decision is re-scoped by the engine from the job token. The client
  * only ever sends data the engine validates again.
  */
-import type { DataPackageHttp } from './http';
+import { abortJobBestEffort, isDefinitiveJobRefusal, type CleanupHttpFactory, type DataPackageHttp } from './http';
 import type { DataPackageEndpoints } from './config';
 import type { DataPackageStateHost, JobCheckpoint } from './state';
 import { verifyPackage, type LocalPreview, type VerifyResult } from './preflight';
@@ -18,6 +18,9 @@ import type { ProgressFn } from './types';
 
 export interface ImportRunnerDeps {
   readonly http: DataPackageHttp;
+  /** Builds a cleanup client on its own abort signal (see CleanupHttpFactory):
+   *  releasing a just-created job must survive the job's own cancellation. */
+  readonly cleanupHttp: CleanupHttpFactory;
   readonly endpoints: DataPackageEndpoints;
   readonly bearer: string;
   readonly state: DataPackageStateHost;
@@ -31,6 +34,13 @@ export interface ImportRunnerDeps {
   /** Mint a FRESH step-up token for the given action. Engine step-up tokens are
    *  single-use and action-bound, so every privileged call needs its own. */
   readonly stepUp: (action: 'data-export-start' | 'data-import-apply' | 'data-import-revert') => Promise<string>;
+  /** The job's abort signal; checked at every loop boundary so a cancelled job settles promptly. */
+  readonly signal?: AbortSignal;
+}
+
+/** Cancellation is a plain `cancelled` error, the code the UI already maps. */
+function throwIfCancelled(deps: ImportRunnerDeps): void {
+  if (deps.signal?.aborted) throw new Error('cancelled');
 }
 
 export interface StartImportOptions {
@@ -81,16 +91,33 @@ function dataOf(res: { status: number; json: unknown }, code: string): Record<st
 
 async function createOrResumeJob(
   deps: ImportRunnerDeps, opts: StartImportOptions, existing: JobCheckpoint | null, packageId: string,
-): Promise<{ jobId: string; jobToken: string }> {
-  if (existing && existing.kind === 'import') {
-    const res = await deps.http.request({
-      url: deps.endpoints.resume(existing.jobId), method: 'POST',
-      headers: { Authorization: `Bearer ${deps.bearer}`, 'X-Data-Device-Label': opts.deviceLabel },
-    });
+): Promise<{ jobId: string; jobToken: string; resumed: boolean }> {
+  // Resume only the job created for THIS package on THIS server. A
+  // checkpoint naming a different package or server (or a legacy one with
+  // no recorded identity) is stale for this start: reusing its job would
+  // apply this package under the previous job, mixing their rows, counts
+  // and revert scope. Create a fresh job instead; the checkpoint save
+  // below replaces it.
+  if (existing && existing.kind === 'import' && existing.packageId === packageId
+      && existing.serverOrigin === deps.endpoints.origin) {
+    let res;
+    try {
+      res = await deps.http.request({
+        url: deps.endpoints.resume(existing.jobId), method: 'POST',
+        headers: { Authorization: `Bearer ${deps.bearer}`, 'X-Data-Device-Label': opts.deviceLabel },
+      });
+    } catch (error) {
+      // A definitive refusal (job gone, terminal or too old) can never
+      // succeed on retry: clear the checkpoint so the next start creates a
+      // fresh job instead of repeating this refusal forever. Transient
+      // refusals (lease held elsewhere, auth, throttling, network) keep it.
+      if (isDefinitiveJobRefusal(error)) await deps.state.clear().catch(() => {});
+      throw error;
+    }
     const data = dataOf(res, 'resume-failed');
     const jobToken = String(data.jobToken ?? '');
     if (!jobToken) throw new Error('resume-token');
-    return { jobId: existing.jobId, jobToken };
+    return { jobId: existing.jobId, jobToken, resumed: true };
   }
   const res = await deps.http.request({
     url: deps.endpoints.jobs, method: 'POST',
@@ -101,7 +128,7 @@ async function createOrResumeJob(
   const jobId = String(data.jobId ?? '');
   const jobToken = String(data.jobToken ?? '');
   if (!jobId || !jobToken) throw new Error('create-response');
-  return { jobId, jobToken };
+  return { jobId, jobToken, resumed: false };
 }
 
 interface Tier { readonly index: number; readonly tables: readonly string[] }
@@ -146,6 +173,7 @@ function tableOf(path: string): string {
 
 /** Run the whole import. The caller owns power-save and UI lifecycle. */
 export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions): Promise<ImportResult> {
+  throwIfCancelled(deps);
   // 1. Pre-read media volumes into a cache so the synchronous verifier and the
   //    media uploader both see the same bytes.
   const rootZip = await deps.readPackage();
@@ -159,21 +187,53 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
     try {
       const manifest = JSON.parse(new TextDecoder().decode(manifestPeek)) as { volumes?: { name: string }[] };
       for (const v of manifest.volumes ?? []) {
+        throwIfCancelled(deps);
         if (typeof v.name !== 'string') continue;
         const bytes = await deps.readVolume(v.name);
         if (bytes) volumeCache.set(v.name, bytes);
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === 'cancelled') throw error;
       // verifyPackage produces the precise error next.
     }
   }
 
+  throwIfCancelled(deps);
   const verification: VerifyResult = verifyPackage(rootZip, (name) => volumeCache.get(name));
   if (!verification.ok) throw new Error(`package-invalid:${verification.problem}`);
   const preview = verification.preview;
 
   const existing = await deps.state.load();
-  const { jobId, jobToken } = await createOrResumeJob(deps, opts, existing, preview.manifest.packageId);
+  // Symmetric to the exporter: a checkpoint of the other kind is a
+  // recoverable job. Starting here would overwrite it, stranding that job.
+  // Refuse before creating a job or saving anything.
+  if (existing && existing.kind !== 'import') throw new Error('checkpoint-kind-mismatch');
+  const { jobId, jobToken, resumed } = await createOrResumeJob(deps, opts, existing, preview.manifest.packageId);
+  // Persist the job identity before any row is applied. Cancellation (or a
+  // crash) after batches land must leave the partial import recoverable:
+  // the checkpoint lets a later run resume this job (already-applied rows
+  // are skipped by the engine) or revert it, instead of stranding applied
+  // rows behind a job id and token that existed only in memory. It is
+  // cleared only on completion, never on cancellation — reverting is an
+  // explicit, warned owner action, not a side effect of cancelling.
+  try {
+    await deps.state.save({
+      jobId, kind: 'import', packageId: preview.manifest.packageId,
+      serverOrigin: deps.endpoints.origin,
+      deviceLabel: opts.deviceLabel, snapshotAt: deps.now(),
+      stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+      meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: deps.now(),
+    });
+  } catch (error) {
+    // A just-created job whose checkpoint could not be written exists only
+    // in memory: nothing can resume, revert or release it later, so abort
+    // it now (best effort) instead of stranding its lease until TTL. A
+    // resumed job keeps its previous checkpoint and stays recoverable.
+    // The cleanup client is independent of the job's signal, so a
+    // cancellation that landed during the failed save cannot skip it.
+    if (!resumed) await abortJobBestEffort(deps.cleanupHttp, deps.endpoints.abort(jobId), headers(deps, jobToken));
+    throw error;
+  }
 
   // 2. Preflight (read-only; no step-up).
   const preRes = await deps.http.request({
@@ -219,8 +279,10 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   let doneTables = 0;
   for (const tier of tiers) {
     for (const table of tier.tables) {
+      throwIfCancelled(deps);
       const rows = rowsByTable.get(table) ?? [];
       for (let i = 0; i < rows.length; i += batchRows) {
+        throwIfCancelled(deps);
         const data = dataOf(await deps.http.request({
           url: deps.endpoints.importBatches(jobId), method: 'POST', headers: headers(deps, jobToken, await deps.stepUp('data-import-apply')),
           body: JSON.stringify({ table, rows: rows.slice(i, i + batchRows) }),
@@ -234,10 +296,13 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
         }
       }
       doneTables++;
-      opts.onProgress?.({
+      // Awaited, not discarded: the progress callback is where pause parks
+      // and cancellation throws, so dropping its rejection would run the
+      // import on past both.
+      await opts.onProgress?.({
         stage: 'apply', table, rows: (applied[table] ?? 0) + (skipped[table] ?? 0), media: 0, bytes: 0,
         totalTables, doneTables,
-      }).catch(() => {});
+      });
     }
   }
 
@@ -247,6 +312,7 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   let mediaUploaded = 0;
   if (mediaIndexBytes) {
     for (const media of parseMediaIndex(mediaIndexBytes)) {
+      throwIfCancelled(deps);
       const volumeBytes = volumeCache.get(media.volume);
       if (!volumeBytes) throw new Error(`media-volume:${media.volume}`);
       const bytes = readPackageEntry(volumeBytes, media.entry, media.bytes);
@@ -266,6 +332,7 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
 
   // 5. Upload the evidence archive (events + keys) from the root volume.
   let archiveOk = false;
+  throwIfCancelled(deps);
   const esignEvents = readRootEntry(rootZip, 'esign/events.ndjson');
   const esignKeys = readRootEntry(rootZip, 'esign/keys.ndjson');
   if (esignEvents && esignKeys) {
@@ -281,11 +348,18 @@ export async function runImport(deps: ImportRunnerDeps, opts: StartImportOptions
   // 6. Attest completion (client-declared counts; no package content). The E2E
   //    revert harness skips this so the job stays live and revert can drive it.
   if (!opts.skipComplete) {
+    throwIfCancelled(deps);
     await deps.http.request({
       url: deps.endpoints.complete(jobId), method: 'POST', headers: headers(deps, jobToken),
       body: JSON.stringify({ counts: preview.counts, bytes: 0, sha256: preview.manifest.packageId, excluded: preview.excluded }),
     });
-    await deps.state.clear();
+    // Completion is attested: a checkpoint-clear failure must not report
+    // the finished import as failed (same post-completion rule as export).
+    try {
+      await deps.state.clear();
+    } catch {
+      deps.log('data-package-import-checkpoint-clear-failed');
+    }
   }
 
   return {
@@ -309,8 +383,12 @@ export async function runRevert(
   let processed = 0;
   let step = 0;
   while (!done) {
+    // Checked before minting each single-use token: a cancelled revert
+    // stops instead of deleting another step's rows.
+    throwIfCancelled(deps);
     step++;
     const token = await stepUpToken();
+    throwIfCancelled(deps);
     const data = dataOf(await deps.http.request({
       url: deps.endpoints.revertStep(jobId), method: 'POST',
       headers: headers(deps, jobToken, token), body: JSON.stringify({}),

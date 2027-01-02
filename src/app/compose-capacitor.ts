@@ -10,7 +10,7 @@ import type { Db } from '../platform/db';
 import { closeRealCapacitorDb, openRealCapacitorDb } from '../platform/db-capacitor';
 import { createRealFiles } from '../platform/files-capacitor';
 import { createPreferencesKeyValue } from '../platform/kv-capacitor';
-import { createRealNetwork } from '../platform/network-capacitor';
+import type { Network } from '../platform/network';
 import { createRealLocalNotifier, createRealNotificationPermission } from '../platform/notifications-capacitor';
 import { createRealPush } from '../platform/push-capacitor';
 import { createRealGallery } from '../platform/photo-gallery-capacitor';
@@ -21,7 +21,7 @@ import { composeWith, realFetch, type AppServices, type ClientPlatform } from '.
 import { createStackFactory } from './real-stack';
 import type { StackFactory } from './use-offline-stack';
 
-export const DATABASE_NAME = 'inspectorhub';
+const DATABASE_NAME = 'inspectorhub';
 
 /** Anything that is not iOS reports as Android, which includes the browser used for development. */
 export function toClientPlatform(capacitorPlatform: string): ClientPlatform {
@@ -58,7 +58,7 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     throw err;
   }
   const kv = createPreferencesKeyValue();
-  return composeWith({
+  const services = composeWith({
     db,
     files: createRealFiles(),
     store,
@@ -71,7 +71,7 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     kv,
     notifications: createRealNotificationPermission(toClientPlatform(Capacitor.getPlatform())),
     localNotifier: createRealLocalNotifier(toClientPlatform(Capacitor.getPlatform())),
-    push: createRealPush(toClientPlatform(Capacitor.getPlatform()), kv),
+    push: createRealPush(toClientPlatform(Capacitor.getPlatform()), store, kv),
     openExternal: (url) => Browser.open({ url }),
     sharer: createRealSharer(),
     shareLink: createRealShareLink(),
@@ -79,9 +79,14 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     photoGallery: createRealGallery() ?? undefined,
     closeDb: adapters.closeDb,
   });
+  // Boot waits for the legacy hub-cache purge: client data an older build
+  // left in the non-secret store is gone before the app proceeds.
+  await services.ready;
+  return services;
 }
 
 /** The Capacitor network and uploader plugins, the page's WebSocket and timers, behind the offline stack. */
-export function createRealStackFactory(options: { appState: AppStatePort }): StackFactory {
-  return createStackFactory({ network: createRealNetwork(), uploaderPlugin: createRealUploaderPlugin(), socketFactory: realSocketFactory }, options);
+export function createRealStackFactory(options: { appState: AppStatePort; network: Network }): StackFactory {
+  const { network, ...rest } = options;
+  return createStackFactory({ network, uploaderPlugin: createRealUploaderPlugin(), socketFactory: realSocketFactory }, rest);
 }

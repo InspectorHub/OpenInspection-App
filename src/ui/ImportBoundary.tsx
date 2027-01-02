@@ -3,7 +3,7 @@ import { BackLink, Body, Heading, Notice, Screen } from './kit';
 import { useBackHandler } from './use-back-handler';
 
 export const IMPORT_UNAVAILABLE = 'The import could not be opened. Nothing was sent, and your work on this device is safe.';
-export const IMPORT_OPENING = 'Opening the import…';
+const IMPORT_OPENING = 'Opening the import…';
 
 interface Props {
   onBack(): void;

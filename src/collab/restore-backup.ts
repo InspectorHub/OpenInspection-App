@@ -18,7 +18,7 @@ import { isValidDocName } from './y-sqlite';
  */
 
 /** Why the copy was set aside. Only a version restore writes one today. */
-export const RESTORE_BACKUP_REASON = 'restore' as const;
+const RESTORE_BACKUP_REASON = 'restore' as const;
 export type RestoreBackupReason = typeof RESTORE_BACKUP_REASON;
 
 export interface RestoreBackup {

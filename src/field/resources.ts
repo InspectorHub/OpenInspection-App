@@ -5,7 +5,6 @@ import { createAiAssist, createEquipmentCheck, createPublishReadiness, createVer
 import { createItemTags, type ItemTagsHooks } from './resources-tags';
 import type { ResourceDeps } from './resources-shared';
 
-export { DEFAULT_INSPECTION_PREFS } from './resources-library';
 export type { ResourceDeps } from './resources-shared';
 
 /**

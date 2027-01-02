@@ -97,3 +97,28 @@ describe('createDialogsHost.saveExport', () => {
     expect(await fs.access(source).then(() => true, () => false)).toBe(true);
   });
 });
+
+describe('createDialogsHost.pickPackage e2e shortcut', () => {
+  const base = {
+    dialog: { showSaveDialog: async () => ({ canceled: true }) },
+    fs: {
+      realpath: async (path: string) => path,
+      stat: async () => ({ isFile: () => true }),
+      copyFile: async () => undefined,
+    },
+    cacheRoot: '/cache',
+    downloadsDir: '/downloads',
+    showItemInFolder: () => undefined,
+  };
+
+  it('honours OI_E2E_IMPORT_PACKAGE_PATH only in an unpackaged build', async () => {
+    process.env.OI_E2E_IMPORT_PACKAGE_PATH = '/tmp/pkg.zip';
+    try {
+      await expect(createDialogsHost({ ...base, isPackaged: false }).pickPackage()).resolves.toBe('/tmp/pkg.zip');
+      // Packaged: the shortcut is ignored and, with no open dialog, nothing is picked.
+      await expect(createDialogsHost({ ...base, isPackaged: true }).pickPackage()).resolves.toBeNull();
+    } finally {
+      delete process.env.OI_E2E_IMPORT_PACKAGE_PATH;
+    }
+  });
+});

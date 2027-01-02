@@ -26,7 +26,7 @@ const TONES: Record<Tone, string> = {
  * next to the work list's longer lines in `worklist/copy`. The queue is split: rows still to go are "waiting", rows whose last
  * attempt failed are "needs attention", so a photo failing forever does not sit in "waiting" with no distinguishing signal.
  */
-export function editorStatusLine(online: boolean | null, split: QueueSplit | null, status: Pick<StackStatus, 'auth' | 'editsNotSaved' | 'upgrade' | 'syncPaused' | 'serverUnreachable' | 'collabIssue'>): { text: string; tone: Tone } | null {
+function editorStatusLine(online: boolean | null, split: QueueSplit | null, status: Pick<StackStatus, 'auth' | 'editsNotSaved' | 'upgrade' | 'syncPaused' | 'serverUnreachable' | 'collabIssue'>): { text: string; tone: Tone } | null {
   const waiting = split?.waiting ?? 0;
   const attention = split?.needsAttention ?? 0;
   const parts: string[] = [];
@@ -57,7 +57,7 @@ export interface EditorStatusProps {
 }
 
 /** "1 photo waiting", "2 photos waiting · 1 video waiting", or null when nothing of this inspection is waiting. */
-export function waitingMediaText(photos: number, videos: number): string | null {
+function waitingMediaText(photos: number, videos: number): string | null {
   const parts: string[] = [];
   if (photos > 0) parts.push(photos === 1 ? '1 photo waiting' : `${String(photos)} photos waiting`);
   if (videos > 0) parts.push(videos === 1 ? '1 video waiting' : `${String(videos)} videos waiting`);

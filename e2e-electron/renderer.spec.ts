@@ -17,8 +17,8 @@ const VIEWPORTS = [
   { width: 800, height: 600, key: '800x600' },
   { width: 480, height: 720, key: '480x720' },
 ] as const;
-const SCREENSHOT_ROOT = '.superpowers/sdd/plan-d2-windows-electron/screenshots/task-12';
-const UPDATER_SCREENSHOT_ROOT = '.superpowers/sdd/plan-d2-windows-electron/screenshots/updater-transaction-guard';
+const SCREENSHOT_ROOT = 'test-results/screenshots/task-12';
+const UPDATER_SCREENSHOT_ROOT = 'test-results/screenshots/updater-transaction-guard';
 const DEV_RENDERER = 'dist-electron/renderer-development';
 let electronApp: ElectronApplication | undefined;
 let page: Page | undefined;

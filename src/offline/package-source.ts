@@ -31,11 +31,11 @@ export function formatSize(bytes: number): string {
   return `${String(Math.max(1, Math.round(bytes / 1024)))} KiB`;
 }
 
-export const FILE_EMPTY = 'That file is empty. Choose the package the app exported.';
-export const FILE_NOT_A_PACKAGE = 'This file is not a valid InspectorHub package, so nothing was sent. Choose the file exactly as the app exported it.';
-export const FILE_UNREADABLE = 'That file could not be read. Check that it is still on this device, then choose it again.';
+const FILE_EMPTY = 'That file is empty. Choose the package the app exported.';
+const FILE_NOT_A_PACKAGE = 'This file is not a valid InspectorHub package, so nothing was sent. Choose the file exactly as the app exported it.';
+const FILE_UNREADABLE = 'That file could not be read. Check that it is still on this device, then choose it again.';
 
-export function fileTooLarge(actual: number, max: number): string {
+function fileTooLarge(actual: number, max: number): string {
   return `That file is ${formatSize(actual)}, which is over the ${formatSize(max)} limit, so it was not read or sent. Export the inspections again in smaller groups.`;
 }
 

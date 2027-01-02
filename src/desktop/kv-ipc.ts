@@ -5,5 +5,7 @@ export function createDesktopKeyValue(bridge: Pick<DesktopBridge, 'kv'>): KeyVal
   return {
     get: (key) => bridge.kv.get(key),
     set: (key, value) => bridge.kv.set(key, value),
+    remove: (key) => bridge.kv.remove(key),
+    keys: () => bridge.kv.keys(),
   };
 }

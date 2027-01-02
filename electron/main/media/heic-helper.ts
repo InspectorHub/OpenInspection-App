@@ -9,6 +9,8 @@ export interface HelperProcess {
   stdin: { write(bytes: Uint8Array): void; end(): void };
   onStdout(listener: (chunk: Uint8Array) => void): void;
   onExit(listener: (code: number | null, signal: string | null) => void): void;
+  /** Spawn failure (missing/unexecutable helper): no exit code follows. */
+  onError(listener: () => void): void;
   kill(): void;
 }
 
@@ -108,6 +110,13 @@ export function createHeicHelperRunner(deps: RunnerOptions): { run(req: DecodeRe
           return;
         }
         chunks.push(Uint8Array.from(chunk));
+      });
+      child.onError(() => {
+        // The helper file is missing or cannot execute: that is
+        // HELPER_MISSING, not a corrupt image. Node reports it as an
+        // 'error' event and a close code of -2, which must not fall
+        // through to the unknown-exit CORRUPT mapping below.
+        finish({ ok: false, code: 'HELPER_MISSING' });
       });
       child.onExit((code, signal) => {
         if (settled) return;

@@ -57,9 +57,9 @@ describe('online: publish', () => {
     expect(api.calls.map((c) => c.path)).not.toContain('/api/inspections/i1/publish');
   });
 
-  it('a refusal carries the sentence the server wrote, and a bare one the fixed sentence', async () => {
+  it('a refusal carries the fixed sentence, never the server-written text', async () => {
     const written = await send(only('publish', 1), [reply(409, { error: { code: 'X', message: 'Inspection must be completed before publishing the report.' } })]);
-    expect(written.result).toEqual({ ok: false, error: 'Inspection must be completed before publishing the report.' });
+    expect(written.result).toEqual({ ok: false, error: MESSAGES.publishFailed });
     const bare = await send(only('publish', 1), [reply(500, {})]);
     expect(bare.result).toEqual({ ok: false, error: MESSAGES.publishFailed });
   });
@@ -255,8 +255,8 @@ describe('online: statutory instance and follow-up', () => {
     expect(api.calls[0]).toMatchObject({ method: 'POST', path: '/api/inspections/i1/statutory-form/instances', json: { groupId: 'g1', index: 1, fields: { a: 'b' } }, idempotencyKey: 'key-3' });
   });
 
-  it('add-statutory-instance shows the sentence of the one refusal it raises, else a fixed one', async () => {
-    expect((await send(only('add-statutory-instance'), [reply(422, { error: { message: 'No slot named g1.' } })])).result).toEqual({ ok: false, error: 'No slot named g1.' });
+  it('add-statutory-instance shows the fixed sentence, never the server-written text', async () => {
+    expect((await send(only('add-statutory-instance'), [reply(422, { error: { message: 'No slot named g1.' } })])).result).toEqual({ ok: false, error: MESSAGES.instanceNotRecorded });
     expect((await send(only('add-statutory-instance'), [reply(500)])).result).toEqual({ ok: false, error: MESSAGES.instanceNotRecorded });
   });
 
@@ -275,10 +275,10 @@ describe('online: statutory instance and follow-up', () => {
     expect(noted.api.calls[0]?.json).toEqual({ itemId: 'item-1', status: null, notes: 'Done' });
   });
 
-  it('set-followup tells why it failed: live editing off, ambiguous, the server sentence, or a fixed one', async () => {
+  it('set-followup tells why it failed: live editing off, ambiguous, or a fixed sentence', async () => {
     expect((await send(only('set-followup'), [reply(501)])).result.error).toBe(MESSAGES.followupNeedsLiveEditing);
     expect((await send(only('set-followup'), [reply(409, { reason: 'ambiguous' })])).result.error).toBe(MESSAGES.followupAmbiguous);
-    expect((await send(only('set-followup'), [reply(400, { error: 'Refused key.' })])).result.error).toBe('Refused key.');
+    expect((await send(only('set-followup'), [reply(400, { error: 'Refused key.' })])).result.error).toBe(MESSAGES.followupNotSaved);
     expect((await send(only('set-followup'), [reply(500, {})])).result.error).toBe(MESSAGES.followupNotSaved);
   });
 });

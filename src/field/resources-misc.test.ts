@@ -60,12 +60,12 @@ describe('version history', () => {
     expect((await history.get('i1', 1.5)).error).toBe(MESSAGES.invalidValue);
   });
 
-  it('restore and capture post to the collab routes; a refusal carries the server sentence when it wrote one', async () => {
+  it('restore and capture post to the collab routes; a refusal carries the fixed sentence', async () => {
     const w = await resourceWorld({ answers: [reply(200), reply(409, { error: 'That version is gone.' }), reply(500), reply(200)] });
     const history = createVersionHistory(w.deps);
     expect(await history.restore('i1', 2)).toEqual({ ok: true });
     expect(w.api.calls[0]).toMatchObject({ method: 'POST', path: '/api/inspections/i1/collab/restore', json: { seq: 2 } });
-    expect(await history.restore('i1', 2)).toEqual({ ok: false, error: 'That version is gone.' });
+    expect(await history.restore('i1', 2)).toEqual({ ok: false, error: MESSAGES.requestFailed });
     expect(await history.capture('i1')).toEqual({ ok: false, error: MESSAGES.requestFailed });
     expect(await history.capture('i1')).toEqual({ ok: true });
     expect(w.api.calls[3]).toMatchObject({ method: 'POST', path: '/api/inspections/i1/collab/snapshots' });
@@ -108,7 +108,16 @@ describe('AI assist', () => {
     const ai = createAiAssist(w.deps);
     expect(await ai.run({ intent: 'review', payload: { artifactId: 'a1', aiCallId: 'call-1' } })).toEqual({ ok: true, intent: 'review' });
     expect(w.api.calls[0]).toMatchObject({ method: 'POST', path: '/api/ai/reviews', json: { artifactType: 'inspection_result', artifactId: 'a1', aiCallId: 'call-1' } });
-    expect(await ai.run({ intent: 'review', payload: { artifactId: 'a1', aiCallId: 'call-1' } })).toEqual({ ok: false, error: 'Review refused.' });
+    expect(await ai.run({ intent: 'review', payload: { artifactId: 'a1', aiCallId: 'call-1' } })).toEqual({ ok: false, error: MESSAGES.aiUnavailable });
+  });
+
+  it('a NOT_FOUND from either AI endpoint reads as AI unavailable, never as a missing inspection; a 403 still reads as forbidden', async () => {
+    const gone = reply(404, { error: { code: 'NOT_FOUND', message: 'no such call' } });
+    const w = await resourceWorld({ answers: [gone, gone, reply(403, { error: { code: 'NOT_FOUND' } })] });
+    const ai = createAiAssist(w.deps);
+    expect(await ai.run({ intent: 'assist', payload: { text: 'x' } })).toEqual({ ok: false, error: MESSAGES.aiUnavailable });
+    expect(await ai.run({ intent: 'review', payload: { artifactId: 'a1', aiCallId: 'call-1' } })).toEqual({ ok: false, error: MESSAGES.aiUnavailable });
+    expect(await ai.run({ intent: 'assist', payload: { text: 'x' } })).toEqual({ ok: false, error: MESSAGES.forbidden });
   });
 
   it('an empty text or ids send nothing; offline says it needs a connection; an unreachable server is a sentence', async () => {
@@ -223,7 +232,7 @@ describe('equipment recall check', () => {
     expect(await check.run(input)).toEqual({ ok: true, tier: 'none', dataAsOf: '2026-02-28', stale: false, notices: [] });
   });
 
-  it('surfaces the refusal sentence from the outer envelope, where the server writes it', async () => {
+  it('answers the fixed recall sentence for a refusal envelope, never the server-written text', async () => {
     const w = await resourceWorld({
       answers: [
         // The house failure envelope: the error sits beside `success`, not inside `data`.
@@ -233,12 +242,12 @@ describe('equipment recall check', () => {
       ],
     });
     const check = createEquipmentCheck(w.deps);
-    expect(await check.run(input)).toEqual({ ok: false, error: 'The recall library is warming up.' });
-    expect(await check.run(input)).toEqual({ ok: false, error: 'The recall library is warming up.' });
-    expect(await check.run(input)).toEqual({ ok: false, error: 'Outer sentence.' });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
   });
 
-  it('still surfaces an inner refusal sentence when the outer envelope carries none', async () => {
+  it('answers the fixed recall sentence for an inner refusal too', async () => {
     const w = await resourceWorld({
       answers: [
         reply(200, { success: true, data: { ok: false, error: 'Inner refusal.' } }),
@@ -247,9 +256,9 @@ describe('equipment recall check', () => {
       ],
     });
     const check = createEquipmentCheck(w.deps);
-    expect(await check.run(input)).toEqual({ ok: false, error: 'Inner refusal.' });
-    expect(await check.run(input)).toEqual({ ok: false, error: 'Bare refusal.' });
-    expect(await check.run(input)).toEqual({ ok: false, error: 'Bare object refusal.' });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
   });
 
   it('offline sends and queues nothing and says it needs a connection; an empty brand or model sends nothing', async () => {
@@ -278,7 +287,7 @@ describe('equipment recall check', () => {
     expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
     expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.sessionExpired });
     expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.forbidden });
-    expect(await check.run(input)).toEqual({ ok: false, error: 'Recall data is not ready.' });
+    expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
     expect(await check.run(input)).toEqual({ ok: false, error: MESSAGES.recallUnavailable });
     // Even the API layer throwing is a sentence, never a rejection.
     w.api.send = () => Promise.reject(new Error('boom'));

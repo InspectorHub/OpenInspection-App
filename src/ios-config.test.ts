@@ -185,10 +185,14 @@ describe('iOS project configuration', () => {
     expect(png.readUInt32BE(20)).toBe(1024);
   });
 
-  it('deployment target is at least 15.0 in every configuration', () => {
+  it('deployment target is exactly iOS 16.0 in every configuration, matching the README minimum and the Swift package', () => {
+    // README.md is the single source for the platform minimum (iOS 16); a target of
+    // 15.0 or 17.0 here would silently disagree with it and with Package.swift.
     const targets = settings(project, 'IPHONEOS_DEPLOYMENT_TARGET');
     expect(targets.length).toBeGreaterThanOrEqual(2);
-    for (const t of targets) expect(Number.parseFloat(t)).toBeGreaterThanOrEqual(15);
+    for (const t of targets) expect(t).toBe('16.0');
+    expect(read('ios', 'App', 'CapApp-SPM', 'Package.swift')).toContain('platforms: [.iOS(.v16)]');
+    expect(read('README.md')).toContain('| iOS 16 |');
   });
 });
 
@@ -203,7 +207,7 @@ describe('iOS backup exclusion', () => {
     const expected = dataDirectoriesUnderLibrary();
     expect(expected).toContain('CapacitorDatabase'); // positive control: the lookup found something
     expect(expected).toContain('NoCloud');
-    expect(backupDirectories(backupSource)).toEqual(expect.arrayContaining(expected));
+    expect(backupDirectories(backupSource)).toEqual(expect.arrayContaining([...expected, 'Preferences']));
     // control: a list that forgets the database directory is caught
     expect(backupDirectories(backupSource.replace('"CapacitorDatabase", ', ''))).not.toEqual(expect.arrayContaining(expected));
     expect(backupDirectories('enum X {}')).toEqual([]);

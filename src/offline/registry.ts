@@ -488,7 +488,7 @@ export function findCommand(registry: CommandRegistry, op: string): CommandDef |
  * The inspection id of a validated payload. Fails closed: an inspection-bound op whose payload holds no
  * well-formed id is refused, so no queued row can ever escape the per-inspection checks with a NULL id.
  */
-export function requireInspectionId(def: CommandDef, payload: Payload): string | null {
+function requireInspectionId(def: CommandDef, payload: Payload): string | null {
   const id = def.inspectionIdOf(payload);
   if (def.scope === 'inspection') {
     if (id === null) throw new RegistryError('invalid_inspection_id');

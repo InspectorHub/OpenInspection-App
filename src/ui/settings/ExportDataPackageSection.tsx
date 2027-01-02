@@ -11,6 +11,7 @@ import { FORMAT_LOCALE } from '../../platform/format-locale';
 import { getDesktopBridge } from '../../desktop/bridge';
 import type { DataPackageExportEvent, DataPackageProgressView, DataPackageResultView } from '../../../electron/shared/ipc-contract.ts';
 import { Button, INPUT_CLASSES } from '../kit';
+import { useShellStrings, type ShellStrings } from '../shell-strings';
 
 export interface ExportDataPackageSectionProps {
   readonly origin: string;
@@ -22,7 +23,32 @@ export interface ExportDataPackageSectionProps {
 
 type Phase = 'idle' | 'prompting' | 'running' | 'done' | 'error';
 
+/** A main-process error code is never shown as written; each known code gets its fixed sentence. */
+function exportErrorText(code: string, strings: ShellStrings): string {
+  switch (code) {
+    case 'step-up-failed':
+      return strings.packagePasswordNotAccepted;
+    case 'busy':
+      return strings.packageJobBusy;
+    case 'not-signed-in':
+      return strings.packageExportSignInRequired;
+    default:
+      return strings.packageExportFailed;
+  }
+}
+
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** The closed IPC code a bridge rejection carries, when it carries one. */
+function rejectionCode(error: unknown): string | undefined {
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? (error as { code: unknown }).code
+    : undefined;
+  return typeof code === 'string' ? code : undefined;
+}
+
 export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
+  const strings = useShellStrings();
   const [phase, setPhase] = useState<Phase>('idle');
   const [password, setPassword] = useState('');
   const [progress, setProgress] = useState<DataPackageProgressView | null>(null);
@@ -30,7 +56,9 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
   // so subsequent progress updates do not wipe the preview from the screen.
   const [estimate, setEstimate] = useState<DataPackageProgressView['estimate']>(undefined);
   const [result, setResult] = useState<DataPackageResultView | null>(null);
-  const [error, setError] = useState('');
+  // The code, not the sentence: the sentence is derived from the current
+  // shell strings at render, so switching language rewords a shown error.
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const alive = useRef(true);
 
@@ -45,7 +73,7 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
           if (event.progress.estimate) setEstimate(event.progress.estimate);
         }
         else if (event.kind === 'done') { setResult(event.result); setAcknowledged(false); setPhase('done'); }
-        else { setError(event.code); setPhase('error'); }
+        else { setErrorCode(event.code); setPhase('error'); }
       });
     } catch {
       // Not inside the desktop client (e.g. a Capacitor build); section is inert.
@@ -56,26 +84,33 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
   const submit = async (): Promise<void> => {
     const secret = password;
     // Clear the secret from component state before any await — a rejected token
-    // fetch must not leave the password sitting in the input.
+    // fetch must not leave the password sitting in the input. The previous
+    // attempt's error code goes too, so this attempt cannot re-show it.
     setPassword('');
+    setErrorCode(null);
     try {
       const bearer = await props.getBearer();
       if (!bearer || secret.length === 0) {
-        if (alive.current) { setError('A password and an active sign-in are required.'); setPhase('error'); }
+        if (alive.current) { setErrorCode('not-signed-in'); setPhase('error'); }
         return;
       }
       setProgress(null);
       setEstimate(undefined);
       setResult(null);
-      setError('');
+      setErrorCode(null);
       setPhase('running');
       await getDesktopBridge().dataPackage.startExport({
         serverUrl: props.origin, bearer, stepUpPassword: secret,
         deviceLabel: props.deviceLabel, clientKind: props.clientKind,
       });
-    } catch {
-      // The main process also emits an error event; keep the panel in error.
-      if (alive.current) setPhase('error');
+    } catch (error) {
+      if (!alive.current) return;
+      // A job failure also emits its specific error event, which sets the
+      // code; keep whatever it set. The job gate refusing a second job
+      // rejects as `busy` before the handler runs and no event follows,
+      // so the busy sentence has to come from the rejection itself.
+      if (rejectionCode(error) === 'busy') setErrorCode('busy');
+      setPhase('error');
     }
   };
 
@@ -95,14 +130,21 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
         Complete data package
       </h2>
       <p className="text-sm text-ih-fg-2">
-        Export everything for this company — including photos, signed records and reports — to a folder you choose.
-        The export runs on this computer; the file is plaintext and contains personal information, so store it securely.
+        Export everything for this company — including photos, signed records and reports — into this app's data
+        folder on this computer. The file is plaintext and contains personal information, so move it somewhere
+        secure and delete the copy here; clearing local data removes it.
       </p>
 
       {phase === 'idle' && <Button onClick={() => setPhase('prompting')}>Start export</Button>}
 
       {phase === 'prompting' && (
-        <div className="flex flex-col gap-2">
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
           <label htmlFor="dp-step-up" className="text-sm text-ih-fg-2">Re-enter your password to confirm</label>
           <input
             id="dp-step-up"
@@ -113,10 +155,10 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
             onChange={(e) => setPassword(e.target.value)}
           />
           <div className="flex gap-2">
-            <Button onClick={() => void submit()}>Confirm</Button>
+            <Button type="submit">Confirm</Button>
             <Button variant="secondary" onClick={() => { setPhase('idle'); setPassword(''); }}>Cancel</Button>
           </div>
-        </div>
+        </form>
       )}
 
       {phase === 'running' && (
@@ -147,13 +189,13 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
           <p>Export complete.</p>
           <p className="break-all">Folder: {result.outputDir}</p>
           <p className="break-all">Manifest SHA-256: {result.manifestSha256}</p>
-          <p>{result.rows} rows, {result.media} media, {result.excluded.length} excluded.</p>
+          <p>{count(result.rows, 'row', 'rows')}, {count(result.media, 'media file', 'media files')}, {count(result.excluded.length, 'item', 'items')} excluded.</p>
           {result.excluded.length > 0 && (
             <div className="flex flex-col gap-1">
               <p>Review the items that could not be included:</p>
               <ul className="list-disc pl-5">
                 {result.excluded.map((item, i) => (
-                  <li key={i}>{item.table}: {item.reason}</li>
+                  <li key={i}>{item.table}: could not be included</li>
                 ))}
               </ul>
               <label className="flex items-center gap-2">
@@ -181,7 +223,7 @@ export function ExportDataPackageSection(props: ExportDataPackageSectionProps) {
 
       {phase === 'error' && (
         <div role="alert" className="flex flex-col gap-2">
-          <p className="text-sm text-ih-bad-fg">Export could not complete: {error || 'unknown error'}.</p>
+          <p className="text-sm text-ih-bad-fg">{errorCode === null ? strings.packageExportFailed : exportErrorText(errorCode, strings)}</p>
           <Button onClick={() => setPhase('prompting')}>Try again</Button>
         </div>
       )}

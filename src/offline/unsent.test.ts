@@ -325,3 +325,27 @@ describe('one consistent read', () => {
     expect((await unsentData(db, 'insp-1', ALICE)).unsent).toBe(true);
   });
 });
+
+describe('a set-aside restore copy counts', () => {
+  async function backup(id: string): Promise<void> {
+    const doc = new Y.Doc();
+    doc.getMap<unknown>('m').set('discarded', 1);
+    await db.run('INSERT INTO restore_backups (doc_name, data, created_at, reason) VALUES (?, ?, 1, ?)', [`results-${id}`, Y.encodeStateAsUpdate(doc), 'restore']);
+  }
+
+  it('is unsent data on its own: the only recovery copy of the discarded document', async () => {
+    await package_('insp-1');
+    await backup('insp-1');
+    const result = await unsentData(db, 'insp-1', ALICE);
+    expect(result).toMatchObject({ unsent: true, unknown: false, reasons: ['restore_backup'] });
+    expect(result.counts.restoreBackups).toBe(1);
+  });
+
+  it('control: another inspection\'s copy does not count, and no copy means no reason', async () => {
+    await package_('insp-1');
+    await backup('insp-2');
+    const result = await unsentData(db, 'insp-1', ALICE);
+    expect(result).toMatchObject({ unsent: false, reasons: [] });
+    expect(result.counts.restoreBackups).toBe(0);
+  });
+});

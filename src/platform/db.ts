@@ -1,3 +1,5 @@
+import { isKnownSql } from './sql-catalog';
+
 export interface Db {
   execute(sql: string): Promise<void>;
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -50,11 +52,11 @@ interface TransactionState {
  * outer transaction rollback-only, and the outer transaction rejects and rolls
  * back even if its callback caught the nested error.
  */
-function transactionHandle(ops: Statements, state: TransactionState): Db {
+function transactionHandle(ops: Statements, state: TransactionState, check: (sql: string) => string): Db {
   const handle: Db = {
-    execute: (sql) => ops.execute(sql),
-    query: (sql, params) => ops.query(sql, params),
-    run: (sql, params) => ops.run(sql, params),
+    execute: (sql) => ops.execute(check(sql)),
+    query: (sql, params) => ops.query(check(sql), params),
+    run: (sql, params) => ops.run(check(sql), params),
     transaction: async (fn) => {
       try {
         return await fn(handle);
@@ -82,6 +84,13 @@ export interface DbTimers {
 }
 
 export interface DbOptions {
+  /**
+   * `'named'` (default) rejects any statement not registered in
+   * `src/platform/sql-catalog.ts`, so arbitrary SQL cannot reach a device.
+   * `'open'` is the explicit test-adapter seam (`createSqlJsDb`), where tests
+   * drive arbitrary setup SQL; it is never passed by a production adapter.
+   */
+  sqlPolicy?: 'named' | 'open';
   /**
    * How long a queued call may wait behind one running transaction before it is
    * rejected (default 30_000). The bound restarts each time a different
@@ -136,6 +145,13 @@ export function createDb(connection: TransactionalConnection, options: DbOptions
   const inTransaction = connection.statements(true);
   const deadlockTimeoutMs = options.deadlockTimeoutMs ?? DEFAULT_DEADLOCK_TIMEOUT_MS;
   const timers = options.timers ?? globalTimers;
+  const namedOnly = options.sqlPolicy !== 'open';
+  const checkSql = (sql: string): string => {
+    if (namedOnly && !isKnownSql(sql)) {
+      throw new Error('Unregistered SQL statement refused by the named-SQL catalog');
+    }
+    return sql;
+  };
   let transactionRunning = false;
   let unusable: unknown = null;
 
@@ -209,9 +225,9 @@ export function createDb(connection: TransactionalConnection, options: DbOptions
   }
 
   return {
-    execute: (sql) => queued(() => topLevel.execute(sql)),
-    query: <T>(sql: string, params?: unknown[]) => queued(() => topLevel.query<T>(sql, params)),
-    run: (sql, params) => queued(() => topLevel.run(sql, params)),
+    execute: (sql) => queued(() => topLevel.execute(checkSql(sql))),
+    query: <T>(sql: string, params?: unknown[]) => queued(() => topLevel.query<T>(checkSql(sql), params)),
+    run: (sql, params) => queued(() => topLevel.run(checkSql(sql), params)),
     transaction: <T>(fn: (tx: Db) => Promise<T>) =>
       queued(async () => {
         const state: TransactionState = { nestedFailed: false, nestedCause: undefined };
@@ -220,7 +236,7 @@ export function createDb(connection: TransactionalConnection, options: DbOptions
         try {
           await connection.begin();
           try {
-            const out = await fn(transactionHandle(inTransaction, state));
+            const out = await fn(transactionHandle(inTransaction, state, checkSql));
             if (state.nestedFailed) {
               throw new Error('Transaction rolled back because a nested transaction failed', {
                 cause: state.nestedCause,

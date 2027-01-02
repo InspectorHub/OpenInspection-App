@@ -20,9 +20,27 @@ async function* chunks(): AsyncGenerator<Uint8Array> {
 /** Longest platform error text the detail carries; the plugin's messages run past 80 characters. */
 export const STAT_MESSAGE_LIMIT = 200;
 
-/** Replaces the diagnostic file path, turns anything non-printable into `?`, and bounds the length. */
+/**
+ * Replaces every path — the diagnostic file, absolute Android/iOS paths,
+ * `file://` addresses and Windows paths — turns anything non-printable
+ * into `?`, and bounds the length. The detail contract is fixed words and
+ * numbers: a plugin message may name where the app's files live, and that
+ * prefix never reaches the detail, the summary or the log.
+ */
 export function sanitizeMessage(message: string): string {
-  return message.replace(/media\/diag-[A-Za-z0-9._-]+/g, '<path>').replace(/[^\x20-\x7e]/g, '?').slice(0, STAT_MESSAGE_LIMIT);
+  return message
+    // A path may contain spaces (a Windows profile or share name usually does), so a matcher that stops at the
+    // first space leaks the rest of it. These run to a quote, a parenthetical, a semicolon or the end of the
+    // message instead: words after a path may be swallowed with it, which is the safe side for a diagnostic
+    // detail whose contract is fixed words and numbers.
+    .replace(/file:\/\/[^"'\n]*?(?=\s\(|\s\[|;|$)/g, '<path>')
+    .replace(/(?:[A-Za-z]:[\\/]|\\\\[?.]\\)[^"'\n]*?(?=\s\(|\s\[|;|$)/g, '<path>')
+    .replace(/\\\\[^"'\n]*?(?=\s\(|\s\[|;|$)/g, '<path>')
+    .replace(/(?:[\w .-]+\\)*media\\diag-[A-Za-z0-9._-]+/g, '<path>')
+    .replace(/\/?(?:[A-Za-z0-9._~%+-]+\/)*media\/diag-[A-Za-z0-9._-]+/g, '<path>')
+    .replace(/(?:\/[A-Za-z0-9._~%+-]+)+\/?/g, '<path>')
+    .replace(/[^\x20-\x7e]/g, '?')
+    .slice(0, STAT_MESSAGE_LIMIT);
 }
 
 async function removeQuietly(ctx: DiagContext, path: string): Promise<void> {

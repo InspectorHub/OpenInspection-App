@@ -21,14 +21,20 @@ function memState(initial: JobCheckpoint | null = null): DataPackageStateHost & 
   };
 }
 
-function memFs(): ExportFs & { files: Map<string, Uint8Array> } {
+function memFs(): ExportFs & { files: Map<string, Uint8Array>; removed: string[] } {
   const files = new Map<string, Uint8Array>();
+  const removed: string[] = [];
   return {
-    files,
+    files, removed,
     async mkdir() {},
     async writeFile(path, data) { files.set(path, Uint8Array.from(data)); },
     async readFile(path) { const v = files.get(path); if (!v) throw new Error('missing'); return v; },
     async rename(oldPath, newPath) { const v = files.get(oldPath); if (!v) throw new Error('missing'); files.delete(oldPath); files.set(newPath, v); },
+    async rm(path) {
+      removed.push(path);
+      const norm = (s: string) => s.replace(/\\/g, '/');
+      for (const key of [...files.keys()]) if (norm(key) === norm(path) || norm(key).startsWith(`${norm(path)}/`)) files.delete(key);
+    },
   };
 }
 
@@ -54,6 +60,7 @@ function fakeHttp(over: Partial<Record<string, (url: URL, method: string) => Dat
         return ok({ success: true, data: { objects: [{ key: 'media/a.jpg', size: 3, etag: 'e', uploaded: 1, contentType: 'image/jpeg', kind: 'image' }], cursor: null, truncated: false } });
       }
       if (p.endsWith('/complete')) return ok({ success: true });
+      if (p.endsWith('/abort')) return ok({ success: true });
       if (p.endsWith('/heartbeat')) return ok({ success: true, data: { jobToken: 'tok-hb', leaseExpiresAt: '2026-11-18T01:00:00Z' } });
       if (p.endsWith('/resume')) return ok({ success: true, data: { jobToken: 'tok-2', leaseExpiresAt: '2026-11-18T01:00:00Z' } });
       for (const [key, fn] of Object.entries(over)) if (p.includes(key) && fn) return fn(url, req.method);
@@ -63,8 +70,13 @@ function fakeHttp(over: Partial<Record<string, (url: URL, method: string) => Dat
 }
 
 function deps(over: Partial<ExportRunnerDeps> = {}): ExportRunnerDeps {
+  const http = over.http ?? fakeHttp();
   return {
-    http: fakeHttp(), endpoints: EP,
+    http,
+    // Default cleanup delegates to the job http fake so existing abort
+    // assertions observe it; tests for signal independence override it.
+    cleanupHttp: () => http,
+    endpoints: EP,
     credentials: { bearer: 'bearer-secret', jobToken: 'tok-1' },
     state: memState(), files: memFs(), baseDir: '/out',
     now: () => 1700000000000, sleep: async () => {}, log: () => {},
@@ -104,7 +116,7 @@ describe('runExport', () => {
 
   it('resumes an existing job, refreshing the job token', async () => {
     const existing: JobCheckpoint = {
-      jobId: 'job-123', kind: 'export', deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+      jobId: 'job-123', kind: 'export', serverOrigin: ORIGIN, deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
       stage: 'rows', tables: { inspections: { cursor: 'cur-2', rows: 0, bytes: 0, shards: [], shardRows: [] } },
       counts: { rows: 0, media: 0 }, bytes: 0,
       meta: { schemaFingerprint: 'a'.repeat(64), serverVersion: '2.6.0' }, updatedAt: 1700000000000,
@@ -116,6 +128,150 @@ describe('runExport', () => {
     // An interrupted table (cursor set, no published shards) is re-read from
     // page 1 — table-level resume never drops rows by skipping an unpersisted cursor.
     expect(result.rows).toBe(3);
+  });
+
+  it('refuses to start over a recoverable import checkpoint instead of overwriting it', async () => {
+    const existing: JobCheckpoint = {
+      jobId: 'job-import', kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000',
+      deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+      stage: 'apply', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+      meta: { schemaFingerprint: '', serverVersion: '' }, updatedAt: 1700000000000,
+    };
+    const state = memState(existing);
+    let requests = 0;
+    const inner = fakeHttp();
+    const d = deps({
+      state,
+      http: { async request(req) { requests++; return inner.request(req); } },
+    });
+    await expect(runExport(d, opts)).rejects.toThrow('checkpoint-kind-mismatch');
+    // No job created, checkpoint neither overwritten nor cleared: the
+    // partial import stays resumable/revertible.
+    expect(requests).toBe(0);
+    expect(state.saves).toEqual([]);
+    expect(state.cleared).toBe(false);
+  });
+
+  it('creates a fresh job instead of resuming a checkpoint bound to another server or none', async () => {
+    for (const serverOrigin of ['https://other.test', undefined] as const) {
+      const existing: JobCheckpoint = {
+        jobId: 'job-old', kind: 'export', ...(serverOrigin ? { serverOrigin } : {}),
+        deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+        stage: 'rows', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+        meta: { schemaFingerprint: 'a'.repeat(64), serverVersion: '2.6.0' }, updatedAt: 1700000000000,
+      };
+      const paths: string[] = [];
+      const inner = fakeHttp();
+      const state = memState(existing);
+      const files = memFs();
+      // Plaintext staging left by the discarded job.
+      const staleShard = join('/out', 'job-old', 'data', 'inspections.ndjson');
+      files.files.set(staleShard, new TextEncoder().encode('{"id":1}\n'));
+      files.files.set(join('/out', 'job-old', 'package.zip'), new Uint8Array([1, 2, 3]));
+      const events: string[] = [];
+      const d = deps({
+        state: {
+          load: () => state.load(),
+          async save(c) { events.push(`save:${c.jobId}`); await state.save(c); },
+          clear: () => state.clear(),
+        },
+        files: {
+          ...files,
+          async rm(p, o) { events.push(`rm:${p}`); await files.rm(p, o); },
+        },
+        http: { async request(req) { paths.push(new URL(req.url).pathname); return inner.request(req); } },
+      });
+      const result = await runExport(d, opts);
+      expect(result.jobId).toBe('job-123'); // newly created, not job-old
+      expect(paths.some((p) => p.endsWith('/resume'))).toBe(false);
+      expect(state.saves[0]).toMatchObject({ jobId: 'job-123', serverOrigin: ORIGIN });
+      // The discarded job's plaintext staging tree is deleted, not orphaned,
+      // and only after the replacement checkpoint was safely saved.
+      expect(files.removed).toEqual([join('/out', 'job-old')]);
+      expect(files.files.has(staleShard)).toBe(false);
+      expect([...files.files.keys()].some((p) => p.includes('job-old'))).toBe(false);
+      expect(events.indexOf('save:job-123')).toBeLessThan(events.indexOf(`rm:${join('/out', 'job-old')}`));
+    }
+  });
+
+  it('a discarded-staging removal failure does not fail the new export', async () => {
+    const existing: JobCheckpoint = {
+      jobId: 'job-old', kind: 'export', serverOrigin: 'https://other.test',
+      deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+      stage: 'rows', tables: {}, counts: { rows: 0, media: 0 }, bytes: 0,
+      meta: { schemaFingerprint: 'a'.repeat(64), serverVersion: '2.6.0' }, updatedAt: 1700000000000,
+    };
+    const logs: string[] = [];
+    const files = memFs();
+    const d = deps({
+      state: memState(existing),
+      files: { ...files, async rm() { throw new Error('locked'); } },
+      log: (line) => logs.push(line),
+    });
+    const result = await runExport(d, opts);
+    expect(result.jobId).toBe('job-123');
+    expect(result.selfCheck.ok).toBe(true);
+    expect(logs).toContain('data-package-discarded-staging-remove-failed');
+  });
+
+  it('aborts a just-created job and drops its token when its checkpoint cannot be written', async () => {
+    const paths: string[] = [];
+    const inner = fakeHttp();
+    const state = memState();
+    const d = deps({
+      state: {
+        load: () => state.load(),
+        save: async () => { throw new Error('disk full'); },
+        clear: () => state.clear(),
+      },
+      http: { async request(req) { paths.push(new URL(req.url).pathname); return inner.request(req); } },
+    });
+    await expect(runExport(d, opts)).rejects.toThrow('disk full');
+    expect(paths).toContain('/api/admin/data-package/jobs/job-123/abort');
+    // Token dropped so host cleanup cannot pair it with a previous
+    // checkpoint's job id.
+    expect(d.credentials.jobToken).toBe('');
+    expect(state.cleared).toBe(false);
+  });
+
+  it('cancellation during the failed checkpoint save does not skip the cleanup abort', async () => {
+    const controller = new AbortController();
+    const inner = fakeHttp();
+    const cleanupPaths: string[] = [];
+    const cleanupSignals: AbortSignal[] = [];
+    const state = memState();
+    const d = deps({
+      signal: controller.signal,
+      state: {
+        load: () => state.load(),
+        async save() { controller.abort(); throw new Error('disk full'); },
+        clear: () => state.clear(),
+      },
+      // The job client refuses once the job is cancelled, as the real one does.
+      http: {
+        async request(req) {
+          if (controller.signal.aborted) throw new Error('cancelled');
+          return inner.request(req);
+        },
+      },
+      cleanupHttp: (signal) => {
+        cleanupSignals.push(signal);
+        return {
+          async request(req) {
+            cleanupPaths.push(new URL(req.url).pathname);
+            return inner.request(req);
+          },
+        };
+      },
+    });
+    await expect(runExport(d, opts)).rejects.toThrow('disk full');
+    // The abort still went out, on the cleanup client's own (unaborted)
+    // signal, even though the job itself was cancelled.
+    expect(cleanupPaths).toEqual(['/api/admin/data-package/jobs/job-123/abort']);
+    expect(cleanupSignals).toHaveLength(1);
+    expect(cleanupSignals[0]).not.toBe(controller.signal);
+    expect(cleanupSignals[0]!.aborted).toBe(false);
+    expect(d.credentials.jobToken).toBe('');
   });
 
   it('does not attest completion when writing a file fails', async () => {
@@ -151,11 +307,15 @@ describe('runExport resume of completed tables', () => {
       async writeFile(p, d) { files.set(p, Uint8Array.from(d)); },
       async readFile(p) { const v = files.get(p); if (!v) throw new Error('missing ' + p); return v; },
       async rename(o, n) { const v = files.get(o); if (!v) throw new Error('missing'); files.delete(o); files.set(n, v); },
+      async rm(p) {
+        const norm = (s: string) => s.replace(/\\/g, '/');
+        for (const key of [...files.keys()]) if (norm(key) === norm(p) || norm(key).startsWith(`${norm(p)}/`)) files.delete(key);
+      },
     };
     let rowsCalls = 0;
     const http = fakeHttp({ rows: () => { rowsCalls++; throw new Error('rows endpoint must not be called for a completed table'); } });
     const checkpoint: JobCheckpoint = {
-      jobId: 'job-123', kind: 'export', deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
+      jobId: 'job-123', kind: 'export', serverOrigin: ORIGIN, deviceLabel: 'DESKTOP-1', snapshotAt: 1700000000000,
       stage: 'media',
       tables: { inspections: {
         cursor: null, rows: 2, bytes: 18,
@@ -181,6 +341,7 @@ describe('runExport against a real filesystem', () => {
         async writeFile(p, data) { writeFileSync(p, data); },
         async readFile(p) { return new Uint8Array(readFileSync(p)); },
         async rename(o, n) { rmSync(n, { force: true }); writeFileSync(n, readFileSync(o)); rmSync(o); },
+        async rm(p, o) { rmSync(p, o); },
       };
       const d = deps({ files: realFs, baseDir: root });
       const result = await runExport(d, opts);
@@ -204,6 +365,32 @@ describe('runExport progress callback semantics (pause/cancel contract)', () => 
     });
     await expect(runExport(d, { ...opts, onProgress: async () => { throw new Error('cancelled'); } })).rejects.toThrow('cancelled');
     expect(completeCalled).toBe(false);
+  });
+
+  it('cancelling while the finish checkpoint saves stops before assembly and package files', async () => {
+    const controller = new AbortController();
+    const base = deps();
+    const state = base.state as ReturnType<typeof memState>;
+    const d = deps({
+      signal: controller.signal,
+      // Delegate every method to the memState under test: spreading it
+      // would copy `cleared` by value, so a clear() on the wrapper would
+      // never be observed by the assertion on `state` below.
+      state: {
+        load: () => state.load(),
+        async save(c) {
+          await state.save(c);
+          if (c.stage === 'finish') controller.abort();
+        },
+        clear: () => state.clear(),
+      },
+    });
+    await expect(runExport(d, opts)).rejects.toThrow('cancelled');
+    // Assembly/ZIP output never reached disk and completion was not attested.
+    const written = [...(d.files as ReturnType<typeof memFs>).files.keys()];
+    expect(written.some((p) => p.endsWith('package.zip'))).toBe(false);
+    expect(written.some((p) => p.endsWith('manifest.json'))).toBe(false);
+    expect(state.cleared).toBe(false);
   });
 
   it('blocks at the progress boundary while paused, then resumes', async () => {

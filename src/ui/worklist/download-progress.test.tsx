@@ -18,11 +18,12 @@ function visibleLines(container: HTMLElement): number {
 }
 
 describe('downloading today\'s work', () => {
-  it('shows the progress inside the button: the button is busy and disabled with the same name (tapping again must still find it), and an activity bar is drawn', () => {
+  it('shows the progress inside the button: the button is busy and aria-disabled with the same name (busy keeps focus instead of dropping it) (tapping again must still find it), and an activity bar is drawn', () => {
     header(true);
     const button = screen.getByRole('button', { name: "Download today's work" });
     expect(button).toHaveAttribute('aria-busy', 'true');
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toBeDisabled();
     const bar = screen.getByTestId('download-progress');
     expect(bar).toHaveAttribute('aria-hidden', 'true');
     expect(button.parentElement).toContainElement(bar);

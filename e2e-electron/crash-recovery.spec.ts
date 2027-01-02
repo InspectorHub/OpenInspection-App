@@ -39,7 +39,7 @@ test('a killed SQLite transaction rolls back on restart, and the real db-tx and 
   await expect.poll(() => desktop.page.evaluate(() => window.dbCrashStarted)).toBe(true);
 
   await desktop.restartAfterForceKill();
-  const rows = await desktop.page.evaluate((docName) => window.oiDesktop.db.query<{ data: Uint8Array }>('SELECT data FROM ydoc_updates WHERE doc_name = ? ORDER BY id', [docName]), doc);
+  const rows = await desktop.page.evaluate((docName) => window.oiDesktop.db.query('SELECT data FROM ydoc_updates WHERE doc_name = ? ORDER BY id', [docName]), doc) as Array<{ data: Uint8Array }>;
   expect(rows.map((row) => row.data[0])).toEqual([1]);
   await desktop.page.evaluate(async (docName) => window.oiDesktop.db.run('DELETE FROM ydoc_updates WHERE doc_name = ?', [docName]), doc);
 

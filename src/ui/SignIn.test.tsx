@@ -63,7 +63,8 @@ describe('SignIn button', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
     await vi.waitFor(() => expect(held?.opened).toBe(1));
     const waiting = screen.getByRole('button', { name: 'Waiting for sign-in' });
-    expect(waiting).toBeDisabled();
+    expect(waiting).not.toBeDisabled();
+    expect(waiting).toHaveAttribute('aria-disabled', 'true');
     expect(waiting).toHaveAttribute('aria-busy', 'true');
     // A busy control is not dimmed: dimming a primary button drops its text below 4.5:1 in the dark scheme.
     expect(waiting.className).not.toMatch(/opacity/);

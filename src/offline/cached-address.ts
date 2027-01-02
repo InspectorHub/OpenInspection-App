@@ -9,7 +9,7 @@ import { stripBidi } from '../ui/worklist/format';
 
 export const TITLE_MAX = 120;
 
-export function truncate(text: string): string {
+function truncate(text: string): string {
   const letters = Array.from(text);
   return letters.length > TITLE_MAX ? `${letters.slice(0, TITLE_MAX - 1).join('')}…` : text;
 }

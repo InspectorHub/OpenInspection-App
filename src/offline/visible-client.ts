@@ -21,11 +21,11 @@ import { LOCAL_ID_PATTERN } from './registry';
  *    shape is a protocol violation (`invalid`), never "everything is missing".
  */
 
-export const VISIBLE_PATH = '/api/client/inspections/visible';
+const VISIBLE_PATH = '/api/client/inspections/visible';
 /** The engine's default limit; its operators may only lower it for a deployment, so this is the ceiling of any batch. */
-export const VISIBLE_MAX_IDS = 300;
+const VISIBLE_MAX_IDS = 300;
 /** Requests of one run: far above 5000 ids in 300-id batches, far below a loop. */
-export const DEFAULT_MAX_REQUESTS = 100;
+const DEFAULT_MAX_REQUESTS = 100;
 /** The answer is a list of ids; a body larger than this is not one. */
 const RESPONSE_MAX_BYTES = 262_144;
 const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;

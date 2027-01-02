@@ -1,4 +1,5 @@
 import type { Db } from './db';
+import { userVersionStatement } from './sql-catalog';
 
 /**
  * One schema step. `statements` is the single source of truth for both paths:
@@ -236,8 +237,13 @@ export const EXPECTED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
 
 /** Throws `SchemaDriftError` when a table is missing or lacks a column in `EXPECTED_COLUMNS`. Reads only. */
 export async function assertSchemaShape(db: Pick<Db, 'query'>): Promise<void> {
-  for (const [table, expected] of Object.entries(EXPECTED_COLUMNS)) {
-    const present = new Set((await db.query<{ name: string }>(`PRAGMA table_info(${table})`)).map((row) => row.name));
+  const probes: Array<[string, readonly string[], { name: string }[]]> = [
+    ['outbox', EXPECTED_COLUMNS.outbox ?? [], await db.query<{ name: string }>('PRAGMA table_info(outbox)')],
+    ['work_package', EXPECTED_COLUMNS.work_package ?? [], await db.query<{ name: string }>('PRAGMA table_info(work_package)')],
+    ['resource_cache', EXPECTED_COLUMNS.resource_cache ?? [], await db.query<{ name: string }>('PRAGMA table_info(resource_cache)')],
+  ];
+  for (const [table, expected, rows] of probes) {
+    const present = new Set(rows.map((row) => row.name));
     const missing = expected.find((name) => !present.has(name));
     if (missing !== undefined) throw new SchemaDriftError(`${table}.${missing}`);
   }
@@ -279,7 +285,7 @@ export async function migrate(
     if (migration.toVersion <= version) continue;
     await db.transaction(async (tx) => {
       for (const statement of migration.statements) await tx.execute(statement);
-      await tx.execute(`PRAGMA user_version = ${String(migration.toVersion)}`);
+      await tx.execute(userVersionStatement(migration.toVersion));
     });
     version = migration.toVersion;
   }
@@ -324,7 +330,7 @@ export const DEVICE_STATE_KEYS = [
  *  - `inspection_prefs:<account key>`: the company's editor preferences as last read, plus the changes made on this device that
  *    the server has not heard yet (`field/prefs-store.ts`). Wiped by a clear with the rest of the account's data.
  */
-export const DEVICE_STATE_KEY_PREFIXES = ['client_id:', 'tag_rejected:', 'inspection_prefs:'] as const;
+export const DEVICE_STATE_KEY_PREFIXES = ['client_id:', 'tag_rejected:', 'inspection_prefs:', 'item_tags_pull_cursor:', 'hub_cache:'] as const;
 
 export type DeviceStateKey = (typeof DEVICE_STATE_KEYS)[number] | `${(typeof DEVICE_STATE_KEY_PREFIXES)[number]}${string}`;
 

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
@@ -14,11 +15,35 @@ const RANGES: [number, number][] = [
   [0xac00, 0xd7af], // Hangul syllables
 ];
 const ROOT = join(import.meta.dirname, '..');
-const EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.css', '.html', '.json', '.yml', '.yaml', '.swift', '.sh',
+const EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.css', '.html', '.json', '.yml', '.yaml', '.swift', '.sh',
   '.plist', '.strings', '.storyboard', '.xcprivacy', '.xcconfig', '.md', '.pbxproj',
+  '.java', '.xml', '.gradle', '.ps1', '.py', '.cpp', '.toml', '.txt', '.svg', '.properties', '.pro', '.nsh', '.bat',
+  '.entitlements', '.example',
 ]);
+// Text files with no extension (or only a dotfile name) that are ours. The generated
+// android/gradlew wrapper is not: it is vendored, like the trees below.
+const EXTENSIONLESS = new Set(['LICENSE', '.gitignore', '.gitattributes', '.npmrc', '.nvmrc']);
 // Generated or vendored trees: not ours to police, and large.
-const EXCLUDED_DIRS = new Set(['Pods', 'DerivedData', 'build', '.build', 'public', 'node_modules']);
+const EXCLUDED_DIRS = new Set(['Pods', 'DerivedData', 'build', '.build', 'public', 'node_modules', '.git', 'dist',
+  'dist-electron', 'test-results', 'release-win', '.gradle', 'capacitor-cordova-android-plugins', '.vitest',
+]);
+
+function isScanned(path: string): boolean {
+  const name = path.split('/').at(-1) ?? path;
+  return EXTENSIONS.has(name.slice(name.lastIndexOf('.'))) || EXTENSIONLESS.has(name) || path.startsWith('.githooks/');
+}
+
+/**
+ * Every tracked or untracked-but-not-ignored text file in the repository, from the
+ * root: docs, Android, Maestro, both e2e trees and the root files included, not only
+ * the source trees. Git decides what is ignored, so generated output stays out.
+ */
+function repositoryFiles(): string[] {
+  return execFileSync('git', ['-C', ROOT, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
+    .split('\0')
+    .filter((file) => file !== '' && isScanned(file))
+    .map((file) => join(ROOT, file));
+}
 
 function hasCjk(text: string): boolean {
   for (const ch of text) {
@@ -35,7 +60,7 @@ function walk(dir: string, out: string[]): string[] {
     if (statSync(full).isDirectory()) {
       if (!EXCLUDED_DIRS.has(name)) walk(full, out);
     }
-    else if (EXTENSIONS.has(name.slice(name.lastIndexOf('.')))) out.push(full);
+    else if (isScanned(name)) out.push(full);
   }
   return out;
 }
@@ -52,14 +77,29 @@ function offenders(files: string[]): string[] {
 }
 
 describe('the public repository stays English-only', () => {
-  const files = ['src', 'scripts', 'electron', 'e2e-electron', '.github', 'ios'].flatMap((dir) => walk(join(ROOT, dir), []));
+  const files = repositoryFiles();
+  const rel = files.map((file) => relative(ROOT, file).split(sep).join('/'));
 
   it('scans a real set of files (the scan is not vacuously empty)', () => {
-    expect(files.length).toBeGreaterThan(100);
+    expect(files.length).toBeGreaterThan(1000);
+  });
+
+  it('the scan starts at the root: docs, Android, Maestro, e2e, branding, native and root files are visited', () => {
+    for (const prefix of ['docs/', 'android/', 'maestro/', 'e2e/', 'e2e-electron/', 'branding/', 'native/', 'src/', 'scripts/', 'electron/', 'ios/', '.github/', '.githooks/']) {
+      expect(rel.some((f) => f.startsWith(prefix)), prefix).toBe(true);
+    }
+    for (const rootFile of ['README.md', 'DESIGN.md', 'AGENTS.md', 'package.json', 'index.html', 'capacitor.config.ts', 'LICENSE', '.gitignore']) {
+      expect(rel, rootFile).toContain(rootFile);
+    }
+    // The extensions the old scan missed, each with a real file behind it.
+    for (const ext of ['.java', '.xml', '.gradle', '.ps1', '.py', '.cpp', '.toml', '.txt']) {
+      expect(rel.some((f) => f.endsWith(ext)), ext).toBe(true);
+    }
+    // Generated output stays out even though it is on disk.
+    expect(rel.some((f) => f.startsWith('node_modules/') || f.startsWith('dist/') || f.startsWith('test-results/'))).toBe(false);
   });
 
   it('english-only scan visits .github/ and ios/ Swift sources, and covers shell scripts by extension', () => {
-    const rel = files.map((file) => relative(ROOT, file).split(sep).join('/'));
     expect(rel.some((f) => f.startsWith('.github/workflows/') && f.endsWith('.yml'))).toBe(true);
     expect(rel.some((f) => f.startsWith('ios/') && f.endsWith('.swift'))).toBe(true);
     expect(rel.some((f) => f.startsWith('ios/') && f.endsWith('Info.plist'))).toBe(true);
@@ -76,11 +116,13 @@ describe('the public repository stays English-only', () => {
       mkdirSync(join(dir, 'App', 'public'), { recursive: true });
       writeFileSync(join(dir, 'normal', 'run.sh'), cjk);
       writeFileSync(join(dir, 'normal', 'Info.plist'), cjk);
+      writeFileSync(join(dir, 'normal', 'MainActivity.java'), cjk);
+      writeFileSync(join(dir, 'normal', 'run.ps1'), cjk);
       writeFileSync(join(dir, 'Pods', 'vendored.swift'), cjk);
       writeFileSync(join(dir, 'App', 'public', 'bundle.js'), cjk);
       const found = walk(dir, []).map((f) => relative(dir, f).split(sep).join('/')).sort();
-      expect(found).toEqual(['normal/Info.plist', 'normal/run.sh']);
-      expect(offenders(walk(dir, [])).length).toBe(2);
+      expect(found).toEqual(['normal/Info.plist', 'normal/MainActivity.java', 'normal/run.ps1', 'normal/run.sh']);
+      expect(offenders(walk(dir, [])).length).toBe(4);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -107,7 +149,17 @@ describe('the public repository stays English-only', () => {
     expect(hasCjk('Zażółć café 😀 — →')).toBe(false);
   });
 
-  it('no source, script or test file contains CJK text', () => {
+  it('no tracked text file contains CJK text', () => {
     expect(offenders(files)).toEqual([]);
+  });
+
+  it('a documentation-only pull request still gets the English-only check, with these ranges', () => {
+    // The verify job (and this test) is skipped for documentation-only changes, so
+    // ci.yml's changes job greps the changed files itself. Pin the step and its
+    // pattern to the ranges above, so the two cannot drift apart.
+    const ci = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+    expect(ci).toContain('Check documentation is English-only (documentation-only pull requests)');
+    const pattern = `[${RANGES.map(([lo, hi]) => `\\x{${lo.toString(16)}}-\\x{${hi.toString(16)}}`).join('')}]`;
+    expect(ci).toContain(pattern);
   });
 });

@@ -183,7 +183,7 @@ npm run dev:electron
 
 
 
-`npm run build -- electron` builds the main process and preload script to CommonJS with esbuild, then builds the renderer. `npm run typecheck` checks `src/` and `electron/` with separate tsconfigs, so Node and DOM types never mix.
+`npm run build -- electron` builds the main process and preload script to CommonJS with esbuild, then builds the renderer. `npm run typecheck` checks `src/`, `electron/` and the test/tooling TypeScript (`e2e/`, `e2e-electron/`, the script tests, the Electron builder test and `vite.electron.config.ts`, through `tsconfig.tools.json`) with separate tsconfigs. The Electron main config carries Node types and no DOM library, so main-process code cannot reach for `document`; the renderer and tooling configs carry both the DOM library and Node types, because the tests and build scripts they cover run under Node while exercising DOM code.
 
 
 
@@ -313,7 +313,7 @@ Budget 0.5–1 GB for the Electron app itself. Packaging and Playwright are also
 
 
 
-When recording acceptance evidence, keep screenshots in `.superpowers/sdd/<plan>/screenshots/<task>/`, use descriptive names, and record the window size and light/dark scheme in the matching progress note. Capture only synthetic or otherwise non-sensitive test data; Playwright screenshots show renderer content, not Windows-native dialogs, title bars, installer UI, taskbar, notifications, or SmartScreen.
+When recording acceptance evidence, keep screenshots in `test-results/screenshots/<task>/`, use descriptive names, and record the window size and light/dark scheme in the matching progress note. Capture only synthetic or otherwise non-sensitive test data; Playwright screenshots show renderer content, not Windows-native dialogs, title bars, installer UI, taskbar, notifications, or SmartScreen.
 
 
 
@@ -397,7 +397,7 @@ Both `--app` and `--allow-registry-change` are required, or it refuses. `--out` 
 
 
 
-The owner's installed app and its data must be left exactly as they are: the script refuses an `--app` under `%LOCALAPPDATA%\Programs`, and you should still check the key after a run with `reg query "HKCU\Software\Classes\io.inspectorhub.app\shell\open\command" /ve`. This is manual only; no workflow runs it (a test in `src/release-workflows.test.ts` fails if one mentions it).
+The owner's installed app and its data must be left exactly as they are: the script refuses an `--app` under `%LOCALAPPDATA%\Programs`, and you should still check the key after a run with `reg query "HKCU\Software\Classes\io.inspectorhub.app\shell\open\command" /ve`. This is manual only; no workflow runs it (a test in `src/ci-workflows.test.ts` fails if one mentions it).
 
 
 
@@ -590,11 +590,13 @@ with a team of your own; this repository does not document that path.
 
 
 
-### The iOS native tab bar
+### The native tab bars
 
-On iOS the signed-in bottom tabs are the native `UITabBar` — Liquid Glass on iOS 26, the classic bar before it — through `@capawesome/capacitor-tab-bar` (version range in `package.json`), driven from `src/ui/native-tab-bar.ts` and enabled only when the platform is iOS. `npx cap sync ios` copies the plugin's Swift package into `ios/App/CapApp-SPM`, so a sync is required after installing or updating it. The four tabs carry the same worded labels as the web bar, SF Symbol icons, and system badges for unread messages and notifications (capped at `99+`). The bar stays visible over pushed detail and list surfaces and hides for task flows (the editor, booking, Settings, import).
+On iOS the signed-in bottom tabs are the native `UITabBar` — Liquid Glass on iOS 26, the classic bar before it — through `@capacitor/native-tabs` (version range in `package.json`), driven from `src/ui/native-tab-bar.ts` and enabled only when the platform is iOS. `npx cap sync ios` copies the plugin's Swift package into `ios/App/CapApp-SPM`, so a sync is required after installing or updating it. The four tabs carry the same worded labels as the web bar, SF Symbol icons, and system badges for unread messages and notifications (capped at `99+`). The bar stays visible over pushed detail and list surfaces and hides for task flows (the editor, booking, Settings, import).
 
-Android, Windows and web keep the web tab bar (`src/ui/TabBar.tsx`). It is also the iOS fallback: if the plugin fails to load, or a `setTabs`/`show` call fails, the hook reports inactive and the caller renders the web bar instead, so navigation never disappears. There is no switch to force the fallback by hand; `src/ui/native-tab-bar.test.tsx` covers it with a fake plugin, together with the label/icon/badge mapping, selection sync and tap forwarding.
+On Android the signed-in bottom tabs are a native Material-style bar (a floating capsule) through `@capgo/capacitor-native-navigation`, driven from `src/ui/capgo-tab-bar.ts` through the same interface as the iOS bar and enabled only when the platform is Android. It reports its height to the WebView so in-page touches keep working.
+
+Windows and web keep the web tab bar (`src/ui/TabBar.tsx`). It is also the fallback on iOS and Android: if a native plugin fails to load, or a `setTabs`/`show` call fails, the hook reports inactive and the caller renders the web bar instead, so navigation never disappears. There is no switch to force the fallback by hand; `src/ui/native-tab-bar.test.tsx` covers it with a fake plugin, together with the label/icon/badge mapping, selection sync and tap forwarding.
 
 **Verification.** The simulator smoke job signs in to nothing and screenshots the server-setup screen, so it does not verify the signed-in native bar's appearance, taps or badges. Check those signed in, on a simulator or a device: the four tabs with worded labels, tapping each tab, unread badges, the bar hiding in the editor and booking and returning afterwards, and both looks — iOS 26 (Liquid Glass) and an earlier iOS (classic bar). Until that check is recorded for a build, treat the native bar's on-device appearance as unverified; the unit tests prove the wiring, not the rendering.
 
@@ -876,7 +878,7 @@ The ordered flows above are not run in CI (they need an account on a real engine
 
 
 
-Why two APKs: plain http is accepted only by a development bundle served by Vite (`import.meta.env.DEV`), never by a built bundle, and the fake engine is plain http. So the workflow builds the debug APK twice. The second time `cap sync android` runs with `OI_EMULATOR_DEV_SERVER=http://localhost:5173`, and `capacitor.config.ts` then sets `server: { url, cleartext: true }` so the WebView loads the Vite server running on the runner. The emulator reaches it through `adb reverse tcp:5173 tcp:5173` (and `tcp:8791` for the fake engine), which the golden script runs. The address is deliberately `localhost`, not the emulator's host alias `10.0.2.2`: only localhost is a secure context in the WebView, and the app calls `crypto.randomUUID` and `crypto.subtle` (device id, outbox, lease, photo cache), which do not exist on a plain-http origin that is not localhost. `localhost` is also a loopback host, so the app accepts the engine address `http://localhost:8791`. The config honours exactly that one value and nothing else; only this workflow sets it, and `src/release-workflows.test.ts` fails if any CI or release workflow mentions it. The release build, its manifest (no cleartext) and `capacitor.config.ts` without the variable are unchanged. The launch smoke installs the bundled APK and does not depend on any of the dev-server steps.
+Why two APKs: plain http is accepted only by a development bundle served by Vite (`import.meta.env.DEV`), never by a built bundle, and the fake engine is plain http. So the workflow builds the debug APK twice. The second time `cap sync android` runs with `OI_EMULATOR_DEV_SERVER=http://localhost:5173`, and `capacitor.config.ts` then sets `server: { url, cleartext: true }` so the WebView loads the Vite server running on the runner. The emulator reaches it through `adb reverse tcp:5173 tcp:5173` (and `tcp:8791` for the fake engine), which the golden script runs. The address is deliberately `localhost`, not the emulator's host alias `10.0.2.2`: only localhost is a secure context in the WebView, and the app calls `crypto.randomUUID` and `crypto.subtle` (device id, outbox, lease, photo cache), which do not exist on a plain-http origin that is not localhost. `localhost` is also a loopback host, so the app accepts the engine address `http://localhost:8791`. The config honours exactly that one value and nothing else; only this workflow sets it, and `src/ci-workflows.test.ts` fails if any CI or release workflow mentions it. The release build, its manifest (no cleartext) and `capacitor.config.ts` without the variable are unchanged. The launch smoke installs the bundled APK and does not depend on any of the dev-server steps.
 
 
 

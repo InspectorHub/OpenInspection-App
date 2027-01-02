@@ -1,6 +1,6 @@
 import type { AiAssistInput, AiAssistResult, CommandResult, EquipmentRecallNotice, EquipmentRecallResult, FieldResources, VersionSnapshotContent, VersionSnapshotEntry } from '@inspectorhub/field-ui';
 import { apiPath } from './api-client';
-import { bodyData, isRec, isSuccess, problemResult, serverMessage } from './commands-shared';
+import { bodyData, isRec, isSuccess, problemResult, refusalSentence } from './commands-shared';
 import { MESSAGES, blockedOf, failureOf, needsConnectionResult } from './messages';
 import { asList, readBody, writeFailure, type PublishReadiness, type ResourceDeps } from './resources-shared';
 
@@ -81,7 +81,7 @@ export function createVersionHistory(deps: ResourceDeps): NonNullable<FieldResou
         if (!Number.isInteger(seq) || seq < 0) return failureOf(MESSAGES.invalidValue);
         const outcome = await deps.api.send({ method: 'POST', path: apiPath(inspectionId, 'collab', 'restore'), json: { seq } });
         if (outcome.kind === 'response' && isSuccess(outcome.status)) return { ok: true };
-        if (outcome.kind === 'response') return failureOf(serverMessage(outcome.json) ?? MESSAGES.requestFailed);
+        if (outcome.kind === 'response') return failureOf(refusalSentence(outcome.json, outcome.status, MESSAGES.requestFailed));
         return failureOf(problemResult(outcome.problem).error ?? MESSAGES.requestFailed);
       }),
     capture: (inspectionId) =>
@@ -101,7 +101,7 @@ export function createAiAssist(deps: ResourceDeps): NonNullable<FieldResources['
     const context = (input.payload.context ?? '').trim();
     const outcome = await deps.api.send({ method: 'POST', path: '/api/ai/comment-assist', json: { text: body, ...(context === '' ? {} : { context }) } });
     if (outcome.kind === 'problem') return unavailable(problemResult(outcome.problem).error);
-    if (!isSuccess(outcome.status)) return unavailable(serverMessage(outcome.json));
+    if (!isSuccess(outcome.status)) return unavailable(refusalSentence(outcome.json, outcome.status, MESSAGES.aiUnavailable));
     const data = bodyData(outcome.json);
     // Both or neither: a suggestion without its call id could never be reviewed, so it is not offered.
     return typeof data?.text === 'string' && data.text !== '' && typeof data.aiCallId === 'string' && data.aiCallId !== ''
@@ -116,7 +116,7 @@ export function createAiAssist(deps: ResourceDeps): NonNullable<FieldResources['
     const outcome = await deps.api.send({ method: 'POST', path: '/api/ai/reviews', json: { artifactType: 'inspection_result', artifactId, aiCallId } });
     // The review is what lets assisted text into a note: only a success answer counts.
     if (outcome.kind === 'problem') return unavailable(problemResult(outcome.problem).error);
-    return isSuccess(outcome.status) ? { ok: true, intent: 'review' } : unavailable(serverMessage(outcome.json));
+    return isSuccess(outcome.status) ? { ok: true, intent: 'review' } : unavailable(refusalSentence(outcome.json, outcome.status, MESSAGES.aiUnavailable));
   }
 
   return {
@@ -204,10 +204,11 @@ function recallVerdict(body: unknown): EquipmentRecallResult {
   // The route answers the house envelope { success, data }; a bare { ok: true, ... } result, and a { data }
   // envelope around one, are also accepted so the host does not break if the route changes envelope.
   const payload = isRec(body) && isRec(body.data) && !('tier' in body) ? body.data : body;
-  // A refusal carries the sentence the server wrote. The house failure envelope writes it on the outer
-  // envelope, beside `success` ({ success: false, error: { code, message } }), so that is read first and an
-  // inner result's own error only when the outer envelope carries none.
-  const fail = (): EquipmentRecallResult => recallUnavailable(serverMessage(body) ?? serverMessage(payload));
+  // A refusal carries the fixed sentence for its code, read from the outer
+  // envelope first (where the house failure envelope writes the code) and
+  // then the inner result. Server-written message text is never shown.
+  const fail = (): EquipmentRecallResult =>
+    recallUnavailable(refusalSentence(body, 200, refusalSentence(payload, 200, MESSAGES.recallUnavailable)));
   if (!isRec(payload)) return fail();
   const envelopeOk = isRec(body) && body.success === true && payload === body.data;
   // An explicit failure marker in either envelope rejects the reply, even when the other marker says success:
@@ -253,7 +254,7 @@ export function createEquipmentCheck(deps: ResourceDeps): NonNullable<FieldResou
         if (!isSuccess(outcome.status)) {
           // A server without the route yet (an older engine) reads as unavailable, not as its own not-found sentence.
           if (outcome.status === 404 || outcome.status === 405 || outcome.status === 501) return recallUnavailable();
-          return recallUnavailable(serverMessage(outcome.json) ?? (outcome.status === 403 ? MESSAGES.forbidden : undefined));
+          return recallUnavailable(refusalSentence(outcome.json, outcome.status, MESSAGES.recallUnavailable));
         }
         return recallVerdict(outcome.json);
       } catch {

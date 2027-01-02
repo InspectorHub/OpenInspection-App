@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { realTimers, type TimerPort } from '../collab/timers';
 import { useEscapeLayer } from './escape-layer';
+import { useFocusTrap } from './modal-trap';
 import { haptic } from '../platform/haptics';
 import { Button, Notice } from './kit';
 
@@ -34,6 +35,8 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
   const descriptionId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const trapTab = useFocusTrap(dialogRef);
   const pressedBackdrop = useRef(false);
   // Escape, the Back key and a tap outside are dismissals, not the explicit cancel button; without a dismiss handler they are the cancel.
   const dismiss = onDismiss ?? onCancel;
@@ -82,17 +85,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
       if (!holding) dismiss();
       return;
     }
-    if (event.key !== 'Tab') return;
-    const first = confirmRef.current;
-    const last = cancelRef.current;
-    if (!first || !last) return;
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    trapTab(event);
   }
 
   return (
@@ -110,6 +103,7 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
       }}
     >
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -125,14 +119,17 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 
         {details}
         {error && <Notice tone="bad">{error}</Notice>}
         <div className="flex flex-col gap-3">
-          <Button ref={confirmRef} variant={destructive ? 'danger' : 'primary'} disabled={busy || confirmDisabled} onClick={() => {
+          <Button ref={confirmRef} variant={destructive ? 'danger' : 'primary'} busy={busy} disabled={confirmDisabled} onClick={() => {
               if (destructive) haptic('warning');
               onConfirm();
             }}
           >
             {confirmLabel}
           </Button>
-          <Button ref={cancelRef} variant="secondary" disabled={holding} onClick={onCancel}>
+          {/* While the action runs both buttons stay focusable (busy, clicks
+              dropped) instead of disabled: disabling the focused button drops
+              focus to the body and strands the keyboard outside the trap. */}
+          <Button ref={cancelRef} variant="secondary" busy={holding} onClick={onCancel}>
             {cancelLabel}
           </Button>
         </div>

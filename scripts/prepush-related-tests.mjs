@@ -81,6 +81,9 @@ export function parseNameStatus(text) {
 /**
  * What to run for a change. `siblingsOf(dir)` lists file names in a directory (injected so it is testable).
  * Config and dependency changes always add the field-ui contract test; deleted sources add their own test files.
+ * @param {{ changed: string[], deleted: string[] }} change
+ * @param {(dir: string) => string[]} siblingsOf
+ * @returns {{ files: string[], configChanged: string[], deletedSource: string[] }}
  */
 export function classify({ changed, deleted }, siblingsOf) {
   const files = new Set(relatedCandidates(changed));
@@ -143,7 +146,14 @@ export function treeProblems(pushes, head, porcelain) {
   return problems;
 }
 
-/** The whole decision, with every effect injected: git, vitest, directory listing, env, output. Returns the exit code. */
+/** The whole decision, with every effect injected: git, vitest, directory listing, env, output. Returns the exit code.
+ * @param {{ argv: string[], stdin: string, env: Record<string, string | undefined>,
+ *   git: (args: string[]) => string | null,
+ *   vitest: (files: string[], workers: number) => { status: number, report: object | null },
+ *   listDir: (dir: string) => string[], log: (message: string) => void, err: (message: string) => void,
+ *   cpuCount?: number }} deps
+ * @returns {number}
+ */
 export function runGuard({ argv, stdin, env, git, vitest, listDir, log, err, cpuCount = cpus().length }) {
   const manual = argv.length > 0;
   let pushes = [];

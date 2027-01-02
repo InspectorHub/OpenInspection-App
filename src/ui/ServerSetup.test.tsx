@@ -181,7 +181,8 @@ describe('ServerSetup connect', () => {
     const { user } = await toConfirm(world);
     await user.click(screen.getByRole('button', { name: 'Connect' }));
     const working = await screen.findByRole('button', { name: 'Connecting' });
-    expect(working).toBeDisabled();
+    expect(working).not.toBeDisabled();
+    expect(working).toHaveAttribute('aria-disabled', 'true');
     expect(working).toHaveAttribute('aria-busy', 'true');
     expect(working.className).not.toMatch(/opacity/);
     expect(screen.getByRole('button', { name: 'Change address' })).toBeDisabled();

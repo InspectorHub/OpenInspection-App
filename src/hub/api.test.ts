@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Http, HttpRequest, HttpResponse } from '../auth/http';
-import { createMemoryKeyValue } from '../platform/kv';
 import { HubError, createHubApi } from './api';
-import { readCache, scheduleCacheKey, writeCache } from './cache';
 
 const ORIGIN = 'https://example.test';
 
@@ -285,20 +283,7 @@ describe('hub api: messages, contacts, notifications, reschedule', () => {
   });
 });
 
-describe('hub read cache', () => {
-  it('round-trips a saved answer with its save time', async () => {
-    const kv = createMemoryKeyValue();
-    const key = scheduleCacheKey(ORIGIN, '2026-12-20', '2026-12-26');
-    await writeCache(kv, key, [{ id: 'insp-1' }], 1000);
-    await expect(readCache(kv, key)).resolves.toEqual({ savedAt: 1000, value: [{ id: 'insp-1' }] });
-  });
-
-  it('answers null for a missing or damaged entry', async () => {
-    const kv = createMemoryKeyValue({ bad: 'not json', wrong: JSON.stringify({ savedAt: 'soon' }) });
-    await expect(readCache(kv, 'missing')).resolves.toBeNull();
-    await expect(readCache(kv, 'bad')).resolves.toBeNull();
-    await expect(readCache(kv, 'wrong')).resolves.toBeNull();
-  });
+describe('hub invoices', () => {
   it('lists invoices and requests payment through the web routes', async () => {
     const { api, requests } = rig((req) =>
       req.url.endsWith('/request-payment')

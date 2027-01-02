@@ -27,6 +27,9 @@ export const BUILD_TARGETS = ['web', 'dev', 'electron', 'electron-renderer', 'ic
 /**
  * The steps for a target: argv arrays to run in order, each optionally carrying extra
  * environment. Returns null for an unknown target.
+ * @param {string} target
+ * @param {string[]} [rest]
+ * @returns {Array<{ argv: string[], env?: Record<string, string> }> | null}
  */
 export function buildPlan(target, rest = []) {
   const typecheck = [process.execPath, TSC, '--noEmit'];

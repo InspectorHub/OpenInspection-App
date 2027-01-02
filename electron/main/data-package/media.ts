@@ -34,6 +34,8 @@ export interface MediaDeps {
   readonly objectUrl: (key: string) => string;
   readonly headers: () => Record<string, string>;
   readonly log?: (line: string) => void;
+  /** The job's abort signal; a cancelled download stops instead of excluding every remaining object. */
+  readonly signal?: AbortSignal;
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -100,6 +102,7 @@ export async function downloadMedia(
   let failed = 0;
 
   for (let i = 0; i < descriptors.length; i++) {
+    if (deps.signal?.aborted) throw new Error('cancelled');
     const d = descriptors[i]!;
     if (d.size > MAX_OBJECT_BYTES) {
       excluded.push({ class: 'oversize_media', table: 'media', reason: 'object exceeds byte budget', ids: [d.key] });
@@ -116,6 +119,9 @@ export async function downloadMedia(
         bytes = res.bytes;
         break;
       } catch {
+        // Cancellation is not a bad object: it ends the download at once
+        // instead of being retried and excluded object by object.
+        if (deps.signal?.aborted) throw new Error('cancelled');
         // retry; a persistently bad object is excluded below
       }
     }

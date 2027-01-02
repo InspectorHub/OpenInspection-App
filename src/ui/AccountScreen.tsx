@@ -6,8 +6,10 @@ import { useShellStrings, type ShellStrings } from './shell-strings';
 import { useBackHandler } from './use-back-handler';
 import { useOnline } from './worklist/useOnline';
 
+export type AccountApi = Pick<HubApi, 'getProfile' | 'updateProfile' | 'getNotificationPreferences' | 'setNotificationPreference'>;
+
 export interface AccountScreenProps {
-  api: HubApi;
+  api: AccountApi;
   onBack(): void;
   network: Pick<Network, 'online' | 'onChange'>;
 }

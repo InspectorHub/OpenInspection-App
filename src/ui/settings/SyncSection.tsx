@@ -13,10 +13,12 @@ export const SYNC_LEGEND = 'Also keep finished work from around today, up to thi
 export const UNFINISHED_ALWAYS = 'Inspections that are not finished are always downloaded.';
 export const SAVED_OFFLINE_WORK = 'Saved. The next download uses this window.';
 
+export type SyncStack = { refresher: Pick<OfflineStack['refresher'], 'refresh'> };
+
 export interface SyncSectionProps {
   services: Pick<AppServices, 'db'>;
   /** Where the refresh runs. Null where no session runs: the choice is saved and the next download uses it. */
-  stack: OfflineStack | null;
+  stack: SyncStack | null;
   /** False while the server is too old for the app: the choice is saved, nothing is requested. */
   canSync: boolean;
 }

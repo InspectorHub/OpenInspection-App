@@ -2,7 +2,11 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 /**
  * The page frame: full height, safe-area padding, a plain column on a phone and a single
- * card centred on a tablet. Colours come only from the field-ui theme tokens.
+ * card centred on a tablet. Form and sign-in screens stay at the narrow column at every
+ * width; `wide` screens (work list, hub lists, diagnostics) step up with the viewport so a
+ * desktop window is not a phone-width strip: 2xl at md, 5xl at lg, 6xl at xl. The tab bar
+ * follows the same tiers so its edges line up with the content card.
+ * Colours come only from the field-ui theme tokens.
  */
 export function Screen({ children, wide = false, brand }: { children: ReactNode; wide?: boolean; brand?: ReactNode }) {
   // `brand` defaults to the plain product name. Callers that render their own
@@ -10,7 +14,7 @@ export function Screen({ children, wide = false, brand }: { children: ReactNode;
   const brandNode = brand === undefined ? <p className="font-ih-display text-lg font-bold tracking-tight text-ih-primary-text">InspectorHub</p> : brand;
   return (
     <div className="safe-pad flex min-h-dvh flex-col items-center justify-start md:justify-center">
-      <main className={`flex w-full max-w-md flex-col gap-6 ${wide ? 'md:max-w-2xl' : ''} md:rounded-ih-modal md:border md:border-ih-border md:bg-ih-bg-card md:p-8 md:shadow-ih-popover`}>
+      <main className={`flex w-full max-w-md flex-col gap-6 ${wide ? 'md:max-w-2xl lg:max-w-5xl xl:max-w-6xl' : ''} md:rounded-ih-modal md:border md:border-ih-border md:bg-ih-bg-card md:p-8 md:shadow-ih-popover`}>
         {brandNode}
         {children}
       </main>
@@ -104,14 +108,29 @@ export function Button({
   busy = false,
   disabled,
   className = '',
+  onClick,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean; ref?: Ref<HTMLButtonElement> }) {
+  // A busy button stays focusable (`aria-disabled`, clicks dropped) instead
+  // of becoming `disabled`, which would drop keyboard focus to the body
+  // mid-action and leave a screen reader with nothing to announce.
   return (
     <button
       type="button"
       className={`${BUTTON_BASE} ${VARIANT_CLASSES[variant]} ${busy ? BUSY : DISABLED} ${className}`}
-      disabled={disabled || busy}
+      disabled={disabled}
+      aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
+      onClick={(event) => {
+        if (busy) {
+          // Dropped whole: the click must not bubble to an ancestor handler
+          // and trigger the parent action the busy state is holding off.
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        onClick?.(event);
+      }}
       {...rest}
     />
   );

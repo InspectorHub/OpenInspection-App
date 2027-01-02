@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppServices } from '../app/compose';
 import { countAtRisk, type AtRisk } from '../offline/at-risk';
-import { clearLocalData } from '../offline/clear-local-data';
 import { loadStoredOrigin } from '../offline/stored-origin';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExportResult } from './ExportResult';
 import { Button, Notice } from './kit';
 import { useActionLatch } from './latch';
-import { unregisterPushDevice } from '../app/sign-out';
+import { clearDeviceData } from '../app/sign-out';
 
 export interface ClearLocalDataControlProps {
   services: Pick<AppServices, 'db' | 'files' | 'tokens' | 'clock'> &
-    Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion'>>;
+    Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion' | 'kv' | 'gallerySetting' | 'clearDesktopData'>>;
   origin: string;
   /** Local data was cleared; the person can sign in again to the same server. */
   onCleared(): void;
@@ -40,6 +39,7 @@ export function atRiskLines(risk: AtRisk): string[] {
   if (risk.orphaned > 0) lines.push(`${plural(risk.orphaned, 'change', 'changes')} that can no longer be sent`);
   if (risk.createdHere > 0) lines.push(`${plural(risk.createdHere, 'inspection', 'inspections')} created on this device and not yet on the server`);
   if (risk.unsyncedEdits > 0) lines.push(`${plural(risk.unsyncedEdits, 'inspection', 'inspections')} with edits not yet on the server`);
+  if (risk.restoreBackups > 0) lines.push(`${plural(risk.restoreBackups, 'set-aside copy', 'set-aside copies')} of edits replaced by a restore, kept only on this device`);
   return lines;
 }
 
@@ -108,12 +108,13 @@ export function ClearLocalDataControl({ services, origin, onCleared, onWiping, l
       onWiping?.(true);
       // The data may come from another server than the one signed in to now (the mismatch panel): that server's grant is the wiped account's.
       const dataOrigin = await loadStoredOrigin(services.db).catch(() => null);
-      // Push goes before the data and the sign-in do, while the sign-in can
-      // still prove itself; a wiped phone must stop hearing about the workspace.
-      await unregisterPushDevice(services, dataOrigin !== null && dataOrigin !== origin ? [origin, dataOrigin] : [origin]);
-      const result = await clearLocalData(services.db, services.files, services.clock.now());
-      await services.tokens.signOut(origin).catch(() => undefined);
-      if (dataOrigin !== null && dataOrigin !== origin) await services.tokens.signOut(dataOrigin).catch(() => undefined);
+      // Push, the data and every remembered sign-in go together
+      // (clearDeviceData): a wiped phone must stop hearing about the
+      // workspace, and no other server's grant survives the clear.
+      const result = await clearDeviceData(
+        services,
+        dataOrigin !== null && dataOrigin !== origin ? [origin, dataOrigin] : [origin],
+      );
       setStep('closed');
       setBusy(false);
       if (result.filesFailed.length > 0) setLeftover(result.filesFailed.length);

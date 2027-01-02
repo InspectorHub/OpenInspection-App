@@ -94,6 +94,18 @@ describe('downloadMedia', () => {
     expect(result.failed).toBe(1);
   });
 
+  it('cancellation stops the download instead of excluding every remaining object', async () => {
+    const controller = new AbortController();
+    let attempts = 0;
+    const d = deps({
+      signal: controller.signal,
+      bytes: async () => { attempts++; controller.abort(); throw new Error('aborted'); },
+    });
+    await expect(downloadMedia(d, [descriptor({ key: 'a.jpg' }), descriptor({ key: 'b.jpg' })]))
+      .rejects.toThrow('cancelled');
+    expect(attempts).toBe(1); // not retried, and b.jpg never attempted
+  });
+
   it('excludes an oversize object without downloading it', async () => {
     let calls = 0;
     const d = deps({ bytes: async () => { calls++; return { status: 200, bytes: new Uint8Array(0) }; } });

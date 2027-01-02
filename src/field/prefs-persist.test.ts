@@ -137,17 +137,60 @@ describe('prefs persistence: a change made offline', () => {
     expect(w.api.calls).toHaveLength(0);
   });
 
-  it('a change accepted online with an empty answer still replaces an older waiting value for the same field', async () => {
-    const w = await resourceWorld({ online: false, answers: [reply(503), reply(204)] });
+  it('a captive-portal 200 with no preference fields keeps the pending change on flush and on patch', async () => {
+    const w = await resourceWorld({ online: false, answers: [reply(200, {}), reply(200, { login: 'sign in' }), reply(200, { autoAdvance: 'off' })] });
     const prefs = createPrefs(w.deps);
     await prefs.patch({ autoAdvance: 'off' });
-    expect((await stored(w.db))?.pending).toEqual({ autoAdvance: 'off' });
     w.state.online = true;
-    const result = await prefs.patch({ autoAdvance: 'always' }); // the older send fails with 503, the newer is accepted with no body
+    await prefs.flush(); // 200 {}: not the server accepting the change
+    expect((await stored(w.db))?.pending).toEqual({ autoAdvance: 'off' });
+    const result = await prefs.patch({ autoAdvance: 'off' }); // flush inside patch gets the login page, the patch itself a real answer
     expect(result.ok).toBe(true);
-    expect((await stored(w.db))?.pending ?? {}).toEqual({}); // control: before the fix the stale 'off' stayed and was sent later
+    expect((await stored(w.db))?.pending).toEqual({});
+    expect((await stored(w.db))?.prefs?.autoAdvance).toBe('off');
+    // And a direct patch answered by the portal alone is kept pending, not reported sent.
+    const portal = await resourceWorld({ answers: [reply(200, {})] });
+    expect((await createPrefs(portal.deps).patch({ autoAdvance: 'off' })).ok).toBe(true);
+    expect((await stored(portal.db))?.pending).toEqual({ autoAdvance: 'off' });
+  });
+
+  it('a 200 that carries some other preference, an invalid value, or the old value does not clear the pending change', async () => {
+    // Each answer is recognisable preferences, so the old one-field check counted it as sent; none of them proves
+    // the patched field landed.
+    for (const answer of [{ cloneDefault: 'rating' }, { autoAdvance: 'sideways' }, { autoAdvance: 'keyboard' }]) {
+      const w = await resourceWorld({ online: false, answers: [reply(200, answer)] });
+      const prefs = createPrefs(w.deps);
+      await prefs.patch({ autoAdvance: 'off' });
+      w.state.online = true;
+      await prefs.flush();
+      expect((await stored(w.db))?.pending, JSON.stringify(answer)).toEqual({ autoAdvance: 'off' });
+      expect((await prefs.peek()).prefs.autoAdvance).toBe('off');
+    }
+    // A direct patch answered the same way is kept pending too, not reported sent.
+    const direct = await resourceWorld({ answers: [reply(200, { cloneDefault: 'rating' })] });
+    expect((await createPrefs(direct.deps).patch({ autoAdvance: 'off' })).ok).toBe(true);
+    expect((await stored(direct.db))?.pending).toEqual({ autoAdvance: 'off' });
+  });
+
+  it('every sent field must come back: a two-field change answered with one field stays pending whole', async () => {
+    const w = await resourceWorld({ online: false, answers: [reply(200, { autoAdvance: 'off' }), reply(200, { autoAdvance: 'off', cloneDefault: 'rating' })] });
+    const prefs = createPrefs(w.deps);
+    await prefs.patch({ autoAdvance: 'off', cloneDefault: 'rating' });
+    w.state.online = true;
     await prefs.flush();
-    expect(w.api.calls.filter((c) => c.method === 'PATCH')).toHaveLength(2); // no third send of the stale value
+    expect((await stored(w.db))?.pending).toEqual({ autoAdvance: 'off', cloneDefault: 'rating' });
+    await prefs.flush();
+    expect((await stored(w.db))?.pending).toEqual({});
+  });
+
+  it('a partial answer that proves the change does not reset the stored fields it omits', async () => {
+    const w = await resourceWorld({ answers: [reply(200, { autoAdvance: 'always', pinnedTagIds: ['t1'] }), reply(200, { cloneDefault: 'rating' })] });
+    const prefs = createPrefs(w.deps);
+    await prefs.load();
+    expect((await prefs.patch({ cloneDefault: 'rating' })).ok).toBe(true);
+    expect((await stored(w.db))?.pending).toEqual({});
+    w.state.online = false;
+    expect(await restart(w).load()).toEqual({ ...DEFAULT_INSPECTION_PREFS, autoAdvance: 'always', pinnedTagIds: ['t1'], cloneDefault: 'rating' });
   });
 
   it('a read answered 200 with an object that carries no preference does not replace the stored copy with the defaults', async () => {
@@ -246,6 +289,53 @@ describe('prefs persistence: sending the pending change', () => {
     w.state.online = true;
     await prefs.flush();
     expect((await prefs.read()).pending).toBe(false);
+  });
+});
+
+describe('prefs persistence: structured values compare by content, not key order', () => {
+  it('a GET answering reportLinkTtl with reversed keys is adopted and stored', async () => {
+    const w = await resourceWorld({ answers: [reply(200, { reportLinkTtl: { unit: 'months', count: 3 } })] });
+    expect((await createPrefs(w.deps).load()).reportLinkTtl).toEqual({ count: 3, unit: 'months' });
+    expect((await stored(w.db))?.prefs?.reportLinkTtl).toEqual({ count: 3, unit: 'months' });
+    w.state.online = false;
+    expect((await restart(w).load()).reportLinkTtl).toEqual({ count: 3, unit: 'months' });
+  });
+
+  it('a PATCH answered with reversed keys proves the change landed and clears pending', async () => {
+    const w = await resourceWorld({ online: false, answers: [reply(200, { reportLinkTtl: { unit: 'months', count: 3 } })] });
+    const prefs = createPrefs(w.deps);
+    await prefs.patch({ reportLinkTtl: { count: 3, unit: 'months' } });
+    expect((await stored(w.db))?.pending).toEqual({ reportLinkTtl: { count: 3, unit: 'months' } });
+    w.state.online = true;
+    await prefs.flush();
+    expect((await stored(w.db))?.pending).toEqual({});
+    expect((await stored(w.db))?.prefs?.reportLinkTtl).toEqual({ count: 3, unit: 'months' });
+  });
+
+  it('a direct online PATCH answered with reversed keys is sent, not kept pending', async () => {
+    const w = await resourceWorld({ answers: [reply(200, { reportLinkTtl: { unit: 'years', count: 2 } })] });
+    const result = await createPrefs(w.deps).patch({ reportLinkTtl: { count: 2, unit: 'years' } });
+    expect(result).toEqual({ ok: true, data: { ...DEFAULT_INSPECTION_PREFS, reportLinkTtl: { count: 2, unit: 'years' } } });
+    expect((await stored(w.db))?.pending).toEqual({});
+  });
+
+  it('a sent -0 is proven by the server answering 0, as JSON normalises it', async () => {
+    const w = await resourceWorld({ answers: [reply(200, { autoAdvanceDelayMs: 0 })] });
+    const result = await createPrefs(w.deps).patch({ autoAdvanceDelayMs: -0 });
+    expect(result.ok).toBe(true);
+    // The answer's 0 is the same value as the sent -0, so the change counts
+    // as sent instead of staying pending and resending forever.
+    expect((await stored(w.db))?.pending).toEqual({});
+    expect((await stored(w.db))?.prefs?.autoAdvanceDelayMs).toBe(0);
+  });
+
+  it('a different structured value still does not prove the change landed (control)', async () => {
+    const w = await resourceWorld({ online: false, answers: [reply(200, { reportLinkTtl: { unit: 'months', count: 4 } })] });
+    const prefs = createPrefs(w.deps);
+    await prefs.patch({ reportLinkTtl: { count: 3, unit: 'months' } });
+    w.state.online = true;
+    await prefs.flush();
+    expect((await stored(w.db))?.pending).toEqual({ reportLinkTtl: { count: 3, unit: 'months' } });
   });
 });
 

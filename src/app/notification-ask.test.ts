@@ -52,12 +52,12 @@ describe('notification ask', () => {
   });
 
   it('when the memory cannot be read nothing is asked (a prompt that cannot be remembered would repeat)', async () => {
-    const broken: KeyValue = { get: () => Promise.reject(new Error('storage')), set: () => Promise.resolve() };
+    const broken: KeyValue = { get: () => Promise.reject(new Error('storage')), set: () => Promise.resolve(), remove: () => Promise.resolve(), keys: () => Promise.resolve([]) };
     expect(await createNotificationAsk({ kv: broken, permission: port('prompt') }).shouldExplain()).toBe(false);
   });
 
   it('when the memory cannot be written the answer still comes back and nothing throws', async () => {
-    const broken: KeyValue = { get: () => Promise.resolve(null), set: () => Promise.reject(new Error('storage')) };
+    const broken: KeyValue = { get: () => Promise.resolve(null), set: () => Promise.reject(new Error('storage')), remove: () => Promise.resolve(), keys: () => Promise.resolve([]) };
     const ask = createNotificationAsk({ kv: broken, permission: port('prompt', 'granted') });
     expect(await ask.accept()).toBe('granted');
     await expect(ask.decline()).resolves.toBeUndefined();

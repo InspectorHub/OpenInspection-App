@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
 import { fingerprintOf, fingerprints } from './reconcile-decision';
 import { createReconcileWorld, seedEveryTable, seedPackages, type ReconcileWorld } from './test-support/reconcile-world';
 
@@ -41,6 +42,24 @@ describe('the one-inspection fingerprint equals the batch fingerprint', () => {
     expect(await fingerprintOf(world.db, 'p001')).not.toBe(afterProof);
     await world.outbox('p001', 'pending');
     expect(await fingerprintOf(world.db, 'p004')).toBe((await fingerprints(world.db, new Set(['p004']))).get('p004'));
+  });
+
+  it('moves when a restore copy or an unsent tag appears, and the batch fingerprint agrees', async () => {
+    await seedPackages(world, 2);
+    const base = await fingerprintOf(world.db, 'p001');
+    const doc = new Y.Doc();
+    doc.getMap<unknown>('m').set('discarded', 1);
+    await world.db.run('INSERT INTO restore_backups (doc_name, data, created_at, reason) VALUES (?, ?, 7, ?)', ['results-p001', Y.encodeStateAsUpdate(doc), 'restore']);
+    const afterBackup = await fingerprintOf(world.db, 'p001');
+    expect(afterBackup).not.toBe(base);
+    expect(afterBackup).toBe((await fingerprints(world.db, new Set(['p001']))).get('p001'));
+    await world.db.run("INSERT INTO item_tags (account_key, inspection_id, item_id, tag_id, name, color, state, updated_at) VALUES ('acct', 'p001', 'item-1', 'tag-1', 'Urgent', NULL, 'add', 9)");
+    const afterTag = await fingerprintOf(world.db, 'p001');
+    expect(afterTag).not.toBe(afterBackup);
+    expect(afterTag).toBe((await fingerprints(world.db, new Set(['p001']))).get('p001'));
+    // Control: a synced tag is not unsent work and does not move it.
+    await world.db.run("UPDATE item_tags SET state = 'synced' WHERE inspection_id = 'p001'");
+    expect(await fingerprintOf(world.db, 'p001')).toBe(afterBackup);
   });
 
   it('does not move for a change to another inspection', async () => {

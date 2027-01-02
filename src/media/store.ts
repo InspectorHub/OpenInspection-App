@@ -20,17 +20,17 @@ const MAX_META_CHARS = 1_000_000;
 const MAX_KEY_CHARS = 512;
 const KEY_PATTERN = /^[A-Za-z0-9_\-/.]{1,512}$/;
 /** Rows one query returns when the caller names no limit. */
-export const DEFAULT_LIST_LIMIT = 1000;
+const DEFAULT_LIST_LIMIT = 1000;
 
 /** The kinds of the editor's pending records, plus the clip, which the editor's store contract does not know. */
 export type MediaKind = PendingMediaRecord['kind'] | 'video';
 const MEDIA_KINDS: readonly MediaKind[] = ['photo', 'crop', 'annotate', 'video'];
 
-export function isContentType(value: string): value is MediaContentType {
+function isContentType(value: string): value is MediaContentType {
   return Object.hasOwn(MEDIA_CONTENT_TYPES, value);
 }
 
-export function isVideoContentType(value: string): value is VideoContentType {
+function isVideoContentType(value: string): value is VideoContentType {
   return Object.hasOwn(VIDEO_CONTENT_TYPES, value);
 }
 
@@ -335,7 +335,7 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
   }
 
   async function rawRow(pendingId: string): Promise<Record<string, unknown> | null> {
-    const rows = await db.query<Record<string, unknown>>(`SELECT ${COLUMNS} FROM media WHERE pending_id = ?`, [pendingId]);
+    const rows = await db.query<Record<string, unknown>>('SELECT pending_id, inspection_id, kind, path, content_type, meta, state, attempts, uploaded_key, created_at FROM media WHERE pending_id = ?', [pendingId]);
     return rows[0] ?? null;
   }
 
@@ -350,7 +350,7 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
     try {
       changes = (
         await db.run(
-          `INSERT OR IGNORE INTO media (${COLUMNS}) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM work_package WHERE inspection_id = ? AND (purging <> 0 OR quarantine_source IS NOT NULL))`,
+          'INSERT OR IGNORE INTO media (pending_id, inspection_id, kind, path, content_type, meta, state, attempts, uploaded_key, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM work_package WHERE inspection_id = ? AND (purging <> 0 OR quarantine_source IS NOT NULL))',
           [...values, inspectionId],
         )
       ).changes;
@@ -627,26 +627,32 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
     markState: async (pendingId, state, patch) => {
       assertMediaState(state);
       if (!isValidMediaId(pendingId)) throw new MediaError('INVALID_ID');
-      const sets = ['state = ?'];
-      const params: unknown[] = [state];
-      if (patch?.attempts !== undefined) {
-        if (!Number.isInteger(patch.attempts) || patch.attempts < 0) throw new MediaError('INVALID_RECORD');
-        sets.push('attempts = ?');
-        params.push(patch.attempts);
+      const attempts = patch?.attempts;
+      if (attempts !== undefined && (!Number.isInteger(attempts) || attempts < 0)) throw new MediaError('INVALID_RECORD');
+      const uploadedKey = patch !== undefined && patch.uploadedKey !== undefined ? patch.uploadedKey : undefined;
+      if (uploadedKey !== undefined && uploadedKey !== null && !isValidUploadedKey(uploadedKey)) throw new MediaError('INVALID_RECORD');
+      const ifState = patch?.ifState;
+      if (ifState !== undefined) assertMediaState(ifState);
+      let result: { changes: number };
+      if (attempts !== undefined) {
+        if (uploadedKey !== undefined) {
+          result = ifState !== undefined
+            ? await db.run('UPDATE media SET state = ?, attempts = ?, uploaded_key = ? WHERE pending_id = ? AND state = ?', [state, attempts, uploadedKey, pendingId, ifState])
+            : await db.run('UPDATE media SET state = ?, attempts = ?, uploaded_key = ? WHERE pending_id = ?', [state, attempts, uploadedKey, pendingId]);
+        } else {
+          result = ifState !== undefined
+            ? await db.run('UPDATE media SET state = ?, attempts = ? WHERE pending_id = ? AND state = ?', [state, attempts, pendingId, ifState])
+            : await db.run('UPDATE media SET state = ?, attempts = ? WHERE pending_id = ?', [state, attempts, pendingId]);
+        }
+      } else if (uploadedKey !== undefined) {
+        result = ifState !== undefined
+          ? await db.run('UPDATE media SET state = ?, uploaded_key = ? WHERE pending_id = ? AND state = ?', [state, uploadedKey, pendingId, ifState])
+          : await db.run('UPDATE media SET state = ?, uploaded_key = ? WHERE pending_id = ?', [state, uploadedKey, pendingId]);
+      } else {
+        result = ifState !== undefined
+          ? await db.run('UPDATE media SET state = ? WHERE pending_id = ? AND state = ?', [state, pendingId, ifState])
+          : await db.run('UPDATE media SET state = ? WHERE pending_id = ?', [state, pendingId]);
       }
-      if (patch !== undefined && patch.uploadedKey !== undefined) {
-        if (patch.uploadedKey !== null && !isValidUploadedKey(patch.uploadedKey)) throw new MediaError('INVALID_RECORD');
-        sets.push('uploaded_key = ?');
-        params.push(patch.uploadedKey);
-      }
-      let condition = 'pending_id = ?';
-      const where: unknown[] = [pendingId];
-      if (patch?.ifState !== undefined) {
-        assertMediaState(patch.ifState);
-        condition += ' AND state = ?';
-        where.push(patch.ifState);
-      }
-      const result = await db.run(`UPDATE media SET ${sets.join(', ')} WHERE ${condition}`, [...params, ...where]);
       return result.changes > 0;
     },
 

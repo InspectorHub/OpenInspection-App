@@ -121,6 +121,48 @@ describe('data-package state: checkpoint persistence', () => {
     }
   });
 
+  it('round-trips an import packageId and rejects a malformed one', async () => {
+    const fs = memFs();
+    const host = createDataPackageStateHost({ fs, file: FILE, now: () => 1_700_000_005_000 });
+    const withPackage = checkpoint({ kind: 'import', packageId: '123e4567-e89b-12d3-a456-426614174000' });
+    await host.save(withPackage);
+    expect(await host.load()).toEqual({ ...withPackage, updatedAt: 1_700_000_005_000 });
+    await expect(host.save(checkpoint({ kind: 'import', packageId: 'not-a-uuid' }))).rejects.toThrow(/unreadable/);
+    const bad = JSON.stringify(checkpoint({ kind: 'import', packageId: '../escape' }));
+    await expect(createDataPackageStateHost({ fs: memFs(bad), file: FILE, now: () => 1 }).load()).rejects.toThrow(/unreadable/);
+  });
+
+  it('round-trips a serverOrigin and rejects anything that is not a bare origin', async () => {
+    const fs = memFs();
+    const host = createDataPackageStateHost({ fs, file: FILE, now: () => 1_700_000_005_000 });
+    const bound = checkpoint({ serverOrigin: 'https://engine.test:8443' });
+    await host.save(bound);
+    expect(await host.load()).toEqual({ ...bound, updatedAt: 1_700_000_005_000 });
+    for (const bad of ['https://engine.test/', 'https://engine.test/path', 'https://user:pw@engine.test',
+      'javascript:alert(1)', 'engine.test', 'https://engine.test?x=1']) {
+      await expect(host.save(checkpoint({ serverOrigin: bad }))).rejects.toThrow(/unreadable/);
+      // The same malformed origin persisted on disk must be rejected by
+      // load(), not only refused at save time.
+      const onDisk = JSON.stringify(checkpoint({ serverOrigin: bad }));
+      await expect(createDataPackageStateHost({ fs: memFs(onDisk), file: FILE, now: () => 1 }).load())
+        .rejects.toThrow(/unreadable/);
+    }
+  });
+
+  it('round-trips a valid origin longer than 256 characters', async () => {
+    // Maximal DNS labels plus scheme and port: the request path accepts
+    // this origin, so checkpoint persistence must not reject it after the
+    // job has been created on that server.
+    const longOrigin = `https://${['a', 'b', 'c', 'd'].map((c) => c.repeat(63)).join('.')}.test:8443`;
+    expect(longOrigin.length).toBeGreaterThan(256);
+    expect(new URL(longOrigin).origin).toBe(longOrigin);
+    const fs = memFs();
+    const host = createDataPackageStateHost({ fs, file: FILE, now: () => 1_700_000_005_000 });
+    const bound = checkpoint({ serverOrigin: longOrigin });
+    await host.save(bound);
+    expect(await host.load()).toEqual({ ...bound, updatedAt: 1_700_000_005_000 });
+  });
+
   it('clear removes the state file', async () => {
     const fs = memFs();
     const host = createDataPackageStateHost({ fs, file: FILE, now: () => 1 });

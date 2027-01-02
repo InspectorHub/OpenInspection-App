@@ -6,6 +6,7 @@ import type { Db } from '../platform/db';
 import { createSqlJsDb } from '../platform/db-sqljs';
 import { migrate } from '../platform/schema';
 import { createExecutor, type CommandDeps } from './commands';
+import { MESSAGES } from './messages';
 import { hasQueuedWrites } from './queued-writes';
 import { reply, scriptedApi, type ScriptedApi } from './test-support/scripted-api';
 import { ALICE, seedPackage } from './test-support/seed-package';
@@ -72,10 +73,11 @@ describe('execute: publish answer', () => {
     expect(await createExecutor(deps())('i1', { type: 'publish' })).toEqual({ ok: true, data: { unchangedSinceVersion: 3 } });
   });
 
-  it('a refusal because the report is published says so in the server sentence and is not ok', async () => {
+  it('a refusal because the report is published says so in the fixed sentence and is not ok', async () => {
     api = scriptedApi(reply(409, { success: false, error: { code: 'REPORT_PUBLISHED', message: 'This report is published. Choose Edit and republish first.' } }));
     const result = await createExecutor(deps())('i1', { type: 'publish' });
-    expect(result.ok).toBe(false);
-    expect(result.error).toContain('Edit and republish');
+    // The whole result, exactly: the server sentence also contains "Edit and republish", so a substring check
+    // would pass even if the server text reached the screen again.
+    expect(result).toEqual({ ok: false, error: MESSAGES.reportPublished });
   });
 });

@@ -45,7 +45,8 @@ describe('the published-report banner', () => {
   it('while the request is in flight the button is busy and cannot be pressed twice', async () => {
     const { onEditAgain } = show({ busy: true });
     const button = screen.getByRole('button', { name: EDIT_AND_REPUBLISH_LABEL });
-    expect(button).toBeDisabled();
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(button);
     expect(onEditAgain).not.toHaveBeenCalled();
@@ -96,7 +97,8 @@ describe('the published-report banner', () => {
     const onCheckAgain = vi.fn();
     show({ busy: true, error: 'The report was opened for editing, but this device has not received the update yet.', onCheckAgain });
     const button = screen.getByRole('button', { name: CHECK_AGAIN_LABEL });
-    expect(button).toBeDisabled();
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAttribute('aria-busy', 'true');
     await userEvent.click(button);
     expect(onCheckAgain).not.toHaveBeenCalled();

@@ -3,6 +3,7 @@ import type { AppServices } from '../../app/compose';
 import { lockCountdownText, lockDaysRemaining } from '../../offline/lock';
 import { loadLockState } from '../../offline/lock-state';
 import { checkedLabel, dateLabel } from '../worklist/format';
+import { useShellStrings } from '../shell-strings';
 
 export interface DeviceSectionProps {
   services: Pick<AppServices, 'db' | 'clock'>;
@@ -24,6 +25,7 @@ function items(count: number): string {
 /** The server, the offline limit, when this device last proved itself to the server, and what is still to upload. */
 export function DeviceSection({ services, origin, waiting, locale }: DeviceSectionProps) {
   const headingId = useId();
+  const strings = useShellStrings();
   const [state, setState] = useState<Verification | 'unreadable' | null>(null);
 
   useEffect(() => {
@@ -51,7 +53,7 @@ export function DeviceSection({ services, origin, waiting, locale }: DeviceSecti
         This device
       </h2>
       <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-base">
-        <dt className="text-ih-fg-3">Server</dt>
+        <dt className="text-ih-fg-3">{strings.server}</dt>
         <dd data-testid="settings-server" className="break-all font-ih-mono text-sm text-ih-fg-1">
           {origin}
         </dd>

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CURRENT_SCHEMA_VERSION, MIGRATIONS } from '../../../src/platform/schema.ts';
-import { openDesktopDb, openNativeSqlite, setAsideUnreadableDatabase, type DbFsLike } from './db-open.ts';
+import { deleteMigrationBackups, openDesktopDb, openNativeSqlite, setAsideUnreadableDatabase, type DbFsLike } from './db-open.ts';
 import { createSecretsHost, SecretUnreadableError, type SecretsHost } from './secrets.ts';
 
 const roots: string[] = [];
@@ -194,5 +194,33 @@ describe('openDesktopDb with real SQLCipher', () => {
     const valid = await openDesktopDb({ dbDir: dir, secrets: secrets(new Map([['db-key', key]])), open: (path) => { const db = openNativeSqlite(path); openedConnections.push(db); return db; }, now: () => 1, log: vi.fn() });
     expect(valid.host).not.toBeNull();
     expect(openedConnections[0]?.pragma('synchronous', { simple: true })).toBe(2); valid.host?.close();
+  });
+});
+
+describe('deleteMigrationBackups (clear-local-data)', () => {
+  it('deletes every backup copy; a missing backups directory is already clear', async () => {
+    const dir = await root();
+    const dbDir = join(dir, 'db');
+    await mkdir(join(dbDir, 'backups'), { recursive: true });
+    await writeFile(join(dbDir, 'backups', 'inspectorhub-v1-2026-01-01.db'), 'old');
+    await writeFile(join(dbDir, 'backups', 'inspectorhub-v2-2026-02-01.db'), 'older');
+    const { readdir: rd, unlink } = await import('node:fs/promises');
+    await deleteMigrationBackups({ readdir: (path) => rd(path), unlink }, dbDir);
+    await expect(readdir(join(dbDir, 'backups'))).resolves.toEqual([]);
+    await deleteMigrationBackups({ readdir: (path) => rd(path), unlink }, join(dir, 'no-such-db'));
+  });
+
+  it('one locked backup does not keep the later ones, and the failure is thrown', async () => {
+    const removed: string[] = [];
+    const fs = {
+      readdir: async () => ['locked.db', 'later.db', 'gone.db'],
+      unlink: async (path: string) => {
+        if (path.endsWith('locked.db')) throw new Error('locked');
+        if (path.endsWith('gone.db')) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+        removed.push(path);
+      },
+    };
+    await expect(deleteMigrationBackups(fs, '/db')).rejects.toThrow('locked');
+    expect(removed).toEqual([join('/db', 'backups', 'later.db')]);
   });
 });

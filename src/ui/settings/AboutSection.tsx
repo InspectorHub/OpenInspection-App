@@ -8,7 +8,7 @@ import { ExternalLink } from './ExternalLink';
 /** Where the source of this app is published. Offering it satisfies section 13 of the GNU Affero General Public License. */
 export const SOURCE_URL = 'https://github.com/InspectorHub/OpenInspection-App';
 export const LICENSE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
-export const LICENSE_NAME = 'GNU Affero General Public License v3.0 (AGPL-3.0)';
+const LICENSE_NAME = 'GNU Affero General Public License v3.0 (AGPL-3.0)';
 
 export interface AboutSectionProps {
   services: Pick<AppServices, 'appVersion' | 'builtAt' | 'openExternal'>;

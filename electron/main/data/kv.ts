@@ -17,6 +17,8 @@ function isMissing(error: unknown): boolean {
 export function createKvHost(deps: { fs: FsLike; file: string }): {
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
+  remove(key: string): Promise<void>;
+  keys(): Promise<string[]>;
 } {
   let pending = Promise.resolve();
   const serialized = <T>(operation: () => Promise<T>): Promise<T> => {
@@ -39,6 +41,18 @@ export function createKvHost(deps: { fs: FsLike; file: string }): {
     return values;
   }
 
+  async function write(values: Record<string, string>): Promise<void> {
+    await deps.fs.mkdir(dirname(deps.file), { recursive: true, mode: 0o700 });
+    const temporary = `${deps.file}.${process.pid}.${randomUUID()}.tmp`;
+    try {
+      await deps.fs.writeFile(temporary, Buffer.from(JSON.stringify(values), 'utf8'), { mode: 0o600, flag: 'wx' });
+      await deps.fs.rename(temporary, deps.file);
+    } catch (error) {
+      await deps.fs.unlink(temporary).catch(() => {});
+      throw error;
+    }
+  }
+
   return {
     async get(key) {
       validate(key);
@@ -49,16 +63,20 @@ export function createKvHost(deps: { fs: FsLike; file: string }): {
       return serialized(async () => {
         const values = await read();
         values[key] = value;
-        await deps.fs.mkdir(dirname(deps.file), { recursive: true, mode: 0o700 });
-        const temporary = `${deps.file}.${process.pid}.${randomUUID()}.tmp`;
-        try {
-          await deps.fs.writeFile(temporary, Buffer.from(JSON.stringify(values), 'utf8'), { mode: 0o600, flag: 'wx' });
-          await deps.fs.rename(temporary, deps.file);
-        } catch (error) {
-          await deps.fs.unlink(temporary).catch(() => {});
-          throw error;
-        }
+        await write(values);
       });
+    },
+    async remove(key) {
+      validate(key);
+      return serialized(async () => {
+        const values = await read();
+        if (!(key in values)) return;
+        delete values[key];
+        await write(values);
+      });
+    },
+    async keys() {
+      return serialized(async () => Object.keys(await read()));
     },
   };
 }

@@ -1,0 +1,38 @@
+{
+  // The test and tooling TypeScript that neither the renderer config
+  // (tsconfig.json: src, the fake engine, the Capacitor and web Vite configs)
+  // nor the Electron main config (electron/tsconfig.json) covers: the Electron
+  // end-to-end specs, the script tests, the Electron builder test and the
+  // Electron Vite config. Vitest and Playwright transpile these without
+  // type-checking them, so without this config a type error here passed CI.
+  // allowJs lets the script tests import the .mjs scripts they exercise;
+  // checkJs stays off, so the scripts themselves are not type-checked, only
+  // the TypeScript that calls them.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "types": ["node"]
+  },
+  "include": [
+    "e2e",
+    "e2e-electron",
+    "scripts/**/*.test.ts",
+    "scripts/**/*.d.ts",
+    "electron/builder/config-factory.test.ts",
+    "vite.electron.config.ts",
+    "vite.defines.ts",
+    "src/env.d.ts"
+  ]
+}

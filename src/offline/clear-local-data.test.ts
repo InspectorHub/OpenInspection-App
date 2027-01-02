@@ -4,7 +4,7 @@ import { rowCounts } from '../app/test-support/world';
 import type { Db } from '../platform/db';
 import { createSqlJsDb } from '../platform/db-sqljs';
 import { DEVICE_STATE_KEYS, migrate } from '../platform/schema';
-import { clearLocalData, DEVICE_STATE_SURVIVORS, DEVICE_STATE_SURVIVOR_PREFIXES } from './clear-local-data';
+import { clearLocalData, ClearIncompleteError, DEVICE_STATE_SURVIVORS, DEVICE_STATE_SURVIVOR_PREFIXES } from './clear-local-data';
 
 const NOW = 1_800_000_000_000;
 const DATA_TABLES = ['ydoc_updates', 'media', 'outbox', 'resource_cache', 'item_tags', 'work_package'] as const;
@@ -46,7 +46,7 @@ describe('clearLocalData', () => {
     for (const table of DATA_TABLES) expect(counts[table]).toBe(0);
     // A file the store would have written with no row is an orphan and goes too (an intended change: it used to stay).
     expect(files.paths()).toEqual([]);
-    expect(result).toEqual({ filesRemoved: 4, filesFailed: [] });
+    expect(result).toEqual({ filesRemoved: 4, filesFailed: [], incomplete: [] });
   });
 
   it('keeps exactly server_url, device_id, install_marker and the client_id:* registrations', async () => {
@@ -92,7 +92,7 @@ describe('clearLocalData', () => {
     files.failRemoveFor('media/m2.jpg');
     const result = await clearLocalData(db, files, NOW);
     expect(files.paths()).toEqual(['media/m2.jpg']);
-    expect(result).toEqual({ filesRemoved: 2, filesFailed: ['media/m2.jpg'] });
+    expect(result).toEqual({ filesRemoved: 2, filesFailed: ['media/m2.jpg'], incomplete: [] });
     expect((await rowCounts(db)).media).toBe(0);
   });
 
@@ -106,12 +106,12 @@ describe('clearLocalData', () => {
     await seed();
     const files = createMemoryFiles({ 'media/m1.jpg': new Uint8Array([1]), 'media/m3.mp4': new Uint8Array([3]) });
     const result = await clearLocalData(db, files, NOW);
-    expect(result).toEqual({ filesRemoved: 2, filesFailed: ['media/m2.jpg'] });
+    expect(result).toEqual({ filesRemoved: 2, filesFailed: ['media/m2.jpg'], incomplete: [] });
     expect(files.removeCalls()).toEqual(['media/m1.jpg', 'media/m2.jpg', 'media/m3.mp4']);
   });
 
   it('an empty device clears to an empty device', async () => {
-    expect(await clearLocalData(db, createMemoryFiles(), NOW)).toEqual({ filesRemoved: 0, filesFailed: [] });
+    expect(await clearLocalData(db, createMemoryFiles(), NOW)).toEqual({ filesRemoved: 0, filesFailed: [], incomplete: [] });
   });
 
   it('is repeatable: a second run changes nothing', async () => {
@@ -131,5 +131,70 @@ describe('clearLocalData', () => {
     await expect(clearLocalData(failing, createMemoryFiles(), NOW)).rejects.toThrow('disk I/O error');
     expect(await stateKeys()).toContain('locked_reason');
     expect(await stateKeys()).toContain('user_id');
+  });
+});
+
+describe('clearLocalData incomplete parts', () => {
+  it('a failed gallery reset and desktop cleanup are thrown, not reported as success, and both are attempted', async () => {
+    await seed();
+    let desktopAttempted = false;
+    const failure = await clearLocalData(db, createMemoryFiles(), NOW, {
+      gallerySetting: { reset: () => Promise.reject(new Error('kv locked')) },
+      clearDesktopData: () => { desktopAttempted = true; return Promise.reject(new Error('staging locked')); },
+    }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ClearIncompleteError);
+    expect((failure as ClearIncompleteError).incomplete).toEqual(['gallery-setting', 'desktop-data']);
+    expect(desktopAttempted).toBe(true);
+    // The database wipe itself still happened, so a retry only redoes the rest.
+    expect(await stateKeys()).toContain('server_url');
+  });
+
+  it('maintenance that both paths refuse is incomplete, never silently claimed permanent', async () => {
+    await seed();
+    const queried: string[] = [];
+    const executed: string[] = [];
+    const refusing: Db = {
+      ...db,
+      query: (sql: string, params?: unknown[]) => {
+        if (/VACUUM|PRAGMA/.test(sql)) queried.push(sql);
+        return /VACUUM|PRAGMA/.test(sql) ? Promise.reject(new Error('in transaction')) : db.query(sql, params);
+      },
+      execute: (sql: string) => {
+        if (/VACUUM|PRAGMA/.test(sql)) executed.push(sql);
+        return /VACUUM|PRAGMA/.test(sql) ? Promise.reject(new Error('in transaction')) : db.execute(sql);
+      },
+    };
+    const failure = await clearLocalData(refusing, createMemoryFiles(), NOW).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ClearIncompleteError);
+    expect((failure as ClearIncompleteError).incomplete).toEqual(['database-maintenance']);
+    // Every maintenance statement was tried on the query path first and then
+    // on the execute path: without the fallback attempt this test would pass
+    // on a clear that never tried to make the deletion permanent at all.
+    const maintenance = ['PRAGMA secure_delete = ON', 'PRAGMA wal_checkpoint(TRUNCATE)', 'VACUUM', 'PRAGMA wal_checkpoint(TRUNCATE)'];
+    expect(queried).toEqual(maintenance);
+    expect(executed).toEqual(maintenance);
+  });
+
+  it('maintenance the query path refuses but the execute path accepts completes the clear', async () => {
+    await seed();
+    const queried: string[] = [];
+    const executed: string[] = [];
+    const fallback: Db = {
+      ...db,
+      query: (sql: string, params?: unknown[]) => {
+        if (/VACUUM|PRAGMA/.test(sql)) queried.push(sql);
+        return /VACUUM|PRAGMA/.test(sql) ? Promise.reject(new Error('in transaction')) : db.query(sql, params);
+      },
+      execute: (sql: string) => {
+        if (/VACUUM|PRAGMA/.test(sql)) executed.push(sql);
+        return db.execute(sql);
+      },
+    };
+    const result = await clearLocalData(fallback, createMemoryFiles(), NOW);
+    expect(result.incomplete).toEqual([]);
+    const maintenance = ['PRAGMA secure_delete = ON', 'PRAGMA wal_checkpoint(TRUNCATE)', 'VACUUM', 'PRAGMA wal_checkpoint(TRUNCATE)'];
+    expect(queried).toEqual(maintenance);
+    expect(executed).toEqual(maintenance);
+    expect(await stateKeys()).toContain('server_url');
   });
 });

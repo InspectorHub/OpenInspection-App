@@ -172,7 +172,7 @@ describe('SignedIn sign out', () => {
     const user = userEvent.setup();
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole('button', { name: 'Sign out' }));
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('{Escape}');
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     await act(async () => {

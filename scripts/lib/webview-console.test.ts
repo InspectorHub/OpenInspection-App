@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import type { Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
@@ -85,7 +85,7 @@ else if (a.startsWith('forward tcp:0')) process.stdout.write('${String(port)}\\n
     return file;
   }
 
-  function start(dir: string, adbScript: string, out: string): ChildProcess {
+  function start(adbScript: string, out: string): ChildProcess {
     const child = spawn(process.execPath, [SCRIPT, 'collect', out], { env: { ...process.env, WEBVIEW_CONSOLE_ADB: adbScript }, stdio: 'ignore' });
     children.push(child);
     return child;
@@ -102,7 +102,7 @@ else if (a.startsWith('forward tcp:0')) process.stdout.write('${String(port)}\\n
     const dir = mkdtempSync(join(tmpdir(), 'webview-console-'));
     dirs.push(dir);
     const out = join(dir, 'out.jsonl');
-    const child = start(dir, fakeAdb(dir, null), out);
+    const child = start(fakeAdb(dir, null), out);
     await new Promise((r) => setTimeout(r, 1500));
     expect(child.exitCode).toBeNull(); // control: it did not give up by itself
     expect(readFileSync(out, 'utf8')).toContain('"text":"started"');
@@ -113,7 +113,7 @@ else if (a.startsWith('forward tcp:0')) process.stdout.write('${String(port)}\\n
   it('with a DevTools port that accepts the connection and never answers, it still stops when told to', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'webview-console-'));
     dirs.push(dir);
-    const sockets: Socket[] = [];
+    const sockets: Duplex[] = [];
     // One port for both the /json listing and the "WebSocket": the listing answers, the upgrade request never does.
     const server = createServer((request, response) => {
       response.setHeader('content-type', 'application/json');
@@ -125,7 +125,7 @@ else if (a.startsWith('forward tcp:0')) process.stdout.write('${String(port)}\\n
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as { port: number }).port;
     const out = join(dir, 'out.jsonl');
-    const child = start(dir, fakeAdb(dir, port), out);
+    const child = start(fakeAdb(dir, port), out);
     await new Promise((r) => setTimeout(r, 2500));
     expect(child.exitCode).toBeNull();
     // Control: the recorder really got as far as asking for the WebSocket that never answers (otherwise this tests nothing).

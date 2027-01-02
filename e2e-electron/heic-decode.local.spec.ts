@@ -32,7 +32,7 @@ async function decode(file: Buffer, options: { maxLongEdge: number; keepOriginal
     const bridge = (window as unknown as { oiDesktop: DesktopBridge }).oiDesktop;
     const binary = atob(encoded);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0)).buffer;
-    return bridge.media.decodeHeic({ bytes, maxLongEdge, keepOriginal });
+    return bridge.media.decodeHeic!({ bytes, maxLongEdge, keepOriginal });
   }, { encoded: file.toString('base64'), ...options });
 }
 

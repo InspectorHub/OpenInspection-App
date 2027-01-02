@@ -121,6 +121,7 @@ const bridge: DesktopBridge = {
     inTransaction: () => call(CHANNELS.db.inTransaction),
     close: () => call(CHANNELS.db.close),
     setAsideUnreadable: () => call(CHANNELS.db.setAsideUnreadable),
+    deleteBackups: () => call(CHANNELS.db.deleteBackups),
   },
   secrets: {
     get: (key) => call(CHANNELS.secrets.get, key),
@@ -130,6 +131,8 @@ const bridge: DesktopBridge = {
   kv: {
     get: (key) => call(CHANNELS.kv.get, key),
     set: (key, value) => call(CHANNELS.kv.set, key, value),
+    remove: (key) => call(CHANNELS.kv.remove, key),
+    keys: () => call(CHANNELS.kv.keys),
   },
   files: {
     write: (path, data) => call(CHANNELS.files.write, path, data),
@@ -186,6 +189,7 @@ const bridge: DesktopBridge = {
   dataPackage: {
     resumeState: () => call(CHANNELS.dataPackage.resumeState),
     clearState: () => call(CHANNELS.dataPackage.clearState),
+    clearStaging: () => call(CHANNELS.dataPackage.clearStaging),
     diskSpace: () => call(CHANNELS.dataPackage.diskSpace),
     setPowerSave: (active) => call(CHANNELS.dataPackage.setPowerSave, active),
     startExport: (request) => call(CHANNELS.dataPackage.startExport, request),
