@@ -224,7 +224,7 @@ describe('Remove dialog: the call', () => {
     const confirm = confirmButton(dialog);
     confirm.click();
     confirm.click();
-    await waitFor(() => expect(confirmButton(screen.getByRole('alertdialog'))).toBeDisabled());
+    await waitFor(() => expect(confirmButton(screen.getByRole('alertdialog'))).toHaveAttribute('aria-disabled', 'true'));
     expect(remove).toHaveBeenCalledTimes(1);
     await userEvent.setup().keyboard('{Escape}');
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();

@@ -177,8 +177,8 @@ describe('pressing Export twice in one frame', () => {
     await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Export' }));
     await inSheet;
     expect(within(dialog).getByText('Packed 2 of 2 inspections · 2 of 2 photos…')).toHaveAttribute('role', 'status');
-    expect(within(dialog).getByRole('button', { name: 'Export' })).toBeDisabled();
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Export' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true');
     await act(async () => {
       release();
       await Promise.resolve();
