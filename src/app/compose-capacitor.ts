@@ -10,7 +10,7 @@ import type { Db } from '../platform/db';
 import { closeRealCapacitorDb, openRealCapacitorDb } from '../platform/db-capacitor';
 import { createRealFiles } from '../platform/files-capacitor';
 import { createPreferencesKeyValue } from '../platform/kv-capacitor';
-import { createRealNetwork } from '../platform/network-capacitor';
+import type { Network } from '../platform/network';
 import { createRealLocalNotifier, createRealNotificationPermission } from '../platform/notifications-capacitor';
 import { createRealPush } from '../platform/push-capacitor';
 import { createRealGallery } from '../platform/photo-gallery-capacitor';
@@ -71,7 +71,7 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
     kv,
     notifications: createRealNotificationPermission(toClientPlatform(Capacitor.getPlatform())),
     localNotifier: createRealLocalNotifier(toClientPlatform(Capacitor.getPlatform())),
-    push: createRealPush(toClientPlatform(Capacitor.getPlatform()), kv),
+    push: createRealPush(toClientPlatform(Capacitor.getPlatform()), store, kv),
     openExternal: (url) => Browser.open({ url }),
     sharer: createRealSharer(),
     shareLink: createRealShareLink(),
@@ -82,6 +82,7 @@ export async function composeReal(adapters: RealAdapters = realAdapters): Promis
 }
 
 /** The Capacitor network and uploader plugins, the page's WebSocket and timers, behind the offline stack. */
-export function createRealStackFactory(options: { appState: AppStatePort }): StackFactory {
-  return createStackFactory({ network: createRealNetwork(), uploaderPlugin: createRealUploaderPlugin(), socketFactory: realSocketFactory }, options);
+export function createRealStackFactory(options: { appState: AppStatePort; network: Network }): StackFactory {
+  const { network, ...rest } = options;
+  return createStackFactory({ network, uploaderPlugin: createRealUploaderPlugin(), socketFactory: realSocketFactory }, rest);
 }

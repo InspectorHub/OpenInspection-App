@@ -17,6 +17,8 @@ export interface DialogsHostDeps {
   cacheRoot: string;
   downloadsDir: string;
   showItemInFolder(path: string): void;
+  /** True in a shipped build: the e2e package-path shortcut is ignored there. */
+  isPackaged?: boolean;
 }
 
 const EXPORT_NAME = /^[A-Za-z0-9._ -]{1,100}\.zip$/;
@@ -56,7 +58,8 @@ export function createDialogsHost(deps: DialogsHostDeps): {
   return {
     async pickPackage() {
       // E2E harness supplies a package path directly (no native dialog).
-      const e2ePath = process.env.OI_E2E_IMPORT_PACKAGE_PATH;
+      // Never in a packaged build: file selection is the person's consent.
+      const e2ePath = deps.isPackaged === true ? undefined : process.env.OI_E2E_IMPORT_PACKAGE_PATH;
       if (e2ePath) return e2ePath;
       if (!deps.dialog.showOpenDialog) return null;
       let selection: { canceled: boolean; filePaths?: string[] };

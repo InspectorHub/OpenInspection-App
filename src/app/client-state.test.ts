@@ -48,7 +48,7 @@ describe('upgrade signals from responses', () => {
 
   it('"required" ends a banner read that is still in flight: the banner does not come back', async () => {
     let release: (value: string | null) => void = () => undefined;
-    const slow: KeyValue = { get: () => new Promise((resolve) => (release = resolve)), set: () => Promise.resolve() };
+    const slow: KeyValue = { get: () => new Promise((resolve) => (release = resolve)), set: () => Promise.resolve(), remove: () => Promise.resolve(), keys: () => Promise.resolve([]) };
     const state = make(slow);
     state.noteUpgrade(ORIGIN, 'recommended');
     state.noteUpgrade(ORIGIN, 'required');
@@ -208,7 +208,7 @@ describe('the recommended banner shows once per app version', () => {
   });
 
   it('storage that cannot be read shows a dismissible banner; storage that cannot be written does not throw', async () => {
-    const broken: KeyValue = { get: () => Promise.reject(new Error('no storage')), set: () => Promise.reject(new Error('no storage')) };
+    const broken: KeyValue = { get: () => Promise.reject(new Error('no storage')), set: () => Promise.reject(new Error('no storage')), remove: () => Promise.reject(new Error('no storage')), keys: () => Promise.reject(new Error('no storage')) };
     const state = make(broken);
     state.applyCompat(ORIGIN, compat({ recommended: '1.1.0' }));
     await state.settled();
@@ -220,7 +220,7 @@ describe('the recommended banner shows once per app version', () => {
 
   it('a read that comes back after the signal went away does not bring the banner back', async () => {
     let release: (value: string | null) => void = () => undefined;
-    const slow: KeyValue = { get: () => new Promise((resolve) => (release = resolve)), set: () => Promise.resolve() };
+    const slow: KeyValue = { get: () => new Promise((resolve) => (release = resolve)), set: () => Promise.resolve(), remove: () => Promise.resolve(), keys: () => Promise.resolve([]) };
     const state = make(slow);
     state.applyCompat(ORIGIN, compat({ recommended: '1.1.0' }));
     state.applyCompat(ORIGIN, compat());

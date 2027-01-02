@@ -173,9 +173,11 @@ export interface DesktopBridge {
     inTransaction(): Promise<boolean>;
     close(): Promise<void>;
     setAsideUnreadable(): Promise<void>;
+    /** Deletes pre-migration database backups (clear-local-data). */
+    deleteBackups(): Promise<void>;
   };
   secrets: { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void>; remove(key: string): Promise<void> };
-  kv: { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void> };
+  kv: { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void>; remove(key: string): Promise<void>; keys(): Promise<string[]> };
   files: FilesBridge;
   uploader: {
     start(options: UploaderStartOptions): Promise<{ id: string }>;
@@ -207,6 +209,8 @@ export interface DesktopBridge {
   dataPackage: {
     resumeState(): Promise<DataPackageStateView | null>;
     clearState(): Promise<void>;
+    /** Deletes the whole staging directory: shards, completed packages and the resume checkpoint (clear-local-data). */
+    clearStaging(): Promise<void>;
     diskSpace(): Promise<number | null>;
     setPowerSave(active: boolean): Promise<void>;
     startExport(request: StartDataPackageExportRequest): Promise<void>;
@@ -225,9 +229,9 @@ export type BridgeNamespace = Exclude<keyof DesktopBridge, 'apiVersion'>;
 
 /** The methods of each namespace. A test holds this list to `DesktopBridge` in both directions. */
 export const BRIDGE_METHODS = {
-  db: ['open', 'execute', 'query', 'run', 'begin', 'commit', 'rollback', 'inTransaction', 'close', 'setAsideUnreadable'],
+  db: ['open', 'execute', 'query', 'run', 'begin', 'commit', 'rollback', 'inTransaction', 'close', 'setAsideUnreadable', 'deleteBackups'],
   secrets: ['get', 'set', 'remove'],
-  kv: ['get', 'set'],
+  kv: ['get', 'set', 'remove', 'keys'],
   files: ['write', 'size', 'read', 'remove', 'displayUrl', 'fileUri', 'exists', 'list', 'removeCache', 'listCache', 'stream'],
   uploader: ['start', 'remove', 'onEvent'],
   shell: ['openExternal', 'openLogs', 'openDataFolder'],
@@ -237,7 +241,7 @@ export const BRIDGE_METHODS = {
   gallery: ['save'],
   updater: ['state', 'onState', 'check', 'download', 'installAndRestart'],
   media: ['decodeHeic'],
-  dataPackage: ['resumeState', 'clearState', 'diskSpace', 'setPowerSave', 'startExport', 'cancelExport', 'pauseExport', 'resumeExport', 'startImport', 'revertImport', 'onEvent', 'onImportEvent'],
+  dataPackage: ['resumeState', 'clearState', 'clearStaging', 'diskSpace', 'setPowerSave', 'startExport', 'cancelExport', 'pauseExport', 'resumeExport', 'startImport', 'revertImport', 'onEvent', 'onImportEvent'],
 } as const satisfies { [N in BridgeNamespace]: readonly (keyof DesktopBridge[N])[] };
 
 /** Request channels (`ipcRenderer.invoke` to `ipcMain.handle`). */
@@ -253,9 +257,10 @@ export const CHANNELS = {
     inTransaction: 'db:in-transaction',
     close: 'db:close',
     setAsideUnreadable: 'db:set-aside-unreadable',
+    deleteBackups: 'db:delete-backups',
   },
   secrets: { get: 'secrets:get', set: 'secrets:set', remove: 'secrets:remove' },
-  kv: { get: 'kv:get', set: 'kv:set' },
+  kv: { get: 'kv:get', set: 'kv:set', remove: 'kv:remove', keys: 'kv:keys' },
   files: {
     write: 'files:write',
     size: 'files:size',
@@ -285,6 +290,7 @@ export const CHANNELS = {
   dataPackage: {
     resumeState: 'data-package:resume-state',
     clearState: 'data-package:clear-state',
+    clearStaging: 'data-package:clear-staging',
     diskSpace: 'data-package:disk-space',
     setPowerSave: 'data-package:set-power-save',
     startExport: 'data-package:start-export',

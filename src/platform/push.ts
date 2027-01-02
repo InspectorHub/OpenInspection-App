@@ -1,5 +1,6 @@
 import type { ClientPlatform } from '../app/compose';
 import type { KeyValue } from './kv';
+import type { SecureStore } from './secure-store';
 import type { NotificationState } from './notifications';
 
 /**
@@ -167,9 +168,13 @@ export interface PushPluginLike {
 export const PUSH_CHANNEL_ID = 'notifications';
 
 /**
- * Where the token is remembered across restarts. Do not rename: a device
- * that registered under the old name would lose the token its sign-out
- * needs to unregister.
+ * Where the token is remembered across restarts: the secure store, beside
+ * the refresh token — a push token is a credential-equivalent identifier
+ * and must not rest in the non-secret key-value store (or an iOS backup of
+ * it). Do not rename: a device that registered under the old name would
+ * lose the token its sign-out needs to unregister. Older builds kept it in
+ * the key-value store under this same key; that copy is migrated into the
+ * secure store and erased on first read.
  */
 export const PUSH_TOKEN_KEY = 'oi.push-token';
 
@@ -215,8 +220,10 @@ export function pushTapOf(data: unknown): PushTap {
 export function createPush(
   plugin: PushPluginLike,
   platform: ClientPlatform,
-  kv?: KeyValue,
+  store?: SecureStore,
   registrationGate?: () => Promise<boolean>,
+  /** The non-secret store older builds kept the token in; read once to migrate, then erased. */
+  legacyKv?: KeyValue,
 ): PushPort {
   if (platform === 'windows') return unsupportedPush;
   let token: string | null = null;
@@ -239,9 +246,10 @@ export function createPush(
   };
 
   const persist = async (value: string): Promise<void> => {
-    if (kv === undefined) return;
+    if (store === undefined) return;
     try {
-      await kv.set(PUSH_TOKEN_KEY, JSON.stringify({ token: value, origin }));
+      await store.set(PUSH_TOKEN_KEY, JSON.stringify({ token: value, origin }));
+      await legacyKv?.remove(PUSH_TOKEN_KEY).catch(() => undefined);
     } catch {
       // A token that cannot be remembered still registers; only the
       // restart-then-sign-out unregister loses its handle.
@@ -391,28 +399,46 @@ export function createPush(
     },
     currentToken: () => token,
     async persistedToken() {
-      if (kv === undefined) return null;
-      try {
-        const raw = await kv.get(PUSH_TOKEN_KEY);
+      const parse = (raw: string | null): { token: string; origin: string | null } | null => {
         if (raw === null || raw === '') return null;
-        const parsed: unknown = JSON.parse(raw);
-        if (typeof parsed !== 'object' || parsed === null) return null;
-        const record = parsed as Record<string, unknown>;
-        if (typeof record.token !== 'string' || record.token.length === 0) return null;
-        return { token: record.token, origin: typeof record.origin === 'string' ? record.origin : null };
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          if (typeof parsed !== 'object' || parsed === null) return null;
+          const record = parsed as Record<string, unknown>;
+          if (typeof record.token !== 'string' || record.token.length === 0) return null;
+          return { token: record.token, origin: typeof record.origin === 'string' ? record.origin : null };
+        } catch {
+          return null;
+        }
+      };
+      try {
+        const remembered = parse((await store?.get(PUSH_TOKEN_KEY).catch(() => null)) ?? null);
+        if (remembered !== null) return remembered;
+        // A token an older build left in the non-secret store: move it into
+        // the secure store and erase the plaintext copy either way.
+        const legacy = parse((await legacyKv?.get(PUSH_TOKEN_KEY).catch(() => null)) ?? null);
+        if (legacy !== null) {
+          await store
+            ?.set(PUSH_TOKEN_KEY, JSON.stringify(legacy))
+            .then(() => legacyKv?.remove(PUSH_TOKEN_KEY))
+            .catch(() => undefined);
+          return legacy;
+        }
+        await legacyKv?.remove(PUSH_TOKEN_KEY).catch(() => undefined);
+        return null;
       } catch {
         return null;
       }
     },
     async forgetPersistedToken() {
-      if (kv === undefined) return;
       try {
-        await kv.set(PUSH_TOKEN_KEY, '');
+        await store?.remove(PUSH_TOKEN_KEY);
       } catch {
         // Best-effort: the server-side unregister already happened (or was
         // attempted); a remembered token that cannot be cleared is
         // overwritten by the next registration.
       }
+      await legacyKv?.remove(PUSH_TOKEN_KEY).catch(() => undefined);
     },
     status: () => currentStatus,
     onStatus(listener) {

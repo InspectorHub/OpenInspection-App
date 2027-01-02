@@ -78,3 +78,26 @@ export async function checkFreeSpace(fs: StatFsLike, path: string, requiredBytes
     return { kind: 'unknown' };
   }
 }
+
+export interface ClearStagingFsLike {
+  readdir(path: string): Promise<string[]>;
+  rm(path: string, options: { recursive: boolean; force: boolean }): Promise<void>;
+}
+
+/**
+ * Removes everything in the staging directory — plaintext shards, completed
+ * packages and the resume checkpoint — for clear-local-data. The directory
+ * itself stays, so the next export starts from the same fixed place.
+ */
+export async function clearDataPackageStaging(fs: ClearStagingFsLike, directory: string): Promise<void> {
+  let names: string[];
+  try {
+    names = await fs.readdir(directory);
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return;
+    throw error;
+  }
+  for (const name of names) {
+    await fs.rm(join(directory, name), { recursive: true, force: true });
+  }
+}

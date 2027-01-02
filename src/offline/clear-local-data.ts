@@ -4,6 +4,8 @@ import { MEDIA_DIRECTORY, MEDIA_FILE_PATTERN, PHOTO_CACHE_DIRECTORY } from '../m
 import { removeAllUploaderTempFiles } from '../media/uploader-temp';
 import type { Files } from '../platform/files';
 import { DEVICE_STATE_KEY_PREFIXES, type DeviceStateKey } from '../platform/schema';
+import { purgeLegacyHubCache } from '../hub/cache';
+import type { KeyValue } from '../platform/kv';
 
 /**
  * The `device_state` keys that survive a clear, so the person can sign in again to the same server
@@ -38,7 +40,22 @@ export interface ClearResult {
  * `device_state` last: a failure part-way leaves the lock marks in place and a second run finishes
  * the job (repeating is harmless).
  */
-export async function clearLocalData(db: Db, files: Pick<Files, 'remove' | 'list' | 'listCache' | 'removeCache'>, nowMs: number): Promise<ClearResult> {
+/** Stores outside the database and media files that a clear must also reach. */
+export interface ClearExtras {
+  /** Non-secret store: legacy hub read-cache entries are removed from it. */
+  kv?: KeyValue;
+  /** The gallery-copy opt-in, reset so the next account does not inherit it. */
+  gallerySetting?: { reset(): Promise<void> };
+  /** Desktop only: data-package staging and database migration backups, which live outside the ports. */
+  clearDesktopData?: () => Promise<void>;
+}
+
+export async function clearLocalData(
+  db: Db,
+  files: Pick<Files, 'remove' | 'list' | 'listCache' | 'removeCache'>,
+  nowMs: number,
+  extras: ClearExtras = {},
+): Promise<ClearResult> {
   const media = await db.query<{ path: string }>('SELECT path FROM media');
   let filesRemoved = 0;
   const filesFailed: string[] = [];
@@ -83,6 +100,9 @@ export async function clearLocalData(db: Db, files: Pick<Files, 'remove' | 'list
     // A directory that cannot be listed keeps its copies of server photos; they hold nothing that is not on the server.
   }
 
+  // Deleted rows must not linger in the freelist or the write-ahead log:
+  // secure_delete zeroes freed pages as the deletes below run.
+  await db.execute('PRAGMA secure_delete = ON').catch(() => undefined);
   for (const table of ['ydoc_updates', 'ydoc_sync', 'restore_backups', 'media', 'outbox', 'resource_cache', 'item_tags', 'photo_cache', 'work_package', 'lease'] as const) {
     await db.run(`DELETE FROM ${table}`);
   }
@@ -92,6 +112,18 @@ export async function clearLocalData(db: Db, files: Pick<Files, 'remove' | 'list
   const params: unknown[] = [...DEVICE_STATE_SURVIVORS];
   for (const prefix of DEVICE_STATE_SURVIVOR_PREFIXES) params.push(prefix.length, prefix);
   await db.run(`DELETE FROM device_state WHERE key NOT IN (${keep}) ${prefixTests}`, params);
+
+  // Rebuild the file so no deleted page survives, and truncate the log.
+  await db.execute('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => undefined);
+  await db.execute('VACUUM').catch(() => undefined);
+  await db.execute('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => undefined);
+
+  // Stores the database wipe cannot reach: legacy hub-cache entries in the
+  // non-secret store, the gallery-copy opt-in, and (desktop) the
+  // data-package staging directory and migration backups.
+  if (extras.kv !== undefined) await purgeLegacyHubCache(extras.kv);
+  await extras.gallerySetting?.reset().catch(() => undefined);
+  await extras.clearDesktopData?.().catch(() => undefined);
 
   // An export archive holds customers' data in the clear: none stays after a clear, whatever its age.
   await sweepStaleExports(files, nowMs, 0);

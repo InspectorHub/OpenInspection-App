@@ -36,7 +36,7 @@ describe('the setting', () => {
   });
 
   it('reads as off when the store cannot be read', async () => {
-    const setting = createGallerySetting({ get: () => Promise.reject(new Error('no store')), set: () => Promise.resolve() });
+    const setting = createGallerySetting({ get: () => Promise.reject(new Error('no store')), set: () => Promise.resolve(), remove: () => Promise.resolve(), keys: () => Promise.resolve([]) });
     expect(await setting.get()).toBe(false);
   });
 });
@@ -113,5 +113,17 @@ describe('the file name', () => {
     const rec = withSource('camera');
     expect(galleryFileName({ ...rec, blob: new Blob([new Uint8Array([1])], { type: 'image/png' }) } as Photo)).toMatch(/\.png$/);
     expect(galleryFileName({ ...rec, blob: new Blob([new Uint8Array([1])], { type: 'image/heic' }) } as Photo)).toMatch(/\.heic$/);
+  });
+});
+
+describe('gallery setting reset (clear-local-data)', () => {
+  it('reset returns to the never-asked default so the next account does not inherit the opt-in', async () => {
+    const kv = createMemoryKeyValue();
+    const setting = createGallerySetting(kv);
+    await setting.set(true);
+    await expect(setting.get()).resolves.toBe(true);
+    await setting.reset();
+    await expect(setting.get()).resolves.toBe(false);
+    expect(kv.entries()).toEqual({});
   });
 });

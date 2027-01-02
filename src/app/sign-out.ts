@@ -1,6 +1,9 @@
 import type { AppServices } from './compose';
+import { loadServerHistory } from '../auth/server-history';
 import { sweepStaleExports } from '../export/sweep';
 import { createHubApi } from '../hub/api';
+import { purgeLegacyHubCache } from '../hub/cache';
+import { clearLocalData, type ClearResult } from '../offline/clear-local-data';
 
 export type PushUnregisterServices = Pick<AppServices, 'tokens'> &
   Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion'>>;
@@ -59,10 +62,43 @@ export async function unregisterPushDevice(services: PushUnregisterServices, ori
  */
 export async function signOutDevice(
   services: Pick<AppServices, 'tokens' | 'files' | 'clock'> &
-    Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion'>>,
+    Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion' | 'hubCache' | 'kv'>>,
   origin: string,
 ): Promise<void> {
   await unregisterPushDevice(services, [origin]);
   await services.tokens.signOut(origin);
+  // Saved workbench answers belong to the account that just left: none of
+  // them stays for whoever signs in next on this device.
+  await services.hubCache?.clearForOrigin(origin).catch(() => undefined);
+  if (services.kv !== undefined) await purgeLegacyHubCache(services.kv);
   await sweepStaleExports(services.files, services.clock.now(), 0);
+}
+
+/**
+ * Clear-local-data, whole: every store the wipe must reach, and every
+ * sign-in it must end. Refresh tokens are kept per server and the server
+ * history remembers up to five, so signing out only the current server
+ * would leave other servers' grants alive — and undiscoverable once the
+ * history itself is wiped. Every origin in the history (plus the ones the
+ * caller names: the current server and the server the data came from) is
+ * signed out here, which revokes and removes each grant. Push unregisters
+ * first, while a sign-in can still prove itself.
+ */
+export async function clearDeviceData(
+  services: Pick<AppServices, 'db' | 'files' | 'tokens' | 'clock'> &
+    Partial<Pick<AppServices, 'push' | 'http' | 'platform' | 'appVersion' | 'kv' | 'gallerySetting' | 'clearDesktopData'>>,
+  origins: readonly string[],
+): Promise<ClearResult> {
+  const history = await loadServerHistory(services.db).catch(() => [] as string[]);
+  const everyOrigin = [...new Set([...origins, ...history])];
+  await unregisterPushDevice(services, everyOrigin);
+  const result = await clearLocalData(services.db, services.files, services.clock.now(), {
+    kv: services.kv,
+    gallerySetting: services.gallerySetting,
+    clearDesktopData: services.clearDesktopData,
+  });
+  for (const origin of everyOrigin) {
+    await services.tokens.signOut(origin).catch(() => undefined);
+  }
+  return result;
 }

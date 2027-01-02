@@ -12,6 +12,7 @@ import type { SecureStore } from '../platform/secure-store';
 import { recordRefreshed, recordVerified, setRevoked } from '../offline/lock-state';
 import type { Sharer } from '../export/share-package';
 import { copyLink, type ShareLink } from '../hub/share-link';
+import { createHubReadCache, purgeLegacyHubCache, type HubReadCache } from '../hub/cache';
 import { silentNotifier, type LocalNotifier, type NotificationPermissionPort } from '../platform/notifications';
 import { unsupportedPush, type PushPort } from '../platform/push';
 import { unavailableGallery, type PhotoGallery } from '../platform/photo-gallery';
@@ -44,6 +45,8 @@ export interface AppServices {
   refreshCompat(origin: string, options?: { timeoutMs?: number }): Promise<void>;
   /** Non-secret app state kept across launches (dismissed notices, the notification question). */
   kv: KeyValue;
+  /** Saved workbench answers for offline reading, in the encrypted database, keyed by account. */
+  hubCache: HubReadCache;
   /** The system's notification permission (Android and iOS; `unsupported` on Windows). */
   notifications: NotificationPermissionPort;
   /** Push registration and taps. Unsupported on Windows; registration waits on the notification permission. */
@@ -71,6 +74,8 @@ export interface AppServices {
   onTokenVerified(listener: () => void): () => void;
   /** Releases the database connection. Safe to call when it is already closed. */
   close(): Promise<void>;
+  /** Desktop only: removes data-package staging and database migration backups on clear-local-data. */
+  clearDesktopData?: () => Promise<void>;
 }
 
 export interface ComposeParts {
@@ -100,6 +105,7 @@ export interface ComposeParts {
   /** Optional host decoder for image formats the renderer cannot decode. */
   decodeImage?: DecodeImage;
   closeDb?: () => Promise<void>;
+  clearDesktopData?: () => Promise<void>;
 }
 
 const UNSUPPORTED_NOTIFICATIONS: NotificationPermissionPort = {
@@ -111,6 +117,7 @@ const UNSUPPORTED_NOTIFICATIONS: NotificationPermissionPort = {
 export function composeWith(parts: ComposeParts): AppServices {
   const { db, files, store, clock, platform, appVersion } = parts;
   const kv = parts.kv ?? createMemoryKeyValue();
+  void purgeLegacyHubCache(kv);
   const notifications = parts.notifications ?? UNSUPPORTED_NOTIFICATIONS;
   const clientState = createClientState({ kv, appVersion });
   const http = createHttp({
@@ -169,6 +176,7 @@ export function composeWith(parts: ComposeParts): AppServices {
     builtAt: parts.builtAt ?? null,
     clientState,
     kv,
+    hubCache: createHubReadCache(db),
     notifications,
     localNotifier: parts.localNotifier ?? silentNotifier,
     push: parts.push ?? unsupportedPush,
@@ -182,6 +190,7 @@ export function composeWith(parts: ComposeParts): AppServices {
     sharer: parts.sharer ?? { share: () => Promise.reject(new Error('This build cannot share files')) },
     shareLink: parts.shareLink ?? copyLink,
     close: parts.closeDb ?? (() => Promise.resolve()),
+    ...(parts.clearDesktopData === undefined ? {} : { clearDesktopData: parts.clearDesktopData }),
   };
 }
 

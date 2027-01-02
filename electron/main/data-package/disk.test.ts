@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CLIENT_VOLUME_BYTES,
   checkFreeSpace,
+  clearDataPackageStaging,
   dataPackageDir,
   freeSpaceBytes,
   isVolumeName,
@@ -63,5 +64,26 @@ describe('data-package disk: free-space check', () => {
     const failing: StatFsLike = { statfs: async () => { throw new Error('no statfs'); } };
     expect((await checkFreeSpace(failing, 'D:/x', 1)).kind).toBe('unknown');
     expect((await checkFreeSpace(stat(-1), 'D:/x', 1)).kind).toBe('unknown');
+  });
+});
+
+describe('clearDataPackageStaging', () => {
+  it('removes shards, completed packages and the checkpoint, keeping the directory', async () => {
+    const removed: string[] = [];
+    const fs = {
+      readdir: async () => ['resume-state.json', 'package.zip', 'shards'],
+      rm: async (path: string) => { removed.push(path); },
+    };
+    await clearDataPackageStaging(fs, '/userData/data-package');
+    expect(removed).toHaveLength(3);
+    expect(removed.every((path) => path.startsWith('/userData/data-package'))).toBe(true);
+  });
+
+  it('a missing staging directory is already clear', async () => {
+    const fs = {
+      readdir: async () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); },
+      rm: async () => { throw new Error('must not be called'); },
+    };
+    await expect(clearDataPackageStaging(fs, '/userData/data-package')).resolves.toBeUndefined();
   });
 });

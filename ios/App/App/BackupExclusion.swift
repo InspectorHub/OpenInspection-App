@@ -6,8 +6,10 @@ import Foundation
 /// so a restored copy of the file could never be opened again; leaving it out of backups avoids creating one.
 /// The directories are relative to `Library` and must match `iosDatabaseLocation` in capacitor.config.ts
 /// (`Library/CapacitorDatabase`) and `Directory.LibraryNoCloud` (`Library/NoCloud`); `src/ios-config.test.ts` checks both.
+/// `Preferences` is the key-value store's home: its values are non-secret device preferences, and older builds
+/// briefly kept a push token and saved workbench answers there, so none of it rides a backup either.
 enum BackupExclusion {
-    static let relativeDirectories: [String] = ["CapacitorDatabase", "NoCloud"]
+    static let relativeDirectories: [String] = ["CapacitorDatabase", "NoCloud", "Preferences"]
 
     /// Creates each directory if it is missing, then marks it excluded from backup. One failing directory does not
     /// stop the others; the first error is thrown at the end.

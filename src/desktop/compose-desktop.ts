@@ -30,5 +30,9 @@ export async function composeDesktop(bridge: DesktopBridge): Promise<AppServices
     sharer: createDesktopSharer(bridge),
     photoGallery: createDesktopGallery(bridge),
     closeDb: () => bridge.db.close(),
+    clearDesktopData: async () => {
+      await bridge.dataPackage.clearStaging();
+      await bridge.db.deleteBackups();
+    },
   });
 }

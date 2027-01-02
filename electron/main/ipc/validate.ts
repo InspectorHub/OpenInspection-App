@@ -96,7 +96,7 @@ function startExportOptions(value: unknown): StartDataPackageExportRequest {
   // Strict bare-origin only: no path/query/fragment/credentials, and the
   // canonical origin must equal the submitted value (minus a single trailing
   // slash) — so a renderer cannot smuggle a different host past the guard.
-  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password
+  if (!isHttpsOrLoopback(parsed) || parsed.username || parsed.password
       || parsed.hash || parsed.search || parsed.pathname !== '/' || parsed.origin !== serverUrl.replace(/\/$/, '')) return fail();
   return {
     serverUrl,
@@ -114,7 +114,7 @@ function startImportOptions(value: unknown): StartDataPackageImportRequest {
     const serverUrl = nonEmptyText(URL_MAX)(value.serverUrl);
     let parsed: URL;
     try { parsed = new URL(serverUrl); } catch { return fail(); }
-    if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password
+    if (!isHttpsOrLoopback(parsed) || parsed.username || parsed.password
         || parsed.hash || parsed.search || parsed.pathname !== '/' || parsed.origin !== serverUrl.replace(/\/$/, '')) return fail();
     return {
         serverUrl,
@@ -141,7 +141,7 @@ function uploadOptions(value: unknown): UploaderStartOptions {
   if (typeof value.serverUrl !== 'string' || CONTROL_CHARACTERS.test(value.serverUrl)) return fail();
   let serverUrl: URL;
   try { serverUrl = new URL(value.serverUrl); } catch { return fail(); }
-  if ((serverUrl.protocol !== 'https:' && serverUrl.protocol !== 'http:') || serverUrl.username || serverUrl.password || serverUrl.hash) return fail();
+  if (!isHttpsOrLoopback(serverUrl) || serverUrl.username || serverUrl.password || serverUrl.hash) return fail();
   // A Stream direct-upload url is a third-party host: it carries no client headers. Every other destination is the engine's.
   if (isStreamUploadUrl(serverUrl)) {
     if (Object.keys(headers).length > 0) return fail();
@@ -184,8 +184,24 @@ const path = nonEmptyText(PATH_MAX);
 const KEY_PATTERN = /^(?!.*\.\.[\\/])[\x21-\x7e]{1,256}$/;
 const key = (value: unknown): string => (typeof value === 'string' && KEY_PATTERN.test(value) ? value : fail());
 const bool = (value: unknown): boolean => (typeof value === 'boolean' ? value : fail());
-/** A key the renderer may use: the main process keeps some secrets (the database key) for itself. */
-const secretKey = (value: unknown): string => (RESERVED_SECRET_KEYS.includes(key(value)) ? fail() : key(value));
+/** The only secret keys the renderer may name: a refresh token per server origin, and the push token. */
+const RENDERER_SECRET_KEY = /^(?:oi\.push-token|oi\.auth\.refresh-token:https?:\/\/[^\s/]+(?::\d+)?)$/;
+/**
+ * A key the renderer may use. An allowlist, not a denylist: the main
+ * process keeps its own secrets (the database key) under names the
+ * renderer can never name, and a compromised renderer cannot enumerate or
+ * overwrite anything beyond its own two key families.
+ */
+const secretKey = (value: unknown): string => {
+  const candidate = key(value);
+  return RESERVED_SECRET_KEYS.includes(candidate) || !RENDERER_SECRET_KEY.test(candidate) ? fail() : candidate;
+};
+
+/** Credential-bearing calls go to https, or to a loopback dev server — never plain http to a remote host. */
+function isHttpsOrLoopback(url: URL): boolean {
+  if (url.protocol === 'https:') return true;
+  return url.protocol === 'http:' && ['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname);
+}
 const sql = nonEmptyText(SQL_MAX);
 const utf8Text = (maxBytes: number) => (value: unknown): string => {
   if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > maxBytes) return fail();
@@ -204,6 +220,7 @@ export const validators = {
     inTransaction: none,
     close: none,
     setAsideUnreadable: none,
+    deleteBackups: none,
   },
   secrets: {
     get: one(secretKey),
@@ -213,6 +230,8 @@ export const validators = {
   kv: {
     get: one(key),
     set: (raw: unknown[]): [string, string] => typed<[string, string]>(raw, [key, utf8Text(KV_VALUE_MAX)]),
+    remove: one(key),
+    keys: none,
   },
   files: {
     write: (raw: unknown[]): [string, Uint8Array] => typed<[string, Uint8Array]>(raw, [path, uint8]),
@@ -257,6 +276,7 @@ export const validators = {
   dataPackage: {
     resumeState: none,
     clearState: none,
+    clearStaging: none,
     diskSpace: none,
     setPowerSave: (raw: unknown[]): [boolean] => typed<[boolean]>(raw, [bool]),
     startExport: (raw: unknown[]): [StartDataPackageExportRequest] => typed<[StartDataPackageExportRequest]>(raw, [startExportOptions]),

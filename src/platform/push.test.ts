@@ -354,3 +354,28 @@ describe('pushRouteOf', () => {
     expect(pushRouteOf(pushTapOf({}))).toEqual({ kind: 'notifications' });
   });
 });
+
+describe('push token storage (secure store, legacy migration)', () => {
+  it('persists in the secure store, never the non-secret store, and erases the legacy copy', async () => {
+    const store = createMemoryKeyValue();
+    const legacy = createMemoryKeyValue({ [PUSH_TOKEN_KEY]: JSON.stringify({ token: 'token-old', origin: 'https://a.test' }) });
+    const fake = plugin('granted');
+    const push = createPush(fake, 'android', store, undefined, legacy);
+    await push.start(() => Promise.resolve({ pushConfigured: true }), 'https://a.test');
+    fake.emit('registration', { value: 'token-new' });
+    await flush();
+    expect(store.entries()[PUSH_TOKEN_KEY]).toContain('token-new');
+    expect(legacy.entries()[PUSH_TOKEN_KEY]).toBeUndefined();
+  });
+
+  it('migrates a legacy plaintext token into the secure store on first read', async () => {
+    const store = createMemoryKeyValue();
+    const legacy = createMemoryKeyValue({ [PUSH_TOKEN_KEY]: JSON.stringify({ token: 'token-old', origin: 'https://a.test' }) });
+    const push = createPush(plugin('granted'), 'ios', store, undefined, legacy);
+    await expect(push.persistedToken()).resolves.toEqual({ token: 'token-old', origin: 'https://a.test' });
+    expect(store.entries()[PUSH_TOKEN_KEY]).toContain('token-old');
+    expect(legacy.entries()[PUSH_TOKEN_KEY]).toBeUndefined();
+    await push.forgetPersistedToken();
+    expect(store.entries()[PUSH_TOKEN_KEY]).toBeUndefined();
+  });
+});

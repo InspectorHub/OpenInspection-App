@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Http, HttpRequest } from '../auth/http';
 import { createMemoryKeyValue } from '../platform/kv';
 import { createPush, PUSH_TOKEN_KEY, type PushPluginLike } from '../platform/push';
-import { signOutDevice, unregisterPushDevice } from './sign-out';
+import { clearDeviceData, signOutDevice, unregisterPushDevice } from './sign-out';
+import { createMemoryFiles } from './test-support/memory-files';
+import { createSqlJsDb } from '../platform/db-sqljs';
+import { migrate } from '../platform/schema';
 
 function plugin() {
   const listeners = new Map<string, (event: never) => void>();
@@ -131,5 +134,44 @@ describe('unregisterPushDevice', () => {
       'https://a.test',
     );
     expect(order).toEqual(['unregister', 'sign-out']);
+  });
+});
+
+describe('clearDeviceData', () => {
+  it('signs out every server in the history, not only the current one, and resets inherited settings', async () => {
+    const db = await createSqlJsDb();
+    await migrate(db, 0);
+    await db.run("INSERT INTO device_state (key, value) VALUES ('server_url', 'https://a.test')");
+    await db.run("INSERT INTO device_state (key, value) VALUES ('server_history', ?)", [
+      JSON.stringify(['https://a.test', 'https://b.test', 'https://c.test']),
+    ]);
+    await db.run("INSERT INTO device_state (key, value) VALUES ('hub_cache:tenant-1:alice:hub.detail.https://a.test.i1', '{}')");
+    const signedOut: string[] = [];
+    const kv = createMemoryKeyValue({ 'hub.detail.https://a.test.i1': '{}', 'save_photos_to_gallery': '1' });
+    let galleryReset = false;
+    let desktopCleared = false;
+    await clearDeviceData(
+      {
+        db,
+        files: createMemoryFiles(),
+        tokens: {
+          getAccessToken: () => Promise.resolve('access-token'),
+          signOut: (origin: string) => {
+            signedOut.push(origin);
+            return Promise.resolve();
+          },
+        } as never,
+        clock: { now: () => 0 } as never,
+        kv,
+        gallerySetting: { get: () => Promise.resolve(true), set: () => Promise.resolve(), reset: () => { galleryReset = true; return kv.remove('save_photos_to_gallery'); } },
+        clearDesktopData: () => { desktopCleared = true; return Promise.resolve(); },
+      },
+      ['https://a.test'],
+    );
+    expect(signedOut).toEqual(['https://a.test', 'https://b.test', 'https://c.test']);
+    expect(galleryReset).toBe(true);
+    expect(desktopCleared).toBe(true);
+    expect(kv.entries()).toEqual({});
+    expect(await db.query("SELECT key FROM device_state WHERE substr(key, 1, 10) = 'hub_cache:'")).toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createLocalNotifier, createNotificationPermission, type NotificationPluginLike } from './notifications';
 
@@ -93,5 +94,17 @@ describe('createLocalNotifier', () => {
       schedule,
     };
     await expect(createLocalNotifier(failing, 'ios').notify('t', 'b')).resolves.toBeUndefined();
+  });
+});
+
+describe('local notification content', () => {
+  it('the inspection screen confirms with a generic body, never the property address', () => {
+    const source = readFileSync(new URL('../ui/InspectionDetail.tsx', import.meta.url), 'utf8');
+    const notifyCalls = source.match(/notifier\?\.notify\([^)]*\)/g) ?? [];
+    expect(notifyCalls.length).toBeGreaterThan(0); // positive control: the calls exist
+    for (const call of notifyCalls) {
+      expect(call).toContain('notifyGenericBody');
+      expect(call).not.toContain('address');
+    }
   });
 });

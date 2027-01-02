@@ -19,7 +19,7 @@ import { createExecFileHelperSpawner } from './media/heic-helper-process.ts';
 import { createHeicHelperPathResolver } from './media/heic-helper-path.ts';
 import { createMediaFileResponse, createMediaProtocolHandler } from './data/media-protocol.ts';
 import { createSecretsHost, ensureSecretsDirectory, SecretsUnavailableError } from './data/secrets.ts';
-import { openDesktopDb, openNativeSqlite, setAsideUnreadableDatabase } from './data/db-open.ts';
+import { deleteMigrationBackups, openDesktopDb, openNativeSqlite, setAsideUnreadableDatabase } from './data/db-open.ts';
 import { watchRendererDbLifecycle, type DbHost } from './data/db-host.ts';
 import { createSystemCommandRunner } from './data/system-tools.ts';
 import { createSddlReader, secureSecretsAcl, type SecurityCommand } from './data/windows-security.ts';
@@ -42,7 +42,7 @@ import { createTaskbarProgress } from './lifecycle/taskbar.ts';
 import { shutdownDesktop } from './lifecycle/shutdown.ts';
 import { createUpdaterHost, readBuildMeta, type AutoUpdaterLike } from './updater.ts';
 import { createDataPackageStateHost } from './data-package/state.ts';
-import { dataPackageDir, freeSpaceBytes, type StatFsLike } from './data-package/disk.ts';
+import { clearDataPackageStaging, dataPackageDir, freeSpaceBytes, type StatFsLike } from './data-package/disk.ts';
 import { createDataPackagePowerGuard } from './data-package/power.ts';
 import { startExportFromRenderer } from './data-package/host.ts';
 import { startImportFromRenderer, revertImportFromRenderer } from './data-package/importer-host.ts';
@@ -219,6 +219,7 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
       cacheRoot: join(paths.userData, 'cache'),
       downloadsDir: app.getPath('downloads'),
       showItemInFolder: (path) => shell.showItemInFolder(path),
+      isPackaged: app.isPackaged,
     });
     const galleryHost = createGalleryHost({
       // unlink, not rm: it removes one file and refuses a folder.
@@ -316,11 +317,14 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
     registerHandler(registerDeps, 'secrets:remove', validators.secrets.remove, async (key) => secrets.remove(key));
     registerHandler(registerDeps, 'kv:get', validators.kv.get, async (key) => kv.get(key));
     registerHandler(registerDeps, 'kv:set', validators.kv.set, async (key, value) => kv.set(key, value));
+    registerHandler(registerDeps, 'kv:remove', validators.kv.remove, async (key) => kv.remove(key));
+    registerHandler(registerDeps, 'kv:keys', validators.kv.keys, async () => kv.keys());
     const dpDir = dataPackageDir(paths.userData);
     const dpState = createDataPackageStateHost({ fs, file: join(dpDir, 'resume-state.json'), now: Date.now });
     const dpStatFs: StatFsLike = { statfs: (path) => fs.statfs(path) };
     registerHandler(registerDeps, 'data-package:resume-state', validators.dataPackage.resumeState, async () => dpState.load());
     registerHandler(registerDeps, 'data-package:clear-state', validators.dataPackage.clearState, async () => dpState.clear());
+    registerHandler(registerDeps, 'data-package:clear-staging', validators.dataPackage.clearStaging, async () => clearDataPackageStaging(fs, dpDir));
     registerHandler(registerDeps, 'data-package:disk-space', validators.dataPackage.diskSpace, async () => freeSpaceBytes(dpStatFs, dpDir));
     registerHandler(registerDeps, 'data-package:set-power-save', validators.dataPackage.setPowerSave, async (active) => {
       // Idempotent set: renderer re-mounts/reconnects may call true repeatedly;
@@ -446,6 +450,7 @@ if (createSingleInstance({ app, onSecond: (argv) => onSecond(argv), focus: () =>
       }
       dbOpening = null; dbHost = null;
     });
+    registerHandler(registerDeps, 'db:delete-backups', validators.db.deleteBackups, async () => deleteMigrationBackups(fs, join(paths.userData, 'db')));
     registerHandler(registerDeps, 'shell:open-data-folder', validators.shell.openDataFolder, async () => {
       const result = await shell.openPath(join(paths.userData, 'db'));
       if (result !== '') throw new Error('open-data-folder-failed');
